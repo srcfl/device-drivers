@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### deye-svk 0.2.3
+
+A poll where the SoC read fails left `bat_soc` nil, and the energy headroom
+calculation then raised a Lua error when a battery capacity was set. The
+headroom is now skipped for that poll, with the same guard the 50-125k-svk
+drivers already use. Seen in the field in EnergyWizard, which runs this driver
+(murre87/energywizard#215); not reproduced on hardware here.
+
 ### vag_vehicle 0.3.1
 
 - Choose the newest measured telemetry point by timestamp, both when indexing
