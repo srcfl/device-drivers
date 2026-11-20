@@ -338,15 +338,15 @@ drivers:
     size_bytes: 24108
     sha256: "0a38adcf7f827f84f6c5ac14ebd2407d4ea2a81a0e8beaccdf601ad6cf388374"
   - name: "heishamon"
-    version: "0.8.1"
+    version: "0.8.2"
     tier: core
     protocol: mqtt
     connectivity: local
     setup: [bridge]
     ders: [heatpump]
     control: true
-    size_bytes: 10923
-    sha256: "1bae5c3d4caa0adc8b42cb5d470b7faff66b1e1c3b456182cdd66728a48b9800"
+    size_bytes: 12033
+    sha256: "0e9dd2a1458953f5ac700daf59ec62bad6274620abef460a28eca42a03e20f98"
   - name: "hello"
     version: "1.1.2"
     tier: community
