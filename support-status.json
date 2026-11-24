@@ -947,7 +947,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.1.0",
+      "catalog_version": "0.1.1",
       "driver_id": "lk_arc",
       "targets": {
         "blixt-l1": {

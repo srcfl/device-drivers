@@ -923,7 +923,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "lk_arc"
-            version: "0.1.0"
+            version: "0.1.1"
             ders: [heatpump]
             control: false
         firmware_versions: "gateway software 0.53.0"
