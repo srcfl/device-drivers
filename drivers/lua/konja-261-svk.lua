@@ -148,7 +148,7 @@ DRIVER = {
     id = "konja-261-svk",
     name = "Konja MG 261 kWh / 125 kW C&I BESS (SvK)",
     manufacturer = "Konja Power",
-    version = "0.4.0",
+    version = "0.5.0",
     protocols = { "modbus" },
     capabilities = { "battery", "meter" },
     read_only = false,
@@ -1116,6 +1116,7 @@ function driver_poll()
 
     -- ── PCS block ──────────────────────────────────────────────────
     local ac_w, dc_w, hz, bat_v, bat_a, igbt_c = nil, nil, nil, nil, nil, nil
+    local grid_state = nil
     if ok_p and pcs then
         local ac_raw = s16(pcs[P.AC_W])
         if ac_raw then ac_w = k2s(ac_raw * 100) end        -- 0.1 kW → W
@@ -1137,6 +1138,15 @@ function driver_poll()
         local dk   = s16(pcs[P.DERATE_K]) or 4096
         local dflg = s16(pcs[P.DERATE_FLG]) or 0
         local gs   = pcs[P.GRID_STATE]
+        -- PCS 8063 is the PCS's own operating state (protocol V1.16):
+        -- 4 is grid-connected operation and 3 off-grid. Shutdown,
+        -- power-on, standby, fault and debug say nothing about the grid,
+        -- so they leave the field out. Core debounces it.
+        if gs == 4 then
+            grid_state = "on_grid"
+        elseif gs == 3 then
+            grid_state = "off_grid"
+        end
         local pw = string.format("derate=%d/4096 flag=%d op=0x%04X grid=%s",
             dk, dflg, pcs[P.OP_STATUS] or 0, tostring(gs))
         if pw ~= last_pcs_status_word then
@@ -1467,6 +1477,7 @@ function driver_poll()
             W           = ac_w,
             Hz          = hz,
             heatsink_C  = igbt_c,
+            grid_state  = grid_state,
         })
     end
 

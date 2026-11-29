@@ -56,8 +56,8 @@ Catalog source is not proof that a target can install or run a driver.
 | ferroamp_dc2_v2x | 2.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ferroamp_modbus | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | ferroamp_modbus | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| foxess_h3_smart | 0.10.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| foxess_h3_smart | 0.10.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| foxess_h3_smart | 0.11.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| foxess_h3_smart | 0.11.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | fronius | 2.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | fronius | 2.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | fronius_api | 1.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -86,8 +86,8 @@ Catalog source is not proof that a target can install or run a driver.
 | janitza | 1.0.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | keba | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | keba | 1.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| konja-261-svk | 0.4.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| konja-261-svk | 0.4.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| konja-261-svk | 0.5.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| konja-261-svk | 0.5.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | kostal | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | kostal | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | kstar | 1.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |

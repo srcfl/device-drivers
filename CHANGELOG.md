@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### foxess_h3_smart 0.11.0, konja-261-svk 0.5.0: grid state
+
+A hybrid inverter with a backup switch keeps the house on its battery when
+the grid goes, and FTW had no way to know (srcfl/ftw#2125). Both drivers now
+report `grid_state`, `"on_grid"` or `"off_grid"`, on the `inverter` stream,
+from a vendor status they read in the same poll. No register read, write or
+control path changed. FTW Core does not act on the field yet.
+
+- foxess_h3_smart decodes bit 0 of Status 3, a 32-bit field at 39065..39066
+  with the high word first (FoxESS Modbus definition V1.05.04.00), so the bit
+  is in 39066. nathanmarlor/foxess_modbus#1314 measured that bit through two
+  real outages and 27 short relay trips on a P3-5.0-SH, and reads it for the
+  1K5 as well. It is not yet confirmed through a grid cut on a 1K5-HI, so both
+  words also go to history as `foxess_status3_hi` and `foxess_status3_lo`.
+  The status block is already read, so this adds no Modbus read. The driver
+  emits the `inverter` stream for the first time, carrying only this field.
+- konja-261-svk maps PCS 8063 from protocol V1.16: 4, grid-connected
+  operation, is `on_grid`, and 3 is `off_grid`. Its other states leave the
+  field out.
+
 ### New DRIVER field: `setup_hint`
 
 A new owner adds an inverter, FTW cannot reach it, and nothing says that

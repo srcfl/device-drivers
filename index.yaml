@@ -243,14 +243,14 @@ drivers:
     size_bytes: 12624
     sha256: "f4f4a8c9809d56a8f27021b4159574b6727a2a4936375f12b3344f2136f5fbd7"
   - name: "foxess_h3_smart"
-    version: "0.10.0"
+    version: "0.11.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: true
-    size_bytes: 43733
-    sha256: "c7b3ce58731031340a76c21f15fb87cddb4b6a2cb6ac4320b39f748cf7eae9e9"
+    size_bytes: 45084
+    sha256: "c5febc8365cf81f59cbae76a0f05d738fb03708a7ef7b1f0912eb1a5d494fd37"
   - name: "fronius"
     version: "2.3.1"
     tier: core
@@ -385,14 +385,14 @@ drivers:
     size_bytes: 23567
     sha256: "bc68bc266384ce916126fc20408109ea7ae8fffeb9de840aae28ea53d7bc18e7"
   - name: "konja-261-svk"
-    version: "0.4.0"
+    version: "0.5.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter]
     control: true
-    size_bytes: 92346
-    sha256: "c4467396798fee298fcb7c913e273ed789c988c90db20ed4f95c6b98b3cd612d"
+    size_bytes: 92817
+    sha256: "92df3a159b47ee167cc52bbd645f1233639022a542b4faf12e62c5720cecf89b"
   - name: "kostal"
     version: "2.2.1"
     tier: community
