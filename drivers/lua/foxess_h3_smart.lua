@@ -148,7 +148,7 @@ DRIVER = {
   id = "foxess_h3_smart",
   name = "FoxESS H3-Smart / 1K5",
   manufacturer = "Fox ESS",
-  version = "0.10.0",
+  version = "0.11.0",
   host_api_min = 1,
   host_api_max = 2,
   protocols = { "modbus" },
@@ -159,7 +159,7 @@ DRIVER = {
   verification_status = "production",
   verified_by = { "Leitet@1K5-HI-10-V1:4d" },
   verified_at = "2026-08-06",
-  verification_notes = "Verified on 1K5-HI-10-V1 hardware over multi-day operation: telemetry (PV per-string, battery, per-phase grid CT, energy counters), battery dispatch in charge, discharge and hold, and PV curtailment. H3-Smart family shares the register map but has not been tested on H3-Smart hardware.",
+  verification_notes = "Verified on 1K5-HI-10-V1 hardware over multi-day operation: telemetry (PV per-string, battery, per-phase grid CT, energy counters), battery dispatch in charge, discharge and hold, and PV curtailment. H3-Smart family shares the register map but has not been tested on H3-Smart hardware. Grid state (Status 3 bit 0, 39066) is not yet verified through a grid cut on 1K5 hardware.",
   read_only = false,
 }
 
@@ -770,6 +770,29 @@ function driver_poll()
       host.emit_metric("inverter_temp_c", inverter_c)
     end
     host.emit_metric("foxess_inverter_state", reg(status, STATUS_ADDR, 39063) or -1)
+  end
+
+  -- ---- Inverter: grid state ----
+  -- Status 3 (FoxESS Modbus definition V1.05.04.00) is a 32-bit bitfield
+  -- at 39065..39066, high word first. Its bit 0, "off-grid", therefore
+  -- lands in 39066 bit 0. nathanmarlor/foxess_modbus#1314 measured it on a
+  -- P3-5.0-SH of the same register family: 39066 read 1 while islanded and 0
+  -- on grid, and 39065 read 0 in both, over two real outages and 27 short
+  -- relay trips. That PR reads it for the H3-Smart family and the 1K5. It
+  -- is not yet confirmed on 1K5 hardware here, so both words also go to
+  -- history, as foxess_status3_hi and _lo: one 32-bit value would not fit
+  -- a 32-bit Lua integer. Only this vendor bit decides: an inverter
+  -- in backup mode forms its own grid, so V and Hz cannot tell. The same
+  -- measurement put 39067 at 0x0980 while islanded, which the fault latch
+  -- above reads as a device fault. Core debounces the state.
+  if status then
+    local hi = reg(status, STATUS_ADDR, 39065)
+    local lo = reg(status, STATUS_ADDR, 39066)
+    if hi ~= nil and lo ~= nil then
+      host.emit("inverter", { grid_state = (lo % 2 == 1) and "off_grid" or "on_grid" })
+      host.emit_metric("foxess_status3_hi", hi)
+      host.emit_metric("foxess_status3_lo", lo)
+    end
   end
   host.emit_metric("foxess_rc_enabled", rc_enabled and 1 or 0)
   if prev_vendor_w ~= nil then

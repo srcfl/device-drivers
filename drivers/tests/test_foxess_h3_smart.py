@@ -235,3 +235,51 @@ print("MODEL_SECOND " .. tostring(host._model))
 ''')
     assert out["MODEL_FIRST"] == "nil"
     assert out["MODEL_SECOND"] == MODEL
+
+
+GRID_REPORT = '''
+local inv = host._emitted["inverter"]
+print("INV_EMITS " .. tostring(inv and #inv or 0))
+if inv then print("GRID_STATE " .. tostring(inv[#inv].grid_state)) end
+local hi, lo = host._metrics["foxess_status3_hi"], host._metrics["foxess_status3_lo"]
+print("STATUS3 " .. tostring(hi and hi.value) .. "/" .. tostring(lo and lo.value))
+'''
+
+
+def poll_grid(extra: str = "") -> dict[str, str]:
+    return run_lua(f'''
+{fixture_registers()}
+{extra}
+dofile("{DRIVER}")
+driver_init({{}})
+local ok, err = pcall(driver_poll)
+if not ok then print("POLL_ERROR " .. tostring(err)) os.exit(1) end
+{GRID_REPORT}
+''')
+
+
+def test_grid_state_on_grid_when_status3_bit0_is_clear():
+    out = poll_grid()
+    assert out["INV_EMITS"] == "1"
+    assert out["GRID_STATE"] == "on_grid"
+    assert out["STATUS3"] == "0/0"
+
+
+def test_grid_state_off_grid_from_39066_bit0():
+    """Status 3 is 32 bits, high word first: its off-grid bit 0 is in
+    39066. The other bits and the high word carry no grid state."""
+    out = poll_grid("host._modbus_registers.holding[39066] = 0x0001")
+    assert out["GRID_STATE"] == "off_grid"
+    assert out["STATUS3"] == "0/1"
+    out = poll_grid("host._modbus_registers.holding[39065] = 0x0001\n"
+                    "host._modbus_registers.holding[39066] = 0x0002")
+    assert out["GRID_STATE"] == "on_grid"
+    assert out["STATUS3"] == "1/2"
+
+
+def test_grid_state_left_out_when_status_block_fails():
+    """No status read, no grid state: never a cached or guessed one, and
+    never one from grid voltage or frequency."""
+    out = poll_grid('host._modbus_read_fail_addresses[39063] = "timeout"')
+    assert out["INV_EMITS"] == "0"
+    assert out["STATUS3"] == "nil/nil"

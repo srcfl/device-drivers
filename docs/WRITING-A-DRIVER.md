@@ -557,6 +557,21 @@ and, when the device reports them, `battery_cell_temp_min_c`,
 `battery_discharge_limit_a`. The inverter's own temperature goes in
 `inverter_temp_c`.
 
+### Grid state
+
+A hybrid inverter with a backup switch keeps the house on its battery when
+the grid goes. Report that as `grid_state` on the `inverter` stream:
+`"on_grid"` or `"off_grid"`. This key is FTW's own, like `device_state`;
+@srcful/data-models has none yet.
+
+Report it only from a vendor status register the driver read in this poll,
+and leave it out when the read failed or the value does not say. Never
+derive it from grid voltage, frequency or power: an inverter in backup mode
+forms its own grid, with normal voltage and frequency. Send each poll as
+read; Core debounces it and decides what to do while off grid. Record which
+register and bit you decode and where the meaning comes from, and say when
+it has not been seen through a real grid cut on the hardware.
+
 ### The battery's own charge ceiling
 
 Some batteries stop charging below 100 % at a limit of their own. When the
