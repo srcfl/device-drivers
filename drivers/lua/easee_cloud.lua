@@ -29,7 +29,7 @@ DRIVER = {
   id           = "easee_cloud",
   name         = "Easee Cloud",
   manufacturer = "Easee",
-  version      = "1.5.0",
+  version      = "1.5.1",
   protocols    = { "http" },
   capabilities = { "ev" },
   description  = "Easee Home/Charge via Cloud REST API. No local protocol needed.",
@@ -1228,6 +1228,19 @@ function driver_poll()
         last_power_observed_at = power_observed_at
     end
 
+    -- A charger with no car draws nothing. op_mode 1 drops TotalPower (see
+    -- note_observation), and the cloud records TotalPower only when it
+    -- changes, which needs a car: after a restart with no car none may come
+    -- for hours (#289). This read is vouched for and the cloud hears the
+    -- charger (state_problem rejects op_mode 0), so op_mode 1 is the reading:
+    -- 0 W since its source time. power_observed_at stays out, as for any
+    -- unchanged value, and Core stamps the reading when it arrives.
+    local idle_at = obs[OBS_OP_MODE] == 1 and source_time_key(timestamps[OBS_OP_MODE]) and
+        timestamps[OBS_OP_MODE] or nil
+    local control_at = idle_at or timestamps[OBS_TOTAL_POWER]
+    local power_known = idle_at ~= nil or
+        (obs[OBS_TOTAL_POWER] ~= nil and timestamps[OBS_TOTAL_POWER] ~= nil)
+
     local reason_code = obs[OBS_REASON_NO_CUR]
     -- ReasonForNoCurrent describes a blocked offer. An older reason is not
     -- a current fault while the charger reports both charging and power.
@@ -1377,13 +1390,13 @@ function driver_poll()
         power_observed_at       = power_observed_at,
         -- Control verification needs distinct source samples. A fresh cloud
         -- reply alone does not establish a new physical power measurement.
-        control_power_observed_at = timestamps[OBS_TOTAL_POWER],
-        control_power_available = obs[OBS_TOTAL_POWER] ~= nil and timestamps[OBS_TOTAL_POWER] ~= nil,
+        control_power_observed_at = control_at,
+        control_power_available = power_known,
         -- The cloud records power only on change, and the driver reports only
         -- what a REST read of a charger the cloud still hears from vouches for
         -- (see vouched above). An unchanged value is therefore still current,
-        -- so a steady charge stays measured.
-        control_power_confirmed = obs[OBS_TOTAL_POWER] ~= nil and timestamps[OBS_TOTAL_POWER] ~= nil,
+        -- so a steady charge stays measured, and so does an empty charger.
+        control_power_confirmed = power_known,
         power_max_age_s         = 180,
         energy_observed_at      = timestamps[OBS_SESSION_ENERGY],
         state_observed_at       = timestamps[OBS_OP_MODE],
