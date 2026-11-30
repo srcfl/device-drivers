@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### easee_cloud 1.5.1
+
+A charger with no car reports 0 W as a known reading again (#289). Since
+1.4.2 a disconnect cleared TotalPower, and Easee's cloud records TotalPower
+only when it changes, which needs a car. After every driver start with no
+car, power stayed unknown until a car was plugged in, and FTW Core lost Home
+use for those hours. Now, when a read the driver vouches for shows op_mode 1,
+the `ev` sample carries 0 W with `control_power_available` and
+`control_power_confirmed` set and op_mode's source time as
+`control_power_observed_at`. Any TotalPower the cloud still holds from before
+the disconnect is ignored, as before. Once a car is connected, TotalPower and
+1.4.2's ordering checks apply as before.
+
 ### foxess_h3_smart 0.11.0, konja-261-svk 0.5.0: grid state
 
 A hybrid inverter with a backup switch keeps the house on its battery when

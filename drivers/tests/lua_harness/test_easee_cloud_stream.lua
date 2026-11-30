@@ -285,8 +285,11 @@ host._http_responses["/observations?ids="] = host.json_encode({
 poll(5000)
 ev = samples()
 assert(ev.connected == false and ev.w == 0 and ev.session_wh == 0, "an omitted id kept its old value")
-assert(ev.control_power_available == false and ev.control_power_confirmed == false,
-    "an omitted power reading was confirmed")
+-- No car, no power: the 0 W is known from op_mode 1 and its time (#289),
+-- not from the omitted TotalPower.
+assert(ev.control_power_available and ev.control_power_confirmed and
+    ev.control_power_observed_at == "2026-10-24T10:01:00Z",
+    "a disconnected charger's 0 W is not known from op_mode: " .. tostring(ev.control_power_observed_at))
 rest(3, 7.2, "2026-10-24T13:00:00Z")
 poll(5000)
 rest(3, 0, "2026-10-24T10:05:00Z")
@@ -459,6 +462,19 @@ push(update(109, "1", "2026-10-24T10:01:42Z"),
     update(120, "4.0", "2026-10-24T10:01:30Z"))
 tick()
 assert(samples().w == 4000, "mode 1 did not reset stream power ordering")
+
+-- A pushed disconnect is a known 0 W at its own time (#289). The next
+-- session's pushed power takes over again.
+push(update(109, "1", "2026-10-24T10:01:50Z"))
+tick()
+ev = samples()
+assert(ev.w == 0 and not ev.connected and ev.control_power_available and ev.control_power_confirmed and
+    ev.control_power_observed_at == "2026-10-24T10:01:50Z", "a pushed disconnect left power unknown")
+push(update(109, "3", "2026-10-24T10:01:55Z"), update(120, "4.2", "2026-10-24T10:01:56Z"))
+tick()
+ev = samples()
+assert(ev.w == 4200 and ev.control_power_observed_at == "2026-10-24T10:01:56Z" and ev.control_power_confirmed,
+    "pushed power after a reconnect did not take over")
 
 -- A live stream with a lower clock recovers once its source time advances.
 setup(true)
