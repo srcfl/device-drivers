@@ -18,6 +18,24 @@ field whose register did not answer is left out, never sent as 0, so the
 driver leaves `invented-number-baseline.json`. Field names, scales and
 registers are unchanged.
 
+### deye-svk 0.2.3
+
+A poll where the SoC read fails left `bat_soc` nil, and the energy headroom
+calculation then raised a Lua error when a battery capacity was set. The
+headroom is now skipped for that poll, with the same guard the 50-125k-svk
+drivers already use. Seen in the field in EnergyWizard, which runs this driver
+(murre87/energywizard#215); not reproduced on hardware here.
+
+### vag_vehicle 0.3.1
+
+- Choose the newest measured telemetry point by timestamp, both when indexing
+  duplicate keys/names and when selecting between candidate fields. An older
+  row later in a portal dataset no longer hides a newer SoC reading.
+- Log a VIN-masked dataset summary and bounded SoC candidate details, including
+  discarded rows, selected row, fetch time and selection reason.
+- Prefer valid timestamps over missing or invalid ones. Equal or unavailable
+  timestamps retain the existing dataset-order fallback.
+
 ### easee_cloud 1.5.1
 
 A charger with no car reports 0 W as a known reading again (#289). Since

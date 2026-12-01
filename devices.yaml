@@ -301,7 +301,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye-svk"
-            version: "0.2.2"
+            version: "0.2.3"
             ders: [battery]
             control: true
         firmware_versions: ""
@@ -2088,7 +2088,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "vag_vehicle"
-            version: "0.3.0"
+            version: "0.3.1"
             ders: [vehicle]
             control: false
         firmware_versions: ""

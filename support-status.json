@@ -380,7 +380,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.2",
+      "catalog_version": "0.2.3",
       "driver_id": "deye-svk",
       "targets": {
         "blixt-l1": {
@@ -1745,7 +1745,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.3.0",
+      "catalog_version": "0.3.1",
       "driver_id": "vag_vehicle",
       "targets": {
         "blixt-l1": {
