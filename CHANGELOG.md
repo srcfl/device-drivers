@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### solis_string 1.1.4
+
+A Solis string inverter that slept through the night read 0 W all the next
+day. The inverter stops answering Modbus when the sun is gone, and 1.1.3
+gave up on its power block (3004-3009) after three misses, like an optional
+block, then sent 0 W until the driver restarted. An owner reported it on an
+S5-GC20K.
+
+The power block is now asked on every poll. While it is silent the driver
+sends nothing, so FTW sees no reading rather than a false 0 W. The detail
+blocks (3021, 3033, 3040) keep the three-try rule, are not asked while the
+power block is silent, and get three fresh tries when it answers again. A
+field whose register did not answer is left out, never sent as 0, so the
+driver leaves `invented-number-baseline.json`. Field names, scales and
+registers are unchanged.
+
 ### easee_cloud 1.5.1
 
 A charger with no car reports 0 W as a known reading again (#289). Since
