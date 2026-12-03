@@ -121,16 +121,22 @@
 -- SoC under remote control (reference finding, and this battery
 -- reached 100% under FTW charge on 2026-08-05).
 --
--- HOLD-AT-ZERO when the pack cannot take the surplus must not write
--- AC = pv * 0.977. That number is the inverter's AC active power, so
--- a full pack curtails the array down to it, the next poll reads the
--- curtailed PV, and the cap steps down 2.3% with no way back (live
--- 2026-12-03, SoC 99%, 791 W -> 275 W while 2.4-3 kW of sun was
--- there and core had sent target 0 with no curtailment). Release
--- remote control instead: self-use exports from a full pack. An
--- explicit curtail cap is the only path that still limits AC, and
--- that cap is not recomputed from the curtailed reading. SoC
--- hysteresis is 98% in, 96% out.
+-- No AC setpoint is built from a PV reading that may already be
+-- curtailed. Hold-at-zero wrote AC = pv * 0.977, and discharge wrote
+-- AC = pv * 0.977 + |target|. Both are the inverter's AC active
+-- power, so a full pack keeps PV pinned to that PV term and the next
+-- poll feeds the smaller number back in (live 2026-12-03: hold walked
+-- 791 W -> 275 W; after 0.12.1, core asked for discharge -740..-2889 W
+-- and PV sat at 143-190 W with several kW of sun). While the pack
+-- cannot take surplus (SoC hysteresis 98% in, 96% out, or PV sitting
+-- on the last PV cap): hold releases to self-use, and so does a
+-- discharge no larger than house load (self-use covers the house and
+-- exports the surplus). A larger discharge stays in remote control,
+-- but its PV term is an upward-only probe — max(800 W, half the
+-- current reference) per poll, never a lower curtailed sample, and
+-- never above nameplate. Nameplate itself is not the term: that would
+-- make the battery fill a 10 kW hole. An explicit curtail cap is
+-- still applied on top, unchanged.
 --
 -- ========================= PV CURTAILMENT ==========================
 -- `curtail` / `curtail_disable` ride the same remote-control block:
@@ -159,7 +165,7 @@ DRIVER = {
   id = "foxess_h3_smart",
   name = "FoxESS H3-Smart / 1K5",
   manufacturer = "Fox ESS",
-  version = "0.12.1",
+  version = "0.12.2",
   host_api_min = 1,
   host_api_max = 2,
   protocols = { "modbus" },
@@ -324,6 +330,15 @@ local HOLD_PV_MIN_W = 50
 -- step. 0.90 covers a couple of missed 2.3% steps. A cloud that cuts
 -- production in half is not the array sitting on our cap.
 local HOLD_RATCHET_RATIO = 0.90
+-- Upward-only PV probe while the pack cannot take surplus. A step is
+-- the greater of 800 W and half the current reference, so a restart
+-- that only sees 150-190 W of already-curtailed PV climbs out in a
+-- few polls, and a stall overshoots the sun by one step rather than
+-- by the nameplate. The reference never steps down onto a curtailed
+-- sample.
+local PV_PROBE_STEP_W = 800
+local PV_PROBE_FRAC = 0.5
+local PV_FALL_W = 20
 -- The driver-side lease: without a fresh battery command inside this
 -- window, release remote control rather than keep refreshing a stale
 -- setpoint forever.
@@ -380,6 +395,14 @@ local prev_vendor_w = nil
 local hold_full_latched = false
 local ratchet_floor_w = nil
 local hold_release_logged = false
+-- PV term that may be substituted for a curtailed last_pv_w. Tracks
+-- the fresh reading while the pack can take surplus. House load is the
+-- 39225..39226 total from the last power-block read.
+local pv_ref_w = nil
+local pv_prev_seen_w = nil
+local prev_pv_limit_w = nil
+local pending_pv_limit_w = nil
+local last_load_w = nil
 
 -- Sanity bound on the computed setpoint: the translation subtracts two
 -- live values, and one bad sample should not ask this hardware for
@@ -521,18 +544,23 @@ local function read_battery_charge_limit_w()
   return v
 end
 
+-- Defined below. Discharge calls it; the local must exist first.
+local pv_reference_w
+
 -- Translate a battery target (site convention, charge-positive) into
 -- the vendor AC setpoint. Returns vendor watts, or nil + reason.
 -- See the header for the model and every guard's justification.
 local function compute_vendor(battery_target_w)
   if battery_target_w < 0 then
-    -- DISCHARGE: AC = pv + |target|. PV passes through; the battery
-    -- fills the difference. (Hold-at-zero is not this path. A full
-    -- pack cannot be pinned with AC = pv * eff — see decide_hold.)
-    if last_pv_w == nil then
+    -- DISCHARGE: AC = pv_ref * eff + |target|. pv_ref is the fresh
+    -- reading when the pack can take surplus, and the upward probe
+    -- when it cannot. The battery fills the difference; PV is given
+    -- that reference as room, not the last curtailed sample.
+    local pv = pv_reference_w()
+    if pv == nil then
       return nil, "no PV reading yet"
     end
-    return last_pv_w * PV_AC_EFF - battery_target_w
+    return pv * PV_AC_EFF - battery_target_w
   end
   if battery_target_w == 0 then
     -- Healthy hold, pack able to take surplus: AC = pv * eff pins the
@@ -642,17 +670,55 @@ local function update_hold_block()
     ratchet_floor_w = nil
   end
   local idle = math.abs(last_bat_w or 0) <= HOLD_IDLE_BAT_W
-  local on_cap = prev_vendor_w ~= nil and prev_vendor_w > 0
+  local limit = prev_pv_limit_w or prev_vendor_w
+  local on_cap = limit ~= nil and limit > 0
     and last_pv_w ~= nil and last_pv_w >= HOLD_PV_MIN_W
-    and last_pv_w <= prev_vendor_w
-    and last_pv_w >= prev_vendor_w * HOLD_RATCHET_RATIO
+    and last_pv_w <= limit
+    and last_pv_w >= limit * HOLD_RATCHET_RATIO
   if not hold_full_latched and ratchet_floor_w == nil and idle and on_cap then
     -- The floor is the DC PV that produced this cap. Re-arming a hold
     -- before the array is back above it would write the curtailed
     -- number and step the cap down again.
-    ratchet_floor_w = prev_vendor_w / PV_AC_EFF
+    ratchet_floor_w = limit / PV_AC_EFF
   end
   return hold_full_latched or ratchet_floor_w ~= nil
+end
+
+-- PV watts to feed the AC formula. A fresh reading while the pack can
+-- take surplus. While it cannot, a sample that falls or sits on the
+-- PV cap we last offered steps the reference UP and never down.
+function pv_reference_w()
+  if last_pv_w == nil then
+    return nil
+  end
+  local blocked = update_hold_block()
+  local ceiling = rated_w or MAX_SETPOINT_W
+  if not blocked then
+    pv_ref_w = last_pv_w
+    pv_prev_seen_w = last_pv_w
+    return last_pv_w
+  end
+  local limit = prev_pv_limit_w or prev_vendor_w
+  local prev_seen = pv_prev_seen_w
+  local fell = prev_seen ~= nil and last_pv_w < prev_seen - PV_FALL_W
+  local pinned = limit ~= nil and limit > 0
+    and last_pv_w <= limit
+    and last_pv_w >= limit * HOLD_RATCHET_RATIO
+    and (prev_seen == nil or last_pv_w <= prev_seen)
+  -- PV rose into the room we offered: the array was curtailed, so
+  -- step again. A flat reading does not step (one-step overshoot).
+  local filled = not fell and not pinned and limit ~= nil and limit > 0
+    and last_pv_w >= limit * 0.8
+    and prev_seen ~= nil and last_pv_w > prev_seen + PV_FALL_W
+  if fell or pinned or filled then
+    local base = math.max(pv_ref_w or 0, last_pv_w)
+    local step = math.max(PV_PROBE_STEP_W, math.floor(base * PV_PROBE_FRAC + 0.5))
+    pv_ref_w = math.min(ceiling, base + step)
+  elseif pv_ref_w == nil or last_pv_w > pv_ref_w then
+    pv_ref_w = last_pv_w
+  end
+  pv_prev_seen_w = last_pv_w
+  return pv_ref_w
 end
 
 -- For target 0: "release", a whole-watt AC setpoint, or nil + reason.
@@ -675,12 +741,17 @@ local function decide_hold()
     return nil, "no PV reading yet"
   end
   local cap = math.floor(curtail_cap_w + 0.5)
-  local pv_pass = math.floor(last_pv_w * PV_AC_EFF + 0.5)
-  local on_cap = prev_vendor_w ~= nil and prev_vendor_w > 0
-    and last_pv_w <= prev_vendor_w
-    and last_pv_w >= prev_vendor_w * HOLD_RATCHET_RATIO
-  if on_cap then
-    return math.min(cap, math.max(prev_vendor_w, pv_pass))
+  local pv = pv_reference_w()
+  if pv == nil then
+    return nil, "no PV reading yet"
+  end
+  local pv_pass = math.floor(pv * PV_AC_EFF + 0.5)
+  local limit = prev_pv_limit_w or prev_vendor_w
+  local on_cap = limit ~= nil and limit > 0
+    and last_pv_w ~= nil and last_pv_w <= limit
+    and last_pv_w >= limit * HOLD_RATCHET_RATIO
+  if on_cap and limit > pv_pass then
+    return math.min(cap, limit)
   end
   return math.min(cap, pv_pass)
 end
@@ -701,6 +772,10 @@ local function commit_vendor(vendor, why, pending)
     vendor = 0
   end
   prev_vendor_w = vendor
+  if pending_pv_limit_w ~= nil then
+    prev_pv_limit_w = pending_pv_limit_w
+  end
+  pending_pv_limit_w = nil
   hold_release_logged = false
   -- Two's complement from the signed value directly. Adding 2^32 first
   -- would be exact only where Lua numbers are doubles; Lua's modulo is
@@ -727,6 +802,13 @@ local function write_setpoint(battery_target_w)
   if curtail_cap_w ~= nil and vendor > curtail_cap_w then
     vendor = curtail_cap_w
   end
+  if battery_target_w < 0 then
+    local pv_ac = vendor + battery_target_w
+    if pv_ac < 0 then pv_ac = 0 end
+    pending_pv_limit_w = pv_ac
+  elseif battery_target_w == 0 then
+    pending_pv_limit_w = vendor
+  end
   return commit_vendor(vendor, why, pending)
 end
 
@@ -749,6 +831,21 @@ local function ensure_remote_control()
   return true
 end
 
+-- A discharge no larger than the house load does not need remote
+-- control when the pack cannot take surplus: self-use covers the
+-- house and exports PV. An explicit curtail cap still needs the
+-- setpoint. Unknown load is not treated as zero — that would release
+-- an export command.
+local function self_use_covers_discharge(site_w)
+  if curtail_cap_w ~= nil or last_load_w == nil then
+    return false
+  end
+  if not update_hold_block() then
+    return false
+  end
+  return -site_w <= last_load_w
+end
+
 local function apply_remote_control(site_w)
   if site_w == 0 then
     local decision, why = decide_hold()
@@ -769,7 +866,19 @@ local function apply_remote_control(site_w)
     if not ensure_remote_control() then
       return false, "remote control enable failed"
     end
+    pending_pv_limit_w = decision
     return commit_vendor(decision, why, false)
+  end
+  if site_w < 0 and self_use_covers_discharge(site_w) then
+    local was_on = rc_enabled
+    release_remote_control()
+    if was_on or not hold_release_logged then
+      host.log("info", string.format(
+        "foxess_h3_smart: discharge %d W is within house load %s W at soc=%s%%; releasing remote control so PV is not capped",
+        -site_w, tostring(last_load_w), tostring(soc_percent())))
+      hold_release_logged = true
+    end
+    return true, "released to self-use", false, true
   end
   if not ensure_remote_control() then
     return false, "remote control enable failed"
@@ -780,6 +889,8 @@ end
 function release_remote_control()
   rc_target_w = nil
   prev_vendor_w = nil
+  prev_pv_limit_w = nil
+  pending_pv_limit_w = nil
   charge_wake_since = nil
   charge_ramp_w = nil
   if rc_enabled then
@@ -930,6 +1041,7 @@ function driver_poll()
     -- high word first at 39225. Raw i32 watts, vendor sign, no new read.
     local load_w = i32_present(power, POWER_ADDR, 39225)
     if load_w ~= nil then
+      last_load_w = load_w
       host.emit_metric("house_load_w", load_w)
     end
   end
@@ -1130,6 +1242,10 @@ function driver_poll()
   if curtail_cap_w ~= nil then
     host.emit_metric("foxess_pv_curtail_cap_w", curtail_cap_w)
   end
+  -- After the setpoint refresh, so the value is the one just used.
+  if pv_ref_w ~= nil then
+    host.emit_metric("foxess_pv_ref_w", pv_ref_w)
+  end
 
   return 5000
 end
@@ -1178,10 +1294,14 @@ function driver_command(action, value, context)
   -- surplus. A full pack, or PV already pulled down onto the AC cap,
   -- releases remote control instead of writing that cap. See decide_hold.
 
-  -- Under remote control the inverter ignores its own Max SoC, so a
-  -- charge command into a full pack must be refused here.
-  if power_w > 0 and last_soc_fract ~= nil and last_soc_fract >= 0.99 then
-    return "battery is full; refusing forced charge"
+  -- Under remote control the inverter ignores its own Max SoC. Refuse
+  -- charge for the whole full-pack latch (98% in, 96% out), not only
+  -- at 99%, so a charge does not write a setpoint from curtailed PV.
+  if power_w > 0 then
+    update_hold_block()
+    if hold_full_latched or (last_soc_fract ~= nil and last_soc_fract >= 0.99) then
+      return "battery is full; refusing forced charge"
+    end
   end
   rc_target_w = power_w
   rc_command_ms = host.millis()
@@ -1253,10 +1373,13 @@ function driver_command_v2(cmd)
              message = "battery command needs numeric inputs.power_w",
              device_state = settled_state }
   end
-  if power_w > 0 and last_soc_fract ~= nil and last_soc_fract >= 0.99 then
-    return { status = "rejected", code = "battery_full",
-             message = "battery is full; refusing forced charge",
-             device_state = settled_state }
+  if power_w > 0 then
+    update_hold_block()
+    if hold_full_latched or (last_soc_fract ~= nil and last_soc_fract >= 0.99) then
+      return { status = "rejected", code = "battery_full",
+               message = "battery is full; refusing forced charge",
+               device_state = settled_state }
+    end
   end
   rc_target_w = power_w
   rc_command_ms = host.millis()
@@ -1274,8 +1397,9 @@ function driver_command_v2(cmd)
       evidence = { "write_ack", "readback" }
     end
     return {
-      status = "accepted", code = "hold_released_self_use",
-      message = "zero target would cap AC from PV; remote control released to self-use",
+      status = "accepted",
+      code = power_w < 0 and "discharge_released_self_use" or "hold_released_self_use",
+      message = "pack cannot take surplus; remote control released to self-use",
       device_state = "default",
       evidence = evidence,
     }
