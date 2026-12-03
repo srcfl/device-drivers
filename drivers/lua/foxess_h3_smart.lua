@@ -121,22 +121,20 @@
 -- SoC under remote control (reference finding, and this battery
 -- reached 100% under FTW charge on 2026-08-05).
 --
--- No AC setpoint is built from a PV reading that may already be
--- curtailed. Hold-at-zero wrote AC = pv * 0.977, and discharge wrote
--- AC = pv * 0.977 + |target|. Both are the inverter's AC active
--- power, so a full pack keeps PV pinned to that PV term and the next
--- poll feeds the smaller number back in (live 2026-12-03: hold walked
--- 791 W -> 275 W; after 0.12.1, core asked for discharge -740..-2889 W
--- and PV sat at 143-190 W with several kW of sun). While the pack
--- cannot take surplus (SoC hysteresis 98% in, 96% out, or PV sitting
--- on the last PV cap): hold releases to self-use, and so does a
--- discharge no larger than house load (self-use covers the house and
--- exports the surplus). A larger discharge stays in remote control,
--- but its PV term is an upward-only probe — max(800 W, half the
--- current reference) per poll, never a lower curtailed sample, and
--- never above nameplate. Nameplate itself is not the term: that would
--- make the battery fill a 10 kW hole. An explicit curtail cap is
--- still applied on top, unchanged.
+-- While remote control is on, the battery must not be asked to
+-- discharge more than |target| plus a small tolerance. The AC
+-- setpoint is the inverter's active power, and this pack fills any
+-- shortfall from the battery: a PV reference of 882 W with the array
+-- still at ~80 W made the battery do -2518 W against a -1755 W target
+-- (1K5-HI-10-V1, 2026-12-03 14:33, low sun). So the PV term written
+-- under remote control is the measured PV, not a probe above it.
+-- Hold at zero still releases to self-use when the pack cannot take
+-- surplus. A discharge does too, but only after it has been at least
+-- 200 W inside house load for 3 polls, and it stays released until
+-- the discharge has been at least 200 W outside house load for 12
+-- polls (about a minute). That is what stopped the release/remote
+-- flap when house load cycled through 0.7-2.2 kW around the target.
+-- An explicit curtail cap is still applied on top.
 --
 -- ========================= PV CURTAILMENT ==========================
 -- `curtail` / `curtail_disable` ride the same remote-control block:
@@ -165,7 +163,7 @@ DRIVER = {
   id = "foxess_h3_smart",
   name = "FoxESS H3-Smart / 1K5",
   manufacturer = "Fox ESS",
-  version = "0.12.2",
+  version = "0.12.3",
   host_api_min = 1,
   host_api_max = 2,
   protocols = { "modbus" },
@@ -330,15 +328,16 @@ local HOLD_PV_MIN_W = 50
 -- step. 0.90 covers a couple of missed 2.3% steps. A cloud that cuts
 -- production in half is not the array sitting on our cap.
 local HOLD_RATCHET_RATIO = 0.90
--- Upward-only PV probe while the pack cannot take surplus. A step is
--- the greater of 800 W and half the current reference, so a restart
--- that only sees 150-190 W of already-curtailed PV climbs out in a
--- few polls, and a stall overshoots the sun by one step rather than
--- by the nameplate. The reference never steps down onto a curtailed
--- sample.
-local PV_PROBE_STEP_W = 800
-local PV_PROBE_FRAC = 0.5
-local PV_FALL_W = 20
+-- Remote-control battery bound. A healthy discharge already runs a
+-- little past the target (about 80 W at 1000 W on this hardware);
+-- 200 W is that slop and no more. The 14:33 overshoot was ~760 W.
+local BAT_OVERSHOOT_W = 200
+-- Release vs remote dwell. Inside the margin the previous choice
+-- stands, so a load that chatters across the target does not flip
+-- the mode. 12 polls is about a minute at the 5 s poll.
+local DISCHARGE_RELEASE_MARGIN_W = 200
+local DISCHARGE_RELEASE_POLLS = 3
+local DISCHARGE_REENTER_POLLS = 12
 -- The driver-side lease: without a fresh battery command inside this
 -- window, release remote control rather than keep refreshing a stale
 -- setpoint forever.
@@ -403,6 +402,11 @@ local pv_prev_seen_w = nil
 local prev_pv_limit_w = nil
 local pending_pv_limit_w = nil
 local last_load_w = nil
+-- Discharge stand-down dwell. release_armed keeps remote control off
+-- until export has been clearly needed for DISCHARGE_REENTER_POLLS.
+local release_armed = false
+local release_streak = 0
+local remote_streak = 0
 
 -- Sanity bound on the computed setpoint: the translation subtracts two
 -- live values, and one bad sample should not ask this hardware for
@@ -684,41 +688,21 @@ local function update_hold_block()
   return hold_full_latched or ratchet_floor_w ~= nil
 end
 
--- PV watts to feed the AC formula. A fresh reading while the pack can
--- take surplus. While it cannot, a sample that falls or sits on the
--- PV cap we last offered steps the reference UP and never down.
+-- PV watts for the AC formula. Always the measurement. A stored
+-- reference above the measurement is snapped down before it can be
+-- written: on this inverter that gap is battery discharge.
 function pv_reference_w()
   if last_pv_w == nil then
     return nil
   end
-  local blocked = update_hold_block()
-  local ceiling = rated_w or MAX_SETPOINT_W
-  if not blocked then
+  update_hold_block()
+  if pv_ref_w == nil or last_pv_w < pv_ref_w or not (hold_full_latched or ratchet_floor_w ~= nil) then
     pv_ref_w = last_pv_w
-    pv_prev_seen_w = last_pv_w
-    return last_pv_w
-  end
-  local limit = prev_pv_limit_w or prev_vendor_w
-  local prev_seen = pv_prev_seen_w
-  local fell = prev_seen ~= nil and last_pv_w < prev_seen - PV_FALL_W
-  local pinned = limit ~= nil and limit > 0
-    and last_pv_w <= limit
-    and last_pv_w >= limit * HOLD_RATCHET_RATIO
-    and (prev_seen == nil or last_pv_w <= prev_seen)
-  -- PV rose into the room we offered: the array was curtailed, so
-  -- step again. A flat reading does not step (one-step overshoot).
-  local filled = not fell and not pinned and limit ~= nil and limit > 0
-    and last_pv_w >= limit * 0.8
-    and prev_seen ~= nil and last_pv_w > prev_seen + PV_FALL_W
-  if fell or pinned or filled then
-    local base = math.max(pv_ref_w or 0, last_pv_w)
-    local step = math.max(PV_PROBE_STEP_W, math.floor(base * PV_PROBE_FRAC + 0.5))
-    pv_ref_w = math.min(ceiling, base + step)
-  elseif pv_ref_w == nil or last_pv_w > pv_ref_w then
+  elseif last_pv_w > pv_ref_w then
     pv_ref_w = last_pv_w
   end
   pv_prev_seen_w = last_pv_w
-  return pv_ref_w
+  return last_pv_w
 end
 
 -- For target 0: "release", a whole-watt AC setpoint, or nil + reason.
@@ -799,6 +783,16 @@ local function write_setpoint(battery_target_w)
   -- split below assumes an integer (a fractional low word reaches the
   -- host as a float and only works because Go coerces it).
   vendor = math.floor(vendor + 0.5)
+  -- Hard bound: AC <= measured PV (AC) + |discharge| + tolerance.
+  -- A higher number is extra battery discharge when PV does not rise
+  -- in the same cycle. A curtail cap may still pull it lower.
+  if battery_target_w < 0 and last_pv_w ~= nil then
+    local max_vendor = math.floor(last_pv_w * PV_AC_EFF + 0.5)
+      + (-battery_target_w) + BAT_OVERSHOOT_W
+    if vendor > max_vendor then
+      vendor = max_vendor
+    end
+  end
   if curtail_cap_w ~= nil and vendor > curtail_cap_w then
     vendor = curtail_cap_w
   end
@@ -831,19 +825,61 @@ local function ensure_remote_control()
   return true
 end
 
--- A discharge no larger than the house load does not need remote
--- control when the pack cannot take surplus: self-use covers the
--- house and exports PV. An explicit curtail cap still needs the
--- setpoint. Unknown load is not treated as zero — that would release
--- an export command.
+-- One count per poll, not per apply. A command in the same poll must
+-- not advance the streak a second time.
+local function update_discharge_hysteresis()
+  if rc_target_w == nil or rc_target_w >= 0 then
+    return
+  end
+  if curtail_cap_w ~= nil or not update_hold_block() or last_load_w == nil then
+    release_streak = 0
+    remote_streak = 0
+    if curtail_cap_w ~= nil or not (hold_full_latched or ratchet_floor_w ~= nil) then
+      release_armed = false
+    end
+    return
+  end
+  local export_w = -rc_target_w
+  if export_w <= last_load_w - DISCHARGE_RELEASE_MARGIN_W then
+    remote_streak = 0
+    release_streak = release_streak + 1
+    if release_streak >= DISCHARGE_RELEASE_POLLS then
+      release_armed = true
+    end
+  elseif export_w > last_load_w + DISCHARGE_RELEASE_MARGIN_W then
+    release_streak = 0
+    remote_streak = remote_streak + 1
+    if release_armed and remote_streak >= DISCHARGE_REENTER_POLLS then
+      release_armed = false
+    end
+  else
+    release_streak = 0
+    remote_streak = 0
+  end
+end
+
+-- Remote off, but the discharge target stays so the next polls can
+-- finish the dwell. Lease expiry and default mode still clear it.
+local function pause_remote_control()
+  prev_vendor_w = nil
+  prev_pv_limit_w = nil
+  pending_pv_limit_w = nil
+  if rc_enabled then
+    rc_enabled = false
+    checked_write(RC_ENABLE_ADDR, 0)
+  end
+end
+
+-- Armed by update_discharge_hysteresis. An explicit curtail cap still
+-- needs the setpoint. Unknown load never arms a release.
 local function self_use_covers_discharge(site_w)
-  if curtail_cap_w ~= nil or last_load_w == nil then
+  if site_w >= 0 or curtail_cap_w ~= nil then
     return false
   end
   if not update_hold_block() then
     return false
   end
-  return -site_w <= last_load_w
+  return release_armed
 end
 
 local function apply_remote_control(site_w)
@@ -871,11 +907,11 @@ local function apply_remote_control(site_w)
   end
   if site_w < 0 and self_use_covers_discharge(site_w) then
     local was_on = rc_enabled
-    release_remote_control()
+    pause_remote_control()
     if was_on or not hold_release_logged then
       host.log("info", string.format(
-        "foxess_h3_smart: discharge %d W is within house load %s W at soc=%s%%; releasing remote control so PV is not capped",
-        -site_w, tostring(last_load_w), tostring(soc_percent())))
+        "foxess_h3_smart: discharge %d W inside house load %s W for %d polls at soc=%s%%; releasing remote control",
+        -site_w, tostring(last_load_w), DISCHARGE_RELEASE_POLLS, tostring(soc_percent())))
       hold_release_logged = true
     end
     return true, "released to self-use", false, true
@@ -1176,9 +1212,6 @@ function driver_poll()
       host.emit_metric("foxess_status3_lo", lo)
     end
   end
-  host.emit_metric("foxess_rc_enabled", rc_enabled and 1 or 0)
-  host.emit_metric("foxess_hold_released",
-    (hold_full_latched or ratchet_floor_w ~= nil) and 1 or 0)
   if prev_vendor_w ~= nil then
     host.emit_metric("foxess_rc_setpoint_w", prev_vendor_w)
   end
@@ -1194,6 +1227,8 @@ function driver_poll()
   -- Keep an active setpoint alive: the vendor timeout needs a
   -- refresh every poll, and the lease releases control when the EMS
   -- stops commanding instead of holding a stale target forever.
+  -- The dwell is counted here, once per poll, before that refresh.
+  update_discharge_hysteresis()
   local refresh_target = session_target()
   if refresh_target ~= nil then
     if host.millis() - rc_command_ms > RC_LEASE_MS then
@@ -1242,7 +1277,11 @@ function driver_poll()
   if curtail_cap_w ~= nil then
     host.emit_metric("foxess_pv_curtail_cap_w", curtail_cap_w)
   end
-  -- After the setpoint refresh, so the value is the one just used.
+  -- After the setpoint refresh, so these match the decision just taken.
+  host.emit_metric("foxess_rc_enabled", rc_enabled and 1 or 0)
+  host.emit_metric("foxess_hold_released",
+    (hold_full_latched or ratchet_floor_w ~= nil) and 1 or 0)
+  host.emit_metric("foxess_discharge_released", release_armed and 1 or 0)
   if pv_ref_w ~= nil then
     host.emit_metric("foxess_pv_ref_w", pv_ref_w)
   end
