@@ -158,6 +158,32 @@ answer reports it and clears the count. Reading it last means a timeout there
 cannot make the host skip the poll's other reads during its reconnect
 backoff. No other register's read changed.
 
+### foxess_h3_smart 0.12.1
+
+Hold-at-zero no longer curtails PV when the battery cannot store the
+surplus. `compute_vendor(0)` wrote 46003/46004 = PV × 0.977, and that
+register is the inverter's AC active power. At SoC 99% the pack cannot
+take the surplus, so the inverter pulls PV down to the cap; the next
+poll reads that curtailed PV and lowers the cap by 2.3%. On a
+1K5-HI-10-V1 on 2026-12-03 the setpoint walked 791 → 275 W while about
+2.4–3 kW of sun was available and the house imported, with core sending
+target 0 and no curtailment. The same formula is in 0.11.0 and 0.12.0.
+
+- A zero target releases remote control (self-use, remote off) when SoC
+  is at least 98%, and keeps it released until SoC is 96% or below, so a
+  reading that chatters between 98 and 99 does not re-arm the cap.
+- It also releases when DC PV has fallen onto a positive AC cap already
+  written while battery power is about 0. A healthy hold keeps DC PV
+  about 2.3% above the cap, so battery power near 0 with the sun up is
+  not by itself a release — that would bring back the self-use charge
+  cycle the hold exists to stop. The array has to climb back above the
+  PV that produced the cap before a zero target may write one again.
+- An explicit curtail cap is unchanged as a request: it is still the
+  only path that limits AC, and once the pack cannot take surplus the
+  written setpoint stays on that cap instead of walking down with the
+  curtailed PV reading.
+- Discharge and charge are unchanged. Charge at SoC ≥ 99% is still refused.
+
 ### foxess_h3_smart 0.12.0
 
 A grid cut on a 1K5-HI-10-V1 (2026-12-03) left the grid CT at 0 W per phase,
