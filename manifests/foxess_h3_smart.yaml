@@ -1,5 +1,5 @@
 name: "foxess_h3_smart"
-version: "0.11.0"
+version: "0.12.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -12,7 +12,7 @@ tested_devices:
     variants: [1K5-HI-5-V1, 1K5-HI-8-V1, 1K5-HI-10-V1, 1K5-HI-12-V1, 1K5-HI-15-V1]
     regions: []
     firmware_versions: ""
-    notes: "Telemetry and battery control validated on 1K5-HI-10-V1 hardware: PV string power agrees with V*A, pv + battery + load balances the grid CT, and battery dispatch through the remote-control block is validated in charge, discharge and hold."
+    notes: "Telemetry and battery control validated on 1K5-HI-10-V1 hardware: PV string power agrees with V*A, pv + battery + load balances the grid CT, and battery dispatch through the remote-control block is validated in charge, discharge and hold. A grid cut on 2026-12-03 showed Status 3 off-grid and 39067 = 0x0980 while the grid CT read 0 W per phase; that code is not treated as a device fault while off-grid. EPS registers were not read on that cut."
     min_driver_version: "0.7.0"
   - manufacturer: "Fox ESS"
     model_family: "H3-Smart"
@@ -31,9 +31,9 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "1.5.0"
-size_bytes: 45084
+size_bytes: 50444
 dkb_id: ""
-sha256: "c5febc8365cf81f59cbae76a0f05d738fb03708a7ef7b1f0912eb1a5d494fd37"
+sha256: "b684704e0ea67c6783337af6d870186a6152fdc62fa133e84af813f5cf37d9fe"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""
