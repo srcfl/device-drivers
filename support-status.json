@@ -569,7 +569,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.3.1",
+      "catalog_version": "2.3.2",
       "driver_id": "fronius",
       "targets": {
         "blixt-l1": {
