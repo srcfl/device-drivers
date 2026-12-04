@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### saj 1.3.1: the serial number and battery after a late start
+
+FTW Core keys a device on its serial number, and its saved forecast receipt
+holds it. The driver asked the identity block first in every poll and the
+BMS block on every poll, both with three tries for the life of the process.
+An inverter asleep at start-up, or held by another Modbus client, used up
+those tries while answering nothing: the serial never reached Core, so its
+forecast identity check stayed pending, and the battery was never reported.
+
+Both blocks are now asked only in a poll whose live power block answered,
+and the identity block last. After three misses on an inverter that does
+answer, a register is asked again every five minutes instead of never. The
+live power block is still asked on every poll.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
