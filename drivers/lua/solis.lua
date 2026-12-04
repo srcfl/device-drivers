@@ -57,7 +57,7 @@ DRIVER = {
   id           = "solis",
   name         = "Solis hybrid inverter",
   manufacturer = "Ginlong Solis",
-  version      = "2.2.1",
+  version      = "2.2.2",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   description  = "Solis S5/S6 hybrid inverters via Modbus TCP.",
@@ -84,34 +84,81 @@ local rated_power_w = 5000  -- default; operator can override via config.rated_w
 -- Register probing
 ----------------------------------------------------------------------------
 
--- Registers this device has stopped answering.
+-- A register the inverter never answers costs a failed read on every poll for
+-- as long as the driver keeps asking. The host counts those failures against
+-- the poll whether or not the pcall caught them. Three tries absorb a
+-- transient blip; after that a register is asked again every five minutes
+-- rather than never. Core keeps a poll fresh when the inverter refuses one
+-- read and others answer, so one refused read in sixty polls is cheap, and a
+-- register that answers again is back within minutes instead of after a
+-- restart.
 --
--- The host counts every failed host.modbus_read against the poll whether or
--- not this driver caught the error — "driver_poll: N of M modbus reads
--- failed". So a register retried on every poll costs a failed poll on every
--- poll, and the stale-telemetry watchdog takes the driver offline. The site
--- then reports nothing at all, which is worse than reporting one field less.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart.
 --
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- Poll-path reads only. The control path writes rather than reads, so
+-- nothing here can veto a command.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Solis: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Solis: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Solis: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 ----------------------------------------------------------------------------
@@ -187,7 +234,6 @@ end
 ----------------------------------------------------------------------------
 
 local function try_read_sn()
-    if sn_read then return end
     local sn_regs = probe_read(33004, 16, "input")
     if not sn_regs then return end
     local sn = ""
@@ -210,23 +256,32 @@ end
 -- Telemetry polling
 ----------------------------------------------------------------------------
 
-function driver_poll()
-    try_read_sn()
+local function negate(v)
+    if v == nil then return nil end
+    return -v
+end
 
+local function metric(name, value)
+    if value ~= nil then host.emit_metric(name, value) end
+end
+
+-- A field whose register did not answer is left out, never sent as zero.
+-- PV, battery and meter go out only when their power answered.
+local function poll_once()
     ------------------------------------------------------------------------
     -- PV
     ------------------------------------------------------------------------
 
     -- PV DC power: 33057-33058, U32 BE, W
     local pvw_regs = probe_read(33057, 2, "input")
-    local pv_w = 0
+    local pv_w
     if pvw_regs then
         pv_w = host.decode_u32_be(pvw_regs[1], pvw_regs[2])
     end
 
     -- MPPT1 V/A: 33049-33050
     local mppt1_regs = probe_read(33049, 2, "input")
-    local mppt1_v, mppt1_a = 0, 0
+    local mppt1_v, mppt1_a
     if mppt1_regs then
         mppt1_v = mppt1_regs[1] * 0.1
         mppt1_a = mppt1_regs[2] * 0.1
@@ -234,7 +289,7 @@ function driver_poll()
 
     -- MPPT2 V/A: 33051-33052
     local mppt2_regs = probe_read(33051, 2, "input")
-    local mppt2_v, mppt2_a = 0, 0
+    local mppt2_v, mppt2_a
     if mppt2_regs then
         mppt2_v = mppt2_regs[1] * 0.1
         mppt2_a = mppt2_regs[2] * 0.1
@@ -242,7 +297,7 @@ function driver_poll()
 
     -- PV lifetime energy: 33029-33030, U32 BE × 1 kWh
     local pvgen_regs = probe_read(33029, 2, "input")
-    local pv_gen_wh = 0
+    local pv_gen_wh
     if pvgen_regs then
         pv_gen_wh = host.decode_u32_be(pvgen_regs[1], pvgen_regs[2]) * 1000
     end
@@ -254,22 +309,22 @@ function driver_poll()
         inv_temp = plausible_temp(host.decode_i16(itemp_regs[1]) * 0.1)
     end
 
-    host.emit("pv", {
-        w           = -pv_w,  -- negative = generation (site convention)
-        mppt1_v     = mppt1_v,
-        mppt1_a     = mppt1_a,
-        mppt2_v     = mppt2_v,
-        mppt2_a     = mppt2_a,
-        lifetime_wh = pv_gen_wh,
-        temp_c      = inv_temp,
-    })
-    host.emit_metric("pv_mppt1_v",      mppt1_v)
-    host.emit_metric("pv_mppt1_a",      mppt1_a)
-    host.emit_metric("pv_mppt2_v",      mppt2_v)
-    host.emit_metric("pv_mppt2_a",      mppt2_a)
-    if inv_temp ~= nil then
-        host.emit_metric("inverter_temp_c", inv_temp)
+    if pv_w ~= nil then
+        host.emit("pv", {
+            w           = -pv_w,  -- negative = generation (site convention)
+            mppt1_v     = mppt1_v,
+            mppt1_a     = mppt1_a,
+            mppt2_v     = mppt2_v,
+            mppt2_a     = mppt2_a,
+            lifetime_wh = pv_gen_wh,
+            temp_c      = inv_temp,
+        })
     end
+    metric("pv_mppt1_v",      mppt1_v)
+    metric("pv_mppt1_a",      mppt1_a)
+    metric("pv_mppt2_v",      mppt2_v)
+    metric("pv_mppt2_a",      mppt2_a)
+    metric("inverter_temp_c", inv_temp)
 
     ------------------------------------------------------------------------
     -- Battery
@@ -277,53 +332,54 @@ function driver_poll()
 
     -- Voltage: 33133, U16 × 0.1 V
     local bv_regs = probe_read(33133, 1, "input")
-    local bat_v = 0
+    local bat_v
     if bv_regs then
         bat_v = bv_regs[1] * 0.1
     end
 
     -- Current: 33134, I16 × 0.1 A
     local ba_regs = probe_read(33134, 1, "input")
-    local bat_a = 0
+    local bat_a
     if ba_regs then
         bat_a = host.decode_i16(ba_regs[1]) * 0.1
     end
 
     -- Direction: 33135, U16 (0=charge, 1=discharge)
     local bdir_regs = probe_read(33135, 1, "input")
-    local bat_direction = 0
+    local bat_direction
     if bdir_regs then
         bat_direction = bdir_regs[1]
     end
 
     -- SoC: 33139, U16 percent (0-100) → fraction (0-1)
     local bsoc_regs = probe_read(33139, 1, "input")
-    local bat_soc = 0
+    local bat_soc
     if bsoc_regs then
         bat_soc = bsoc_regs[1] / 100
     end
 
-    -- Power magnitude: 33149-33150, I32 BE, W
+    -- Power magnitude: 33149-33150, I32 BE, W. Without the direction the
+    -- sign is unknown, so there is no battery power.
     local bw_regs = probe_read(33149, 2, "input")
-    local bat_w = 0
-    if bw_regs then
+    local bat_w
+    if bw_regs and bat_direction ~= nil then
         bat_w = host.decode_i32_be(bw_regs[1], bw_regs[2])
-    end
-    -- Apply direction: 1 = discharge (negative in site convention)
-    if bat_direction == 1 then
-        bat_w = -bat_w
+        -- Apply direction: 1 = discharge (negative in site convention)
+        if bat_direction == 1 then
+            bat_w = -bat_w
+        end
     end
 
     -- Charge energy: 33161-33162, U32 BE × 1 kWh
     local bchg_regs = probe_read(33161, 2, "input")
-    local bat_charge_wh = 0
+    local bat_charge_wh
     if bchg_regs then
         bat_charge_wh = host.decode_u32_be(bchg_regs[1], bchg_regs[2]) * 1000
     end
 
     -- Discharge energy: 33165-33166, U32 BE × 1 kWh
     local bdis_regs = probe_read(33165, 2, "input")
-    local bat_discharge_wh = 0
+    local bat_discharge_wh
     if bdis_regs then
         bat_discharge_wh = host.decode_u32_be(bdis_regs[1], bdis_regs[2]) * 1000
     end
@@ -341,33 +397,32 @@ function driver_poll()
     -- count only for a battery maker's BMS, and the watts need this poll's
     -- battery voltage; a pack that reports no voltage gets no limit rather
     -- than a 0 W one.
-    local fresh_v
-    if bv_regs then fresh_v = bat_v end
+    local fresh_v = bat_v
     local charge_a, discharge_a, charge_w, discharge_w
     local blim_regs = probe_read(33143, 18, "input")
-    if blim_regs and blim_regs[18] ~= nil and battery_maker(blim_regs[18]) then
+    if blim_regs and battery_maker(blim_regs[18]) then
         charge_a = blim_regs[1] * 0.1
         discharge_a = blim_regs[2] * 0.1
         charge_w = limit_w(charge_a, fresh_v)
         discharge_w = limit_w(discharge_a, fresh_v)
     end
 
-    host.emit("battery", {
-        w            = bat_w,
-        v            = bat_v,
-        a            = bat_a,
-        soc          = bat_soc,
-        temp_c       = bat_temp,
-        charge_wh    = bat_charge_wh,
-        discharge_wh = bat_discharge_wh,
-        available_charge_W    = charge_w,
-        available_discharge_W = discharge_w,
-    })
-    host.emit_metric("battery_dc_v",   bat_v)
-    host.emit_metric("battery_dc_a",   bat_a)
-    if bat_temp ~= nil then
-        host.emit_metric("battery_temp_c", bat_temp)
+    if bat_w ~= nil then
+        host.emit("battery", {
+            w            = bat_w,
+            v            = bat_v,
+            a            = bat_a,
+            soc          = bat_soc,
+            temp_c       = bat_temp,
+            charge_wh    = bat_charge_wh,
+            discharge_wh = bat_discharge_wh,
+            available_charge_W    = charge_w,
+            available_discharge_W = discharge_w,
+        })
     end
+    metric("battery_dc_v",   bat_v)
+    metric("battery_dc_a",   bat_a)
+    metric("battery_temp_c", bat_temp)
     if charge_w ~= nil then
         host.emit_metric("battery_charge_limit_a", charge_a)
         host.emit_metric("battery_available_charge_w", charge_w)
@@ -383,7 +438,7 @@ function driver_poll()
 
     -- Per-phase V/A: 33251-33256 (V×0.1, A×0.01 interleaved)
     local mva_regs = probe_read(33251, 6, "input")
-    local l1_v, l1_a, l2_v, l2_a, l3_v, l3_a = 0, 0, 0, 0, 0, 0
+    local l1_v, l1_a, l2_v, l2_a, l3_v, l3_a
     if mva_regs then
         l1_v = mva_regs[1] * 0.1
         l1_a = mva_regs[2] * 0.01
@@ -397,62 +452,76 @@ function driver_poll()
     -- Solis vendor sign: positive = export (out of grid meter).
     -- Site convention: positive = import. Flip sign at the boundary.
     local mpw_regs = probe_read(33257, 6, "input")
-    local l1_w, l2_w, l3_w = 0, 0, 0
+    local l1_w, l2_w, l3_w, meter_w
     if mpw_regs then
         l1_w = -host.decode_i32_be(mpw_regs[1], mpw_regs[2])
         l2_w = -host.decode_i32_be(mpw_regs[3], mpw_regs[4])
         l3_w = -host.decode_i32_be(mpw_regs[5], mpw_regs[6])
+        meter_w = l1_w + l2_w + l3_w
     end
-    local meter_w = l1_w + l2_w + l3_w
 
     -- Frequency: 33282, U16 × 0.01 Hz
     local hz_regs = probe_read(33282, 1, "input")
-    local hz = 0
+    local hz
     if hz_regs then
         hz = hz_regs[1] * 0.01
     end
 
     -- Import: 33283-33284, U32 BE × 0.01 kWh
     local imp_regs = probe_read(33283, 2, "input")
-    local import_wh = 0
+    local import_wh
     if imp_regs then
         import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 0.01 * 1000
     end
 
     -- Export: 33285-33286, U32 BE × 0.01 kWh
     local exp_regs = probe_read(33285, 2, "input")
-    local export_wh = 0
+    local export_wh
     if exp_regs then
         export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 0.01 * 1000
     end
 
-    host.emit("meter", {
-        w         = meter_w,
-        l1_w      = l1_w,
-        l2_w      = l2_w,
-        l3_w      = l3_w,
-        l1_v      = l1_v,
-        l2_v      = l2_v,
-        l3_v      = l3_v,
-        l1_a      = l1_a,
-        l2_a      = l2_a,
-        l3_a      = l3_a,
-        hz        = hz,
-        import_wh = import_wh,
-        export_wh = export_wh,
-    })
-    host.emit_metric("meter_l1_w", l1_w)
-    host.emit_metric("meter_l2_w", l2_w)
-    host.emit_metric("meter_l3_w", l3_w)
-    host.emit_metric("meter_l1_v", l1_v)
-    host.emit_metric("meter_l2_v", l2_v)
-    host.emit_metric("meter_l3_v", l3_v)
-    host.emit_metric("meter_l1_a", l1_a)
-    host.emit_metric("meter_l2_a", l2_a)
-    host.emit_metric("meter_l3_a", l3_a)
-    host.emit_metric("grid_hz",    hz)
+    if meter_w ~= nil then
+        host.emit("meter", {
+            w         = meter_w,
+            l1_w      = l1_w,
+            l2_w      = l2_w,
+            l3_w      = l3_w,
+            l1_v      = l1_v,
+            l2_v      = l2_v,
+            l3_v      = l3_v,
+            l1_a      = l1_a,
+            l2_a      = l2_a,
+            l3_a      = l3_a,
+            hz        = hz,
+            import_wh = import_wh,
+            export_wh = export_wh,
+        })
+    end
+    metric("meter_l1_w", l1_w)
+    metric("meter_l2_w", l2_w)
+    metric("meter_l3_w", l3_w)
+    metric("meter_l1_v", l1_v)
+    metric("meter_l2_v", l2_v)
+    metric("meter_l3_v", l3_v)
+    metric("meter_l1_a", l1_a)
+    metric("meter_l2_a", l2_a)
+    metric("meter_l3_a", l3_a)
+    metric("grid_hz",    hz)
+
+    -- The serial last, and only once the inverter has answered this poll:
+    -- a read that times out makes the host skip the rest of the poll.
+    if not sn_read and poll_answered then try_read_sn() end
 
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 ----------------------------------------------------------------------------
@@ -580,4 +649,6 @@ function driver_cleanup()
     pcall(set_self_consumption)
     sn_read = false
     control_initialized = false
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end
