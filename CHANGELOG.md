@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### solaredge 2.1.2: the inverter after a silent start, no unscaled values
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A scale factor that did not
+answer read as 0 and was accepted after five polls, so after such a start
+every value went out unscaled. A register that did not answer was sent as
+zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A scale factor stays unknown
+until it answers and is asked on each poll until then; a value without its
+factor is left out. PV and meter go out only when their power answered. The
+serial is read last, once the inverter has answered in that poll.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is

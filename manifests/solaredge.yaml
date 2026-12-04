@@ -1,5 +1,5 @@
 name: "solaredge"
-version: "2.1.1"
+version: "2.1.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -36,12 +36,12 @@ tested_devices:
     notes: "Residential single-phase series"
     min_driver_version: "1.2.0"
 min_host_version: "2.0.0"
-size_bytes: 21555
+size_bytes: 22947
 dkb_id: "solaredge"
-sha256: "94b5f18fb42c1413540d7321bca47ed755c8a0a9b069f8d51dbac4384910c496"
+sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the inverter again after a silent start, waits for each scale factor, and leaves out fields whose register did not answer."
