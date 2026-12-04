@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### deye 2.2.1: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. Register 0, which says whether
+the battery side is HV or LV, was read at init only, so the same start left
+an HV unit scaled as LV: PV power, battery power and battery voltage ten
+times too low, and power writes ten times too large.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. Register 0 is read on each poll
+until it answers. PV, battery and control wait for it; a unit that never
+answers it is taken as LV after three misses, as before. Rated power read
+after such a start now reaches control. A field whose register did not
+answer is left out instead of sent as zero, and PV, battery and meter go
+out only when their power register answered. Battery mode and the serial
+are read only in a poll where the inverter has answered, the serial last.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is

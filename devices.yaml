@@ -257,7 +257,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -268,7 +268,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -279,7 +279,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -290,7 +290,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
