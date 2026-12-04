@@ -1,6 +1,6 @@
 """etrel: the charger is read again once it answers, without a restart.
 
-Up to the release before 1.1.2 the measurement block, the identity block and the device limit
+Up to 1.1.1 the measurement block, the identity block and the device limit
 went through a guard that left a register alone until restart after three
 misses. A charger that was off or held by another Modbus client at start-up
 used up every try, and the driver then sent nothing until FTW restarted it.
