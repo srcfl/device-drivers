@@ -901,7 +901,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -912,7 +912,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -923,7 +923,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -934,7 +934,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""

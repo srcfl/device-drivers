@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### kostal 2.2.2: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero, and a scale factor that did not answer as 10^0, so its
+value went out unscaled.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A value needs both its register
+and its scale factor, and a factor of -32768 (not implemented) gives no
+value. PV, battery and meter go out only when their power answered. The
+serial is read last, once the inverter has answered in that poll.
+
 ### fronius 2.3.2: the inverter after a silent start
 
 Every read went through a guard that left a register alone until restart
