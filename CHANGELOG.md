@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### ctek 0.3.5, ctek_v2 0.3.5, ctek_hybrid 0.3.4: the charger after a silent start
+
+All three drivers sent every poll read, the telemetry block included, through
+one guard that gave a register three tries and then left it alone until
+restart. A charger that was off at start-up, or held by another Modbus
+client, used up every try while answering nothing. The driver then sent
+0 W, 0 A and 0 V for the rest of the process, and never read the serial
+number FTW Core keys the device on.
+
+The telemetry block is now asked on every poll and never given up; while it
+is silent the driver sends nothing rather than zeros. The control block and
+the serial are asked only in a poll where the charger answered (for
+ctek_hybrid, over MQTT `em` or Modbus), the serial last. A register that
+misses three times on a charger that does answer is asked again every five
+minutes instead of never. All three leave `invented-number-baseline.json`.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is

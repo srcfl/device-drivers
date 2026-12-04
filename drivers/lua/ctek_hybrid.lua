@@ -70,7 +70,7 @@ DRIVER = {
   id           = "ctek_hybrid",
   name         = "CTEK Chargestorm (Modbus + MQTT)",
   manufacturer = "CTEK",
-  version      = "0.3.3",
+  version      = "0.3.4",
   protocols    = { "modbus", "mqtt" },
   capabilities = { "ev" },
   description  = "CTEK Chargestorm Connected 2/3 — MQTT for state + live telemetry (preferred), Modbus/TCP for control + telemetry fallback.",
@@ -177,29 +177,58 @@ end
 -- long as the driver keeps asking. The host counts those failures against the
 -- poll whether or not the pcall caught them, so a driver that keeps reporting
 -- telemetry while permanently failing one read gets the whole site marked
--- offline. Give a register three chances, then leave it alone until restart.
--- Three rather than one: a single failure is not proof, the link may just have
--- been slow.
+-- offline. Give a register three chances, then ask it again every five
+-- minutes rather than never. Three rather than one: a single failure is not
+-- proof, the link may just have been slow. Core keeps a poll fresh when the
+-- device refuses one read and others answer, so one refused read in sixty
+-- polls is cheap, and a register that answers again is back within minutes.
+--
+-- The control block and the serial are asked only in a poll where the CCU
+-- answered, over MQTT or Modbus, so a CCU that was off or held by another
+-- Modbus client at start-up does not use up their tries.
 --
 -- Poll-path reads only. driver_init's API-version check and read_setpoint run
 -- once at startup and driver_command only writes, so nothing bounded here can
 -- veto a charging command.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "CTEK-hybrid: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
+    failures = failures + 1
     read_failures[addr] = failures
     if failures == GIVE_UP_AFTER then
         host.log("info", string.format(
-            "CTEK-hybrid: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
+            "CTEK-hybrid: register %d did not answer %d times; asking again " ..
+            "every %d minutes", addr, GIVE_UP_AFTER,
+            math.floor(RETRY_EVERY_MS / 60000)))
     end
     return nil
 end
@@ -460,23 +489,49 @@ function driver_init(config)
     maybe_subscribe_em()
 end
 
-function driver_poll()
-    -- One-shot serial read, anchors device identity to the EVSE serial.
-    if not sn_read then
-        local sn_regs = probe_read(REG_SERIAL_BASE, 6, "holding")
-        if sn_regs then
-            local sn = decode_ascii(sn_regs, 6)
-            if #sn > 0 then
-                serial = sn
-                host.set_sn(sn)
-                sn_read = true
-                -- Complete any subscriptions that needed the serial.
-                maybe_subscribe_state()
-                maybe_subscribe_em()
-            end
+-- Serial number, which anchors device identity to the EVSE serial. Asked last
+-- in a poll whose Modbus reads answered: a timeout here starts the host's
+-- reconnect backoff, which would skip any read after it.
+local function read_serial()
+    if sn_read then return end
+    local sn_regs = probe_read(REG_SERIAL_BASE, 6, "holding")
+    if sn_regs then
+        local sn = decode_ascii(sn_regs, 6)
+        if #sn > 0 then
+            serial = sn
+            host.set_sn(sn)
+            sn_read = true
+            -- Complete any subscriptions that needed the serial.
+            maybe_subscribe_state()
+            maybe_subscribe_em()
         end
     end
+end
 
+-- The Modbus telemetry block is the reading whenever MQTT `em` is stale. It
+-- is asked on every such poll and never given up: a CCU that was off is read
+-- again on the first poll it answers. While it is silent the driver sends
+-- nothing, never 0 W.
+local telemetry_silent = false
+
+local function read_telemetry()
+    local ok, regs = pcall(host.modbus_read, REG_TELEMETRY, 9, "holding")
+    if ok and complete(regs, 9) then
+        if telemetry_silent then
+            host.log("info", "CTEK-hybrid: Modbus telemetry answers again")
+            telemetry_silent = false
+        end
+        return regs
+    end
+    if not telemetry_silent then
+        host.log("warn", "CTEK-hybrid: Modbus telemetry fallback read failed; "
+            .. "sending nothing until it or MQTT answers")
+        telemetry_silent = true
+    end
+    return nil
+end
+
+function driver_poll()
     -- Drain MQTT messages. We do this every poll regardless of whether
     -- the state topic is resolved — messages on the discovery topic
     -- still need to be drained or the host's buffer fills up.
@@ -514,20 +569,6 @@ function driver_poll()
         end
     end
 
-    -- Control-block readback is cheap (2 regs) and required regardless of
-    -- telemetry source: we need the live charging-limit + max-assignment
-    -- for both the EV emit and the loadpoint clamp.
-    -- If the CCU stops answering this block the driver keeps its own
-    -- last_set_a — every setpoint the driver writes updates it — so giving up
-    -- costs the readback, not control.
-    local limit, max_assign = last_set_a, max_a
-    local ctl = probe_read(REG_CHARGE_LIMIT, 2, "holding")
-    if ctl then
-        limit       = ctl[1] or last_set_a
-        max_assign  = ctl[2] or max_a
-        last_set_a  = limit
-    end
-
     -- Telemetry source selection. MQTT `em` is preferred — decimal V/I, real
     -- frequency, lower load on the CCU. Modbus is the fallback when MQTT is
     -- stale or never arrived (operator pointed `mqtt:` at the wrong broker,
@@ -540,6 +581,7 @@ function driver_poll()
     local v_l1, v_l2, v_l3
     local lifetime_wh
     local hz = 0
+    local modbus_answered = false
     if em_fresh then
         ev_w        = mqtt_em_power_w
         i_l1, i_l2, i_l3 = mqtt_em_l1_a, mqtt_em_l2_a, mqtt_em_l3_a
@@ -548,23 +590,33 @@ function driver_poll()
         hz          = mqtt_em_hz
     else
         -- Modbus fallback: 9-reg telemetry block in a single transaction.
-        local tel = probe_read(REG_TELEMETRY, 9, "holding")
-        if tel then
-            lifetime_wh = host.decode_u32_be(tel[1], tel[2])
-            i_l1 = (tel[3] or 0) / 1000
-            i_l2 = (tel[4] or 0) / 1000
-            i_l3 = (tel[5] or 0) / 1000
-            v_l1 = (tel[6] or 0) / 10
-            v_l2 = (tel[7] or 0) / 10
-            v_l3 = (tel[8] or 0) / 10
-            ev_w = tel[9] or 0
-        else
-            host.log("warn", "CTEK-hybrid: Modbus telemetry fallback read failed")
-            ev_w = 0
-            i_l1, i_l2, i_l3 = 0, 0, 0
-            v_l1, v_l2, v_l3 = 0, 0, 0
-            lifetime_wh = 0
-        end
+        local tel = read_telemetry()
+        if tel == nil then return 5000 end
+        modbus_answered = true
+        lifetime_wh = host.decode_u32_be(tel[1], tel[2])
+        i_l1 = tel[3] / 1000
+        i_l2 = tel[4] / 1000
+        i_l3 = tel[5] / 1000
+        v_l1 = tel[6] / 10
+        v_l2 = tel[7] / 10
+        v_l3 = tel[8] / 10
+        ev_w = tel[9]
+    end
+
+    -- Control-block readback is cheap (2 regs) and required regardless of
+    -- telemetry source: we need the live charging-limit + max-assignment
+    -- for both the EV emit and the loadpoint clamp. Read after the
+    -- telemetry, so it is asked only once the CCU has answered this poll.
+    -- If the CCU stops answering this block the driver keeps its own
+    -- last_set_a — every setpoint the driver writes updates it — so giving up
+    -- costs the readback, not control.
+    local limit, max_assign = last_set_a, max_a
+    local ctl = probe_read(REG_CHARGE_LIMIT, 2, "holding")
+    if ctl then
+        modbus_answered = true
+        limit       = ctl[1] or last_set_a
+        max_assign  = ctl[2] or max_a
+        last_set_a  = limit
     end
 
     -- Authoritative state: prefer MQTT when fresh.
@@ -620,6 +672,8 @@ function driver_poll()
     host.emit_metric("ev_mqtt_state_fresh",  state_fresh and 1 or 0)
     host.emit_metric("ev_mqtt_em_age_ms",    em_age_ms < 0 and 0 or em_age_ms)
     host.emit_metric("ev_mqtt_em_fresh",     em_fresh and 1 or 0)
+
+    if modbus_answered then read_serial() end
 
     return 5000
 end
