@@ -130,8 +130,8 @@ Catalog source is not proof that a target can install or run a driver.
 | remne_p1ib | 0.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | saj-emanager | 0.1.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | saj-emanager | 0.1.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| saj | 1.4.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| saj | 1.4.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| saj | 1.4.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| saj | 1.4.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | schneider_meter | 1.0.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | schneider_meter | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | schrack_ev | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
