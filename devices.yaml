@@ -377,7 +377,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "ferroamp"
-            version: "2.1.2"
+            version: "2.2.0"
             ders: [battery, meter, pv]
             control: true
           - protocol: modbus
