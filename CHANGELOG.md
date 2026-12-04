@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### solaredge_pv 1.2.4: no MPPT reading from a register that did not answer
+
+MPPT current and voltage live in SolarEdge's own block past Model 103 (scale
+factors at 40123, strings at 40140 and 40160), and many inverters do not have
+it. The driver sent 0 V and 0 A for a string whose register, or whose scale
+factor, did not answer, which reads as a string producing nothing. After
+three misses those registers were also never asked again until restart.
+
+A value is now sent only when its register and its scale factor both
+answered; otherwise the field and its metric are left out. Every register
+that misses three times is asked again every five minutes, not only the
+serial number, and a short reply counts as a miss.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
