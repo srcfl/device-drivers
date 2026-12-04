@@ -262,14 +262,14 @@ drivers:
     size_bytes: 45084
     sha256: "c5febc8365cf81f59cbae76a0f05d738fb03708a7ef7b1f0912eb1a5d494fd37"
   - name: "fronius"
-    version: "2.3.1"
+    version: "2.3.2"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 21818
-    sha256: "dd3783f5692cec902e32ee8cc2eb86168dad721855d8afe6cb569233f4d8a918"
+    size_bytes: 24197
+    sha256: "bb9960537a4e7c4e3a285b4689eed62829727b1a90829c68bf59e94ef64f3eb1"
   - name: "fronius_api"
     version: "1.0.2"
     tier: community

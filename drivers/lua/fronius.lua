@@ -15,7 +15,7 @@ DRIVER = {
   id           = "fronius",
   name         = "Fronius GEN24",
   manufacturer = "Fronius",
-  version      = "2.3.1",
+  version      = "2.3.2",
   protocols    = { "modbus" },
   capabilities = { "pv", "battery" },
   read_only    = true,
@@ -140,30 +140,77 @@ end
 --
 -- The host counts every failed host.modbus_read against the poll whether or
 -- not this driver caught the error — "driver_poll: N of M modbus reads
--- failed". So a register retried on every poll costs a failed poll on every
--- poll, and the stale-telemetry watchdog takes the driver offline. The site
--- then reports nothing at all, which is worse than reporting one field less.
+-- failed". So a register retried on every poll costs a failed read on every
+-- poll. Three tries absorb a transient blip; after that a register is asked
+-- again every five minutes rather than never. Core keeps a poll fresh when
+-- the inverter refuses one read and others answer, so one refused read in
+-- sixty polls is cheap, and a register that answers again is back within
+-- minutes instead of after a restart.
 --
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart. It also marked model 160 absent, and PV then came from model
+-- 113's DC power even on an inverter with a battery input.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Fronius: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Fronius: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Fronius: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 ----------------------------------------------------------------------------
@@ -275,20 +322,20 @@ end
 -- Telemetry polling
 ----------------------------------------------------------------------------
 
-function driver_poll()
-    -- Read SunSpec Common block serial number once (40052, 16 regs = 32 chars).
-    -- Some gateways don't expose the common block; fall back silently.
-    if not sn_read then
-        local sn_regs = probe_read(40052, 16, "holding")
-        if sn_regs then
-            local sn = regs_to_string(sn_regs, 16)
-            if #sn > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
+-- SunSpec Common block serial number (40052, 16 regs = 32 chars). Some
+-- gateways don't expose the common block; fall back silently.
+local function read_serial()
+    local sn_regs = probe_read(40052, 16, "holding")
+    if sn_regs then
+        local sn = regs_to_string(sn_regs, 16)
+        if #sn > 0 then
+            host.set_sn(sn)
+            sn_read = true
         end
     end
+end
 
+local function poll_once()
     find_models()
 
     -- ---------------------------------------------------------------- PV
@@ -496,7 +543,19 @@ function driver_poll()
     -- sdm630.lua, p1_meter.lua, etc.) with `is_site_meter: true` in config.yaml
     -- for accurate grid power readings.
 
+    -- The serial last, and only once the inverter has answered this poll:
+    -- a read that times out makes the host skip the rest of the poll.
+    if not sn_read and poll_answered then read_serial() end
+
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 ----------------------------------------------------------------------------
@@ -519,4 +578,6 @@ end
 function driver_cleanup()
     sn_read = false
     forget_models()
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

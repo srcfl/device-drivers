@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### fronius 2.3.2: the inverter after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The same start marked model 160
+absent, so on a GEN24 with a battery the driver never found the battery and
+took PV from model 113's DC power.
+
+A miss now counts only in a poll where another read answered, so a silent
+inverter uses up no tries and is read again on the first poll it answers. A
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The serial is read last, once
+the inverter has answered in that poll.
+
 ### keba 1.1.2: the charger after a silent start
 
 Every register went through a guard that left it alone until restart after
