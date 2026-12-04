@@ -216,14 +216,14 @@ drivers:
     size_bytes: 21631
     sha256: "3c8584894e432b016743d9133fb901fbd2b7368c87ff6d89e1c9a203ad92d6cb"
   - name: "ferroamp"
-    version: "2.1.2"
+    version: "2.2.0"
     tier: core
     protocol: mqtt
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 55329
-    sha256: "81de3c2f78618f4a30994b0397f4b6b4b56273a33946ae2d23f75a27698bc399"
+    size_bytes: 63500
+    sha256: "1d5d15f7867874364efff98016ae2c4d9a29dcef93a9651d09c2597837dc60e9"
   - name: "ferroamp_dc2_v2x"
     version: "2.1.1"
     tier: core

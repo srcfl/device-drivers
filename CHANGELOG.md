@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
+
+The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
+18000.0 W.") and keeps its old one. On a three-ESO site an up-scaled 24 kW
+charge was refused 972 times in a week and held the pack near 8.9 kW for half
+an hour. The driver now learns the limit from the refusal, or takes it from
+config `ehub_max_w`, and never sends more.
+
+The same site showed that N_eso / N_active is a guess. With one ESO at its
+limit (faultcode 520) the other two gave half the on-wire setpoint, not two
+thirds, so the pack reached about 75% of target; a tapering unit still counted
+as active left it at 82%. Core anchors its slew on measured battery power, so
+the shortfall became a fixed gap. The driver now measures delivery: three
+seconds after a command it moves the scale halfway towards on-wire /
+delivered, and straight down on over-delivery. It starts from the
+N_eso / N_active estimate, stays within [1, min(2.0, estimate x 1.5)], starts
+only on a shortfall above 5% and forgets on a refused command, a direction
+flip, idle or stale data. Multi-ESO sites also report `eso_<id>_w`,
+`eso_<id>_soc` and `eso_<id>_faultcode`. The pplim commands are unchanged.
+
 ### solaredge_pv 1.2.3, solaredge_legacy 0.3.4: the serial number after a late start
 
 FTW Core keys a device on its serial number, and its saved forecast receipt

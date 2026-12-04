@@ -8,7 +8,7 @@ DRIVER = {
   id           = "ferroamp",
   name         = "Ferroamp EnergyHub",
   manufacturer = "Ferroamp",
-  version      = "2.1.2",
+  version      = "2.2.0",
   protocols    = { "mqtt" },
   capabilities = { "meter", "pv", "battery" },
   description  = "Ferroamp EnergyHub with ESO battery + SSO solar strings (3-phase).",
@@ -125,10 +125,10 @@ local ESO_CAPACITY_KWH = {}
 -- "willing but limited" band.
 --
 -- Caveats this scaling has and does NOT solve:
---   * Behaviour is empirical (single live observation, firmware vintage
---     unknown). If EHub firmware ever rebalances to active units the
---     scaling double-compensates — diff `eso_dispatch_commanded_w` vs
---     the next tick's `battery.w` to spot that.
+--   * Behaviour is empirical and differs between sites. The measured
+--     scale (see LEARN_SETTLE_MS) corrects the N_total / N_capable guess
+--     either way within a few commands; compare `eso_dispatch_on_wire_w`
+--     with the next tick's `battery.w` to see what the hub did.
 --   * The upstream dispatch clamp (config.Driver.max_charge_w / fuse
 --     guard, dispatch.go ~1685) caps the *target* power, then we
 --     multiply on the wire by up to MAX_DISPATCH_SCALE. That bound
@@ -212,6 +212,43 @@ local last_commanded_w = 0      -- magnitude of the last DISPATCH command (pre-s
 -- 2026-05-27 brick by minutes).
 local extapi_nak_count           = 0
 local extapi_ack_count           = 0
+
+-- Measured delivery. N_eso / N_active assumes the EHub hands a stuck
+-- unit's share to the others. On a 3-ESO site (Dec 2026) it did not: with
+-- one ESO at its limit (faultcode 520) the other two delivered about half
+-- the on-wire setpoint, so 1.5x left the pack near 75% of the target. While
+-- a unit tapered but still counted as active, the pack gave ~82% at 1.0x.
+-- Core anchors its slew on measured battery power, so a steady shortfall
+-- turns into a fixed gap below target. The driver therefore also measures
+-- delivery: once a command has had LEARN_SETTLE_MS to act, the next command
+-- moves the scale halfway towards on-wire / delivered, and straight down
+-- when the pack over-delivers. Learning starts from the N_eso / N_active
+-- estimate, keeps to one direction, and stays within
+-- [1, min(MAX_DISPATCH_SCALE, that estimate x LEARN_HEADROOM)], so a limit
+-- outside the ESO split (BMS, heat) can lift the setpoint at most 1.5x when
+-- every unit delivers. It only starts on a shortfall above LEARN_DEADBAND,
+-- so a pack that delivers keeps today's exact 1.0x. A refused command, a
+-- direction flip, idle or stale data drop what it learned.
+local LEARN_SETTLE_MS = 3000
+local LEARN_UP_RATE   = 0.5
+local LEARN_HEADROOM  = 1.5
+local LEARN_DEADBAND  = 0.05
+local learned_scale     = nil   -- nil until a settled command has been measured
+local learned_dir       = nil   -- "charge" / "discharge" the learned scale belongs to
+local last_cmd_ms       = -1    -- when the last non-zero battery command went out
+local last_cmd_dir      = nil
+local last_cmd_tid      = nil
+local last_cmd_nak      = false -- the EHub refused it (e.g. "Other transaction in progress")
+local last_delivered_w  = 0     -- battery power in last_cmd_dir at the latest poll
+local last_delivered_ms = -1
+
+-- EnergyHub setpoint ceiling. The hub refuses any charge/discharge arg above
+-- its limit ("Max allowed power level is 18000.0 W.") and keeps its previous
+-- setpoint, so an up-scaled 24 kW request held one pack at ~8.9 kW for half
+-- an hour (Dec 2026). The driver learns the limit from that refusal; config
+-- `ehub_max_w` sets it up front. The lower of the two wins.
+local EHUB_MAX_W_CONFIG  = 0
+local ehub_max_w_learned = 0
 -- -1 = "no snapshot yet" sentinel. host.millis() can legitimately
 -- return 0 on the very first poll (sub-millisecond since startup), so
 -- we can't use 0 to mean "never set".
@@ -300,6 +337,29 @@ local function eso_id_of(data)
     local id = extract_val(data, "id")
     if id == nil or id == "" then return "_default_" end
     return tostring(id)
+end
+
+-- The ESO id as part of a metric name: lower case, letters, digits and _.
+local function eso_metric_key(id)
+    return (string.gsub(string.lower(id), "[^%w]", "_"))
+end
+
+-- The EnergyHub's setpoint ceiling in watts, 0 while unknown.
+local function ehub_cap_w()
+    local cap = EHUB_MAX_W_CONFIG
+    if ehub_max_w_learned > 0 and (cap == 0 or ehub_max_w_learned < cap) then
+        cap = ehub_max_w_learned
+    end
+    return cap
+end
+
+-- Forget the measured scale and the command it was measured against.
+local function reset_learning()
+    learned_scale = nil
+    learned_dir   = nil
+    last_cmd_dir  = nil
+    last_cmd_tid  = nil
+    last_cmd_nak  = false
 end
 
 local function sso_power(data)
@@ -435,6 +495,21 @@ function driver_init(config)
         end
     end
 
+    -- EnergyHub setpoint ceiling (see EHUB_MAX_W_CONFIG). Optional: the
+    -- driver also learns it from the hub's first refusal.
+    if config and config.ehub_max_w ~= nil then
+        local v = tonumber(config.ehub_max_w)
+        if v and v > 0 then
+            EHUB_MAX_W_CONFIG = math.floor(v)
+            host.log("info", string.format(
+                "Ferroamp: EHUB_MAX_W = %d (from config)", EHUB_MAX_W_CONFIG))
+        else
+            host.log("warn", string.format(
+                "Ferroamp: ehub_max_w=%s ignored (must be > 0)",
+                tostring(config.ehub_max_w)))
+        end
+    end
+
     -- Subscribe to telemetry topics
     host.mqtt_subscribe("extapi/data/ehub")
     host.mqtt_subscribe("extapi/data/eso")
@@ -501,10 +576,26 @@ function driver_poll()
                 local status = data["status"]
                 if status == "nak" then
                     extapi_nak_count = extapi_nak_count + 1
+                    local nak_msg = tostring(data["msg"] or "?")
                     host.log("warn", string.format(
                         "Ferroamp: extapi NAK (transId=%s msg=%s)",
-                        tostring(data["transId"] or "?"),
-                        tostring(data["msg"] or "?")))
+                        tostring(data["transId"] or "?"), nak_msg))
+                    -- The hub kept its previous setpoint, so the next
+                    -- measurement says nothing about this command.
+                    if last_cmd_tid ~= nil and tostring(data["transId"]) == last_cmd_tid then
+                        last_cmd_nak = true
+                    end
+                    -- Keep the match in a local: on FTW's Lua 5.1 a failed
+                    -- match passes no value at all, and tonumber() raises.
+                    local limit_s = string.match(nak_msg,
+                        "[Mm]ax allowed power level is%s*([%d%.]+)")
+                    local limit = limit_s and tonumber(limit_s)
+                    if limit and limit > 0 and math.floor(limit) ~= ehub_max_w_learned then
+                        ehub_max_w_learned = math.floor(limit)
+                        host.log("warn", string.format(
+                            "Ferroamp: EnergyHub refuses setpoints above %d W — capping there",
+                            ehub_max_w_learned))
+                    end
                 elseif status == "ack" then
                     extapi_ack_count = extapi_ack_count + 1
                 end
@@ -664,6 +755,7 @@ function driver_poll()
         local n_eso = 0
         local n_discharge_capable, n_charge_capable = 0, 0
         local eso_pbat = {}  -- per-ESO ubat*ibat (+=discharge, -=charge) for the active detector
+        local eso_rows = {}  -- per-ESO power, SoC and fault for the diagnostics below
 
         -- Fallback weight for ESOs not listed in ESO_CAPACITY_KWH: the
         -- mean of the configured weights. Picking the mean (not 0, not 1)
@@ -679,12 +771,15 @@ function driver_poll()
 
         for id, d in pairs(eso_data_by_id) do
             n_eso = n_eso + 1
+            local row = { key = eso_metric_key(id) }
+            eso_rows[#eso_rows + 1] = row
             local u = tonumber(extract_val(d, "ubat"))
             local i = tonumber(extract_val(d, "ibat"))
             if u and i then
                 pbat_sum = pbat_sum + (u * i)
                 pbat_has_any = true
                 eso_pbat[#eso_pbat + 1] = u * i  -- +discharge / -charge (per-ESO)
+                row.w = -(u * i)                 -- site convention: + = charging
             end
             if u then v_sum = v_sum + u; v_n = v_n + 1 end
             if i then a_sum = a_sum + i; a_n = a_n + 1 end
@@ -692,6 +787,7 @@ function driver_poll()
             local soc = tonumber(extract_val(d, "soc"))
             if soc then
                 if soc > 1 then soc = soc / 100 end
+                row.soc = soc
                 soc_sum = soc_sum + soc; soc_n = soc_n + 1
                 local cap = ESO_CAPACITY_KWH[tostring(id)] or default_cap
                 if cap then
@@ -732,6 +828,19 @@ function driver_poll()
             if relay then relay_worst = math.max(relay_worst or 0, relay) end
             local fault = tonumber(extract_val(d, "faultcode"))
             if fault then fault_worst = math.max(fault_worst or 0, fault) end
+            row.fault = fault
+        end
+
+        -- Per-ESO power, SoC and fault code. The EHub splits a setpoint
+        -- evenly, so which unit stands still (and why) decides what the pack
+        -- delivers; the aggregate alone hides it. Only on multi-ESO sites,
+        -- where the numbers differ from the aggregate.
+        if n_eso > 1 then
+            for _, row in ipairs(eso_rows) do
+                if row.w     then host.emit_metric("eso_" .. row.key .. "_w",         row.w)     end
+                if row.soc   then host.emit_metric("eso_" .. row.key .. "_soc",       row.soc)   end
+                if row.fault then host.emit_metric("eso_" .. row.key .. "_faultcode", row.fault) end
+            end
         end
 
         local battery = nil
@@ -747,6 +856,16 @@ function driver_poll()
             -- (also positive = discharging on Ferroamp's side).
             local ehub_pbat = tonumber(extract_val(ehub_data, "pbat"))
             if ehub_pbat then battery = { w = -ehub_pbat } end
+        end
+
+        -- What the pack delivers in the direction of the last command, for
+        -- the measured scale in driver_command.
+        if battery and (last_cmd_dir == "charge" or last_cmd_dir == "discharge") then
+            local delivered = battery.w
+            if last_cmd_dir == "discharge" then delivered = -battery.w end
+            if delivered < 0 then delivered = 0 end
+            last_delivered_w  = delivered
+            last_delivered_ms = now
         end
 
         -- Per-ESO delivery detector: count how many units actually delivered
@@ -956,10 +1075,20 @@ function driver_command(action, power_w, cmd)
             last_eso_active_charge    = nil
             last_eso_active_discharge = nil
         end
+        local dir = nil
+        if power_w > 0 then dir = "charge" elseif power_w < 0 then dir = "discharge" end
+        if dir == nil then
+            -- Idle: nothing to measure against on the next command.
+            reset_learning()
+        elseif dir ~= learned_dir then
+            learned_scale = nil
+            learned_dir   = dir
+        end
         local on_wire_w = power_w
         local scale     = 1.0
         local fresh     = last_eso_counts_ms >= 0
                           and (now - last_eso_counts_ms) <= STALE_AFTER_MS
+        if not fresh then learned_scale = nil end
         if fresh and last_eso_count > 0 and power_w ~= 0 then
             local capable
             if power_w > 0 then capable = last_eso_charge_capable
@@ -974,6 +1103,7 @@ function driver_command(action, power_w, cmd)
                 host.emit_metric("eso_dispatch_commanded_w", 0)
                 last_on_wire_w = 0
                 last_commanded_w = 0
+                reset_learning()
                 -- Re-publish every tick (see the zero branch below): a
                 -- one-shot idle lets the EHub's forced mode expire and
                 -- revert to autonomous charging from grid.
@@ -991,33 +1121,63 @@ function driver_command(action, power_w, cmd)
             local active
             if power_w > 0 then active = last_eso_active_charge
             else                 active = last_eso_active_discharge end
+            local base = 1.0
             if active ~= nil and active > 0 and active < last_eso_count then
-                scale = last_eso_count / active
-                if scale > MAX_DISPATCH_SCALE then scale = MAX_DISPATCH_SCALE end
+                base = last_eso_count / active
+                if base > MAX_DISPATCH_SCALE then base = MAX_DISPATCH_SCALE end
             end
+            local upper = math.min(MAX_DISPATCH_SCALE, base * LEARN_HEADROOM)
+            -- Measure the previous command, if it went the same way, was
+            -- accepted and has had time to act (see LEARN_SETTLE_MS).
+            if last_cmd_dir == dir and not last_cmd_nak
+               and last_on_wire_w >= SCALE_FB_MIN_W
+               and last_cmd_ms >= 0 and last_delivered_ms >= 0
+               and (last_delivered_ms - last_cmd_ms) >= LEARN_SETTLE_MS
+               and last_delivered_w >= SCALE_FB_MIN_W then
+                local target = last_on_wire_w / last_delivered_w
+                local cur = learned_scale or base
+                if learned_scale ~= nil or math.abs(target / base - 1) > LEARN_DEADBAND then
+                    if target < cur then
+                        learned_scale = target   -- over-delivering: back off at once
+                    else
+                        learned_scale = cur + LEARN_UP_RATE * (target - cur)
+                    end
+                end
+            end
+            scale = learned_scale or base
+            if scale > upper then scale = upper end
+            if scale < 1.0 then scale = 1.0 end
+            if learned_scale ~= nil then learned_scale = scale end
             on_wire_w = power_w * scale
         end
-        last_on_wire_w = math.abs(on_wire_w)   -- scaled setpoint actually sent
+        -- Never ask the EHub for more than it accepts: it refuses the whole
+        -- command and keeps its previous setpoint.
+        local cap = ehub_cap_w()
+        if cap > 0 and math.abs(on_wire_w) > cap then
+            if on_wire_w > 0 then on_wire_w = cap else on_wire_w = -cap end
+        end
+        local arg_w = math.floor(math.abs(on_wire_w))
+        last_on_wire_w = arg_w                 -- scaled setpoint actually sent
         last_commanded_w = math.abs(power_w)   -- dispatch command — the active threshold base
         host.emit_metric("eso_dispatch_scale_x1000",  math.floor(scale * 1000 + 0.5))
         host.emit_metric("eso_dispatch_commanded_w",  math.floor(power_w))
-        if power_w > 0 then
-            -- Charge: use "charge" command with positive watts
+        host.emit_metric("eso_dispatch_on_wire_w",    power_w < 0 and -arg_w or arg_w)
+        host.emit_metric("ehub_max_w",                cap)
+        if power_w ~= 0 then
+            local name = "charge"
+            if power_w < 0 then name = "discharge" end
             local payload = string.format(
-                '{"transId":"%s","cmd":{"name":"charge","arg":%d}}',
-                tid, math.floor(on_wire_w)
+                '{"transId":"%s","cmd":{"name":"%s","arg":%d}}',
+                tid, name, arg_w
             )
             local err = host.mqtt_publish("extapi/control/request", payload)
-            if not err then last_control_mode = "charge" end
-            return err
-        elseif power_w < 0 then
-            -- Discharge: use "discharge" command with positive watts
-            local payload = string.format(
-                '{"transId":"%s","cmd":{"name":"discharge","arg":%d}}',
-                tid, math.floor(math.abs(on_wire_w))
-            )
-            local err = host.mqtt_publish("extapi/control/request", payload)
-            if not err then last_control_mode = "discharge" end
+            if not err then
+                last_control_mode = name
+                last_cmd_ms  = now
+                last_cmd_dir = dir
+                last_cmd_tid = tid
+                last_cmd_nak = false
+            end
             return err
         else
             -- Zero: force idle at 0 W, re-published EVERY tick. The EHub's
@@ -1098,4 +1258,10 @@ function driver_cleanup()
     last_eso_active_charge     = nil
     last_eso_active_discharge  = nil
     last_on_wire_w             = 0
+    last_commanded_w           = 0
+    reset_learning()
+    last_cmd_ms                = -1
+    last_delivered_w           = 0
+    last_delivered_ms          = -1
+    ehub_max_w_learned         = 0
 end
