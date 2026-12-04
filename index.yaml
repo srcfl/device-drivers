@@ -375,15 +375,15 @@ drivers:
     size_bytes: 4524
     sha256: "e3594504efd1315d86ced6480b8f526cfd0f940e992a5743858af8f772199eae"
   - name: "keba"
-    version: "1.1.1"
+    version: "1.1.2"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [installer]
     ders: [ev]
     control: true
-    size_bytes: 23567
-    sha256: "bc68bc266384ce916126fc20408109ea7ae8fffeb9de840aae28ea53d7bc18e7"
+    size_bytes: 25273
+    sha256: "93c1961c80b2ab74fdd3dabb03cb3a73d1d09eae74782de5214ee8bfd435b5fb"
   - name: "konja-261-svk"
     version: "0.5.0"
     tier: community
