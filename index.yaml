@@ -394,14 +394,14 @@ drivers:
     size_bytes: 92817
     sha256: "92df3a159b47ee167cc52bbd645f1233639022a542b4faf12e62c5720cecf89b"
   - name: "kostal"
-    version: "2.2.1"
+    version: "2.2.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 17818
-    sha256: "cb4b68c0f22bdce7f3eb9deed573ed2841c657daa8c6bd8a8247807b38ce1f91"
+    size_bytes: 19946
+    sha256: "a0d25a5bd1bec2e3bd1d80563ec18eaa4934869bdf7c83043117d03e8c5d4a3b"
   - name: "kstar"
     version: "1.3.0"
     tier: community
