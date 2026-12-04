@@ -1472,7 +1472,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.3.3",
+      "catalog_version": "0.3.4",
       "driver_id": "solaredge_legacy",
       "targets": {
         "blixt-l1": {
@@ -1493,7 +1493,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.2.2",
+      "catalog_version": "1.2.3",
       "driver_id": "solaredge_pv",
       "targets": {
         "blixt-l1": {
