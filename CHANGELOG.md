@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### huawei 2.2.2: the inverter after a silent start, and no zeros
+
+The driver read every register but the meter power (37113) through a guard
+that left it alone until restart after three misses, and read the meter
+last. An inverter asleep at start-up, or held by another Modbus client, used
+up every try while answering nothing. The driver then sent PV 0 W and an
+empty battery (0 W, SoC 0) next to a live meter until FTW restarted it, and
+never read the serial number FTW Core keys the device on.
+
+The meter power is now read first, on every poll; when it does not answer
+the driver sends nothing and asks nothing else, as before. Every other
+register is asked only once it has answered, the serial last. A register
+that misses three times on an inverter that does answer is asked again every
+five minutes instead of never. A field whose register did not answer is left
+out rather than sent as 0: PV is sent only when its input power answered,
+and the battery only when its power answered.
+
 ### ctek 0.3.5, ctek_v2 0.3.5, ctek_hybrid 0.3.4: the charger after a silent start
 
 All three drivers sent every poll read, the telemetry block included, through
