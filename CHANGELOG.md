@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### keba 1.1.2: the charger after a silent start
+
+Every register went through a guard that left it alone until restart after
+three misses; only the phase currents were tried again, once a minute. A
+charger that was off at start-up, or held by another Modbus client, used up
+every try while answering nothing. Core reloads a driver with nothing left
+to read only if an earlier read had succeeded, so the driver then sent
+nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, so a silent
+charger uses up no tries and is read again on the first poll it answers. A
+register that misses three times on a charger that does answer is asked
+again every five minutes instead of never; the phase currents keep their
+one-minute retry. The product code and serial are read only once the state
+or cable register has answered in that poll.
+
 ### etrel 1.1.2: the charger after a silent start
 
 The measurement block, the identity block and the device limit all went

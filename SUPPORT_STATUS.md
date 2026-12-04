@@ -90,8 +90,8 @@ Catalog source is not proof that a target can install or run a driver.
 | huawei | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | janitza | 1.0.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | janitza | 1.0.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| keba | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| keba | 1.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| keba | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| keba | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | konja-261-svk | 0.5.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | konja-261-svk | 0.5.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | kostal | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
