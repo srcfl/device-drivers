@@ -545,15 +545,15 @@ drivers:
     size_bytes: 24245
     sha256: "db7692001df4fcd19130c1a7e5b0f61f425f519bf2ba92be4ae1371c345da792"
   - name: "saj"
-    version: "1.3.0"
+    version: "1.3.1"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 19078
-    sha256: "d55036eebece4d004085b0fbcf11ab1f477914e04efd8efabfa13815b4ad0d2a"
+    size_bytes: 20234
+    sha256: "41353ffba336ba50acdc2918f829239d678ab5a548157ebaf8926f186b06743a"
   - name: "schneider_meter"
     version: "1.0.5"
     tier: community

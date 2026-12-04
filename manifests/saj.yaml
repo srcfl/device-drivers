@@ -1,5 +1,5 @@
 name: "saj"
-version: "1.3.0"
+version: "1.3.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -39,12 +39,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 19078
+size_bytes: 20234
 dkb_id: ""
-sha256: "d55036eebece4d004085b0fbcf11ab1f477914e04efd8efabfa13815b4ad0d2a"
+sha256: "41353ffba336ba50acdc2918f829239d678ab5a548157ebaf8926f186b06743a"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Report the BMS charge and discharge current limits as watts and the inverter heat sink temperature."
+changelog: "Ask the identity and BMS blocks only in a poll the inverter answered, and ask a register that missed three times again every five minutes rather than never, so an inverter asleep at start-up is still named and its battery reported."
