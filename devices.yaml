@@ -678,7 +678,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -689,7 +689,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -700,7 +700,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -711,7 +711,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -722,7 +722,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
