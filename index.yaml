@@ -28,14 +28,14 @@ drivers:
     size_bytes: 28384
     sha256: "3a43ff8afa2bd02b8ba476137871d0eca97de72c1fe4622b8a267aeae3ddfad1"
   - name: "abb_meter"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 3865
-    sha256: "e59cc7382dc43df90be789f675a02cfe64250caa2ac9a910a3e91c20cbbeaf06"
+    size_bytes: 5898
+    sha256: "69380666c184ab133f1ef0648269648ce16c8fe79517d825430908cac9191ff0"
   - name: "abb_terra"
     version: "1.1.2"
     tier: community
@@ -47,14 +47,14 @@ drivers:
     size_bytes: 16734
     sha256: "53d7447b873806fb259b2261776cf2820bb45e452191a8e57bc7362d30c58964"
   - name: "acrel"
-    version: "1.0.4"
+    version: "1.0.5"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 3412
-    sha256: "e3607864140b8d92fcaa175d066b8f3315c49065755f8cb1bb5b8a3f075cfaa9"
+    size_bytes: 5625
+    sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
   - name: "acuvim"
     version: "0.4.3"
     tier: community
@@ -111,32 +111,32 @@ drivers:
     size_bytes: 6790
     sha256: "b8ba3c35901c333c09903a97aeb7175afc763be1de87626b4b7f3d6810a6fabd"
   - name: "carlo_gavazzi"
-    version: "1.0.5"
+    version: "1.0.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 4491
-    sha256: "f073b4f842b066bd2add50d8c600ead9bf64052fddf78ebe8085b773b9a342cf"
+    size_bytes: 6643
+    sha256: "2499cb21fcf4fabaa27b0add822a826f34d7cf8e05e8d8ef931ce49e182a39f1"
   - name: "chint"
-    version: "1.0.5"
+    version: "1.0.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 4047
-    sha256: "61e349e41cd06170066f381586c51f2f81b70e03d800dd4957074f2a66b3ce34"
+    size_bytes: 6283
+    sha256: "c625bc8fc924285f4fc2130c162fd67476748d0cef02ab4938e2111f15628c72"
   - name: "circutor"
-    version: "1.0.5"
+    version: "1.0.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 4749
-    sha256: "7ebfe010a41f380885b59976d1a4a6d27db4abec08844cd3c553d4cf754e6aa3"
+    size_bytes: 6611
+    sha256: "63b9936524b9307d829eafbf6433fa1f7e4c4b85a7205cfbed325a5404b02b53"
   - name: "ctek"
     version: "0.3.4"
     tier: core
@@ -366,14 +366,14 @@ drivers:
     size_bytes: 17992
     sha256: "4194da5e354b64aec4af4bd69f694b8ca9e2bcf50e109a9aa2d4e6e1fac9fc9d"
   - name: "janitza"
-    version: "1.0.5"
+    version: "1.0.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 4524
-    sha256: "e3594504efd1315d86ced6480b8f526cfd0f940e992a5743858af8f772199eae"
+    size_bytes: 6563
+    sha256: "c5af1aa4b940b5f8dec17f2f2f03fbd46bd3e15e769e3588b81634d674311d5b"
   - name: "keba"
     version: "1.1.1"
     tier: community
@@ -555,14 +555,14 @@ drivers:
     size_bytes: 19078
     sha256: "d55036eebece4d004085b0fbcf11ab1f477914e04efd8efabfa13815b4ad0d2a"
   - name: "schneider_meter"
-    version: "1.0.5"
+    version: "1.0.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 4615
-    sha256: "cfe95da259940699c7403e349c6402e10aad9dd358dc864f14d102326a1a39e7"
+    size_bytes: 6675
+    sha256: "7a3008f8db9e60b218b601874e640296e06f6f931ebd0757d5239a1997158f49"
   - name: "schrack_ev"
     version: "1.1.0"
     tier: community
@@ -592,14 +592,14 @@ drivers:
     size_bytes: 11878
     sha256: "ca209373857d72f26e75a2c215a85279b6cc905647b947e1bb05ded9c76c61fd"
   - name: "siemens_pac"
-    version: "1.0.5"
+    version: "1.0.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 4376
-    sha256: "1c5ae9906a5f19e39a38ef79be1fb6aed19092b1f99305a8503ea09882a8b6d4"
+    size_bytes: 6468
+    sha256: "a30777764a96c0afd1fc308963881ce17b38a708736ba69f1f25894bbcb8af76"
   - name: "sigenergy"
     version: "1.2.0"
     tier: community
@@ -629,14 +629,14 @@ drivers:
     size_bytes: 19700
     sha256: "2a1d1d15f9ed073a7be86dd9394d4959a8169ddb74296047b1e406f1de8d4532"
   - name: "socomec"
-    version: "1.0.4"
+    version: "1.0.5"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 3818
-    sha256: "acceec60de05166d1760314850227d33c57b26559a1696fc347b035b5f21902b"
+    size_bytes: 5830
+    sha256: "7d53e64d45cf6b8a28dc0d5dfe81ac80457914d79b9ce7e604db7a7a5165e5c6"
   - name: "sofar"
     version: "2.2.0"
     tier: community

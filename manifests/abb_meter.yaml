@@ -1,5 +1,5 @@
 name: "abb_meter"
-version: "1.0.6"
+version: "1.0.7"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 3865
+size_bytes: 5898
 dkb_id: ""
-sha256: "e59cc7382dc43df90be789f675a02cfe64250caa2ac9a910a3e91c20cbbeaf06"
+sha256: "69380666c184ab133f1ef0648269648ce16c8fe79517d825430908cac9191ff0"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
