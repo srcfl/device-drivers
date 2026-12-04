@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### solaredge_pv 1.2.3, solaredge_legacy 0.3.4: the serial number after a late start
+
+FTW Core keys a device on its serial number, and its saved forecast receipt
+holds it. Both drivers read the serial before the Model 103 block and, after
+three misses, never again until restart. An inverter asleep at start-up, or
+held by another Modbus client, used up those three chances while answering
+nothing, so the device stayed known only by its address and Core's forecast
+identity check stayed pending. In the field this held back a site's load
+forecast for 12 hours and its load model for a week.
+
+The serial is now read last in a poll, and only in one whose Model 103 block
+answered, so a sleeping inverter costs it nothing. After three misses on a
+device that does answer, the serial is asked again every five minutes rather
+than never: one failed read in sixty polls while it keeps refusing. The first
+answer reports it and clears the count. Reading it last means a timeout there
+cannot make the host skip the poll's other reads during its reconnect
+backoff. No other register's read changed.
+
 ### deye-svk 0.2.3
 
 A poll where the SoC read fails left `bat_soc` nil, and the energy headroom
