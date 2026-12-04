@@ -172,8 +172,8 @@ Catalog source is not proof that a target can install or run a driver.
 | tibber | 1.1.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | vag_vehicle | 0.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | vag_vehicle | 0.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| varta | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| varta | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| varta | 1.1.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| varta | 1.1.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | victron | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | victron | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | victron_mqtt | 1.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
