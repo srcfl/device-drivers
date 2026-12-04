@@ -1,5 +1,5 @@
 name: "sungrow"
-version: "1.7.1"
+version: "1.7.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -43,15 +43,15 @@ tested_devices:
     notes: "Commercial/industrial three-phase string inverter. Needs 1.5.3: 1.2.1 stopped polling the SH battery registers this family does not answer, and 1.5.3 refuses a battery dispatch instead of writing them. A zero-watt command is still written on every family from 1.5.4 -- it is the release, and on a model without the registers it fails harmlessly."
     min_driver_version: "1.5.3"
 min_host_version: "2.0.0"
-size_bytes: 61962
+size_bytes: 63477
 dkb_id: "sungrow_sh_rt"
-sha256: "5b78ffc0c5bc52db2ba9cbe8ec8b185bb1fa4c3c5918f65fa21d09545134cb11"
+sha256: "61cf714caa6e042a13d779ca3e0fa6f7dbff3bf3a34411cbdcdc3f0e201ec029"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Read the serial number only in a poll the inverter answered, and after three misses ask again every five minutes rather than never; ask the device type again after the inverter wakes, so an inverter asleep at start-up is still named."
 
 upstream_docs:
   - url: "https://info-support.sungrowpower.com/application/pdf/2025/07/17/SHRT%20User%20Manual.pdf"
