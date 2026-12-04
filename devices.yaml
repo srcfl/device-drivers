@@ -1634,7 +1634,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1645,7 +1645,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1656,7 +1656,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1689,7 +1689,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
