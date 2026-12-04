@@ -144,10 +144,10 @@ Catalog source is not proof that a target can install or run a driver.
 | siemens_pac | 1.0.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sigenergy | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sigenergy | 1.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| sma | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| sma | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| sma_pv | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| sma_pv | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| sma | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| sma | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| sma_pv | 1.1.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| sma_pv | 1.1.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | socomec | 1.0.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | socomec | 1.0.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sofar | 2.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
