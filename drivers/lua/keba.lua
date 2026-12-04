@@ -61,7 +61,7 @@ DRIVER = {
   id           = "keba",
   name         = "KEBA KeContact P30",
   manufacturer = "KEBA",
-  version      = "1.1.1",
+  version      = "1.1.2",
   protocols    = { "modbus" },
   capabilities = { "ev" },
   description  = "KEBA KeContact P30 c-series (firmware 3.10.16 or later) and x-series (1.11 or later) over Modbus TCP. Reads power, phase currents and charger state, and sets the charging current. Set DIP switch DSW1.3 to ON and the Modbus unit ID to 255; the UDP interface must stay off.",
@@ -115,39 +115,71 @@ local STATE = {
 
 -- The host counts every failed modbus_read against the poll whether or not
 -- Lua caught it. A register the charger does not answer costs a failed read
--- on every poll and takes the site offline. Three tries, then leave it alone.
--- Core reloads the driver once nothing is left to read.
+-- on every poll and takes the site offline. Three tries, then ask every five
+-- minutes rather than never: Core keeps a poll fresh when the charger refuses
+-- one read and others answer, so one refused read in sixty polls is cheap,
+-- and a register that answers again is back within minutes.
 --
--- The phase currents are the exception. Every P30 has all three, and while
--- one is missing the driver must divide by three phases, so a lost phase
--- current is tried once a minute instead of never again.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is a charger that is off, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the charger up on the first poll it answers. Core reloads
+-- a driver with nothing left to read only if an earlier read had succeeded,
+-- so giving up during such a start silenced the driver until restart.
+--
+-- The phase currents are tried once a minute rather than every five. Every
+-- P30 has all three, and while one is missing the driver must divide by
+-- three phases.
 local GIVE_UP_AFTER = 3
-local RETRY_AFTER_MS = 60000
-local RETRIED = { [1008] = true, [1010] = true, [1012] = true }
+local RETRY_AFTER_MS = 5 * 60 * 1000
+local RETRY_PHASE_AFTER_MS = 60000
+local PHASE_CURRENT = { [1008] = true, [1010] = true, [1012] = true }
 local read_failures = {}
 local retry_at = {}
+local poll_answered = false
+local poll_missed = {}
+
+local function retry_after(addr)
+    return PHASE_CURRENT[addr] and RETRY_PHASE_AFTER_MS or RETRY_AFTER_MS
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then
-        if not RETRIED[addr] then return nil end
+    local failures = read_failures[addr] or 0
+    if failures >= GIVE_UP_AFTER then
         local now = host.millis()
         if now < (retry_at[addr] or 0) then return nil end
-        retry_at[addr] = now + RETRY_AFTER_MS
+        retry_at[addr] = now + retry_after(addr)
     end
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
     if ok and type(regs) == "table" and regs[count] ~= nil then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format("KEBA: register %d answers again", addr))
+        end
         read_failures[addr], retry_at[addr] = nil, nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        retry_at[addr] = host.millis() + RETRY_AFTER_MS
-        host.log("info", string.format(
-            "KEBA: register %d did not answer %d times; %s", addr, GIVE_UP_AFTER,
-            RETRIED[addr] and "trying it once a minute" or "leaving it alone until restart"))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                local every = retry_after(addr)
+                retry_at[addr] = host.millis() + every
+                host.log("info", string.format(
+                    "KEBA: register %d did not answer %d times; asking again " ..
+                    "every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(every / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 -- One UINT32 register pair, high word first.
@@ -368,13 +400,15 @@ local function milliamps(addr)
     return v and v / 1000 or nil
 end
 
-function driver_poll()
+local function poll_once()
     local now = host.millis()
-    read_identity()
 
     local state = read_u32(REG_STATE)
     if state ~= nil and STATE[state] == nil then state = nil end
     local cable = read_u32(REG_CABLE)
+    -- The product code says whether a meter is fitted, so it is read before
+    -- the meter, but only once the charger has answered this poll.
+    if poll_answered then read_identity() end
 
     local amps, volts = {}, {}
     local w, session_wh, lifetime_wh = nil, nil, nil
@@ -502,6 +536,14 @@ function driver_poll()
     })
 
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 function driver_command(action, power_w, cmd)
