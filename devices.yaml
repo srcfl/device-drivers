@@ -8,7 +8,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "abb_meter"
-            version: "1.0.6"
+            version: "1.0.7"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -80,7 +80,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "acrel"
-            version: "1.0.4"
+            version: "1.0.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -218,7 +218,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "carlo_gavazzi"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -231,7 +231,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "chint"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -244,7 +244,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "circutor"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -748,7 +748,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "janitza"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1244,7 +1244,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "schneider_meter"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1404,7 +1404,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "siemens_pac"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1463,7 +1463,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "socomec"
-            version: "1.0.4"
+            version: "1.0.5"
             ders: [meter]
             control: false
         firmware_versions: ""
