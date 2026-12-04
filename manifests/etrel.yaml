@@ -1,5 +1,5 @@
 name: "etrel"
-version: "1.1.1"
+version: "1.1.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -16,15 +16,15 @@ tested_devices:
     notes: "Control written from Etrel's INCH SmartHome Modbus TCP register list; not yet confirmed on hardware. Duo: connector 1 only."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 21631
+size_bytes: 23560
 dkb_id: ""
-sha256: "3c8584894e432b016743d9133fb901fbd2b7368c87ff6d89e1c9a203ad92d6cb"
+sha256: "0eb9516b175abd00038552168c5c26f0ade375d45474fdeb397976aa222fe925"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Ask the measurement block on every poll and the identity and device limit only once it answers, and a register that missed three times again every five minutes, so a charger that was off at start-up is read again without a restart."
 
 upstream_docs:
   - url: "https://etrel.atlassian.net/wiki/spaces/EKC/pages/3485665834"
