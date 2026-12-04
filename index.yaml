@@ -148,26 +148,16 @@ drivers:
     size_bytes: 21107
     sha256: "ca916b7f44a92e4dac87002a6a60ad51464ec51fcf41159c354c4f423a39fa73"
   - name: "ctek"
-    version: "0.3.4"
+    version: "0.3.5"
     tier: core
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 15037
-    sha256: "fc3fda8f926f9adf1df2c7ceb9c8c29483c1cf3e04dd8bf3ee1e8a6c7af7016b"
+    size_bytes: 16736
+    sha256: "dd65d68355eef0a7d22d1c147389aa762d8014dc1ce8998ecf053e188dd309f9"
   - name: "ctek_hybrid"
-    version: "0.3.3"
-    tier: core
-    protocol: modbus
-    connectivity: local
-    setup: [device_ui]
-    ders: [ev]
-    control: true
-    size_bytes: 27418
-    sha256: "5e4c08186dfe76836867969083eabcefdb740873891cb5794388312296ceab67"
-  - name: "ctek_v2"
     version: "0.3.4"
     tier: core
     protocol: modbus
@@ -175,8 +165,18 @@ drivers:
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 12188
-    sha256: "9c3bad039dcf4fbfb0bc0d67e7f0d9e9aae6c4040898b9c8450ee0f8fe8276cd"
+    size_bytes: 29436
+    sha256: "4e6b99d04321046c4bef1523018706d6090c9f0536d2b8191a2ddea291c15ab3"
+  - name: "ctek_v2"
+    version: "0.3.5"
+    tier: core
+    protocol: modbus
+    connectivity: local
+    setup: [device_ui]
+    ders: [ev]
+    control: true
+    size_bytes: 13957
+    sha256: "d225e65fac94e54db3bd7e65a95c003f4f93801e71243b8638968baed135d6c4"
   - name: "deye-svk"
     version: "0.2.4"
     tier: community

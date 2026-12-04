@@ -1,5 +1,5 @@
 name: "ctek_hybrid"
-version: "0.3.3"
+version: "0.3.4"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -16,9 +16,10 @@ tested_devices:
     notes: "CTEK Chargestorm Connected 2/3 — MQTT for state + live telemetry (preferred), Modbus/TCP for control + telemetry fallback."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 27418
+size_bytes: 29436
 dkb_id: "ctek_hybrid"
-sha256: "5e4c08186dfe76836867969083eabcefdb740873891cb5794388312296ceab67"
+sha256: "4e6b99d04321046c4bef1523018706d6090c9f0536d2b8191a2ddea291c15ab3"
 signature: ""
 
 bytecode_sha256: ""
+changelog: "Ask the telemetry block on every poll and send nothing, not zeros, while it is silent; ask the control block and serial only once the charger answers, and a register that missed three times again every five minutes."

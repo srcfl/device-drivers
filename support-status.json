@@ -338,7 +338,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.3.4",
+      "catalog_version": "0.3.5",
       "driver_id": "ctek",
       "targets": {
         "blixt-l1": {
@@ -359,7 +359,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.3.3",
+      "catalog_version": "0.3.4",
       "driver_id": "ctek_hybrid",
       "targets": {
         "blixt-l1": {
@@ -380,7 +380,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.3.4",
+      "catalog_version": "0.3.5",
       "driver_id": "ctek_v2",
       "targets": {
         "blixt-l1": {
