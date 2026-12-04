@@ -9,7 +9,7 @@ DRIVER = {
   id           = "sungrow",
   name         = "Sungrow SH Hybrid Inverter",
   manufacturer = "Sungrow",
-  version      = "1.7.1",
+  version      = "1.7.2",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery", "pv-curtail" },
   description  = "Sungrow SH-series hybrid inverters with LFP battery, via Modbus TCP.",
@@ -52,9 +52,18 @@ DRIVER = {
 
 PROTOCOL = "modbus"
 
+-- The serial number. FTW Core keys the device on it, and its saved forecast
+-- receipt holds it, so a serial that is never read leaves the device known
+-- only by its address. It is asked only in a poll where another read
+-- answered, so an inverter asleep or held by another Modbus client at
+-- start-up does not use up its tries. After SN_ATTEMPTS misses it is asked
+-- again every SN_RETRY_MS rather than never, and a reconnect starts the count
+-- over like every other register's.
 local sn_read = false
 local SN_ATTEMPTS = 3
 local sn_tries = 0
+local SN_RETRY_MS = 5 * 60 * 1000
+local sn_last_try_ms = nil
 local init_verified = false
 local rated_ac_w = 0
 local pv_curtail_control_enabled = false
@@ -303,6 +312,14 @@ local function settle_poll()
         link_down = false
         miss_counts = {}
         ems_write_failures = 0
+        sn_tries = 0
+        -- Detection that gave up during the outage asked a device that was
+        -- not there. Give it one more try: it settles on "unknown" again in
+        -- the same poll if 4999 still does not answer.
+        if model_family == "unknown" then
+            model_family = nil
+            detect_tries = DETECT_ATTEMPTS - 1
+        end
         host.log("info", "Sungrow: the device answers again; "
             .. "every register and the EMS block start over")
         return
@@ -606,27 +623,6 @@ local function read_and_emit()
         end
     elseif model_family == nil then
         model_family = "unknown"
-    end
-
-    -- Read serial number once. Bounded like the device type: an inverter that
-    -- never answers this would otherwise cost a failed read on every poll.
-    if not sn_read and sn_tries < SN_ATTEMPTS then
-        sn_tries = sn_tries + 1
-        local ok, sn_regs = pcall(host.modbus_read, 4990, 10, "input")
-        if ok and sn_regs then
-            local sn = ""
-            for i = 1, 10 do
-                if sn_regs[i] == nil then break end
-                local hi = math.floor(sn_regs[i] / 256)
-                local lo = sn_regs[i] % 256
-                if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
-                if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
-            end
-            if string.len(sn) > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
-        end
     end
 
     -- Sungrow running state is documented register 13000 (host address
@@ -1049,9 +1045,47 @@ local function read_and_emit()
     return POLL_MS
 end
 
+-- Serial number, ten ASCII registers from 4990. Called after the poll's
+-- other reads, and only when one of them answered. Read last: a timeout here
+-- starts the host's reconnect backoff, which would skip any read after it.
+local function read_serial()
+    if sn_read or not poll_read_data then return end
+    local now_ms = host.millis()
+    if sn_tries >= SN_ATTEMPTS and now_ms - sn_last_try_ms < SN_RETRY_MS then
+        return
+    end
+    sn_tries = sn_tries + 1
+    sn_last_try_ms = now_ms
+    local ok, sn_regs = pcall(host.modbus_read, 4990, 10, "input")
+    if ok and sn_regs then
+        local sn = ""
+        for i = 1, 10 do
+            if sn_regs[i] == nil then break end
+            local hi = math.floor(sn_regs[i] / 256)
+            local lo = sn_regs[i] % 256
+            if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
+            if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
+        end
+        if string.len(sn) > 0 then
+            if sn_tries > SN_ATTEMPTS then
+                host.log("info", "Sungrow: the serial number answers again")
+            end
+            host.set_sn(sn)
+            sn_read = true
+            return
+        end
+    end
+    if sn_tries == SN_ATTEMPTS then
+        host.log("info", "Sungrow: the serial number did not answer "
+            .. SN_ATTEMPTS .. " times; asking again every "
+            .. math.floor(SN_RETRY_MS / 60000) .. " minutes")
+    end
+end
+
 function driver_poll()
     begin_poll()
     local interval = read_and_emit()
+    read_serial()
     settle_poll()
     return interval
 end

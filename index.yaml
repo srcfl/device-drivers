@@ -720,14 +720,14 @@ drivers:
     size_bytes: 6734
     sha256: "aee7b5ecf3b7666561084d434664f2df1019425f085ce36c4c4488baebfd1f76"
   - name: "sungrow"
-    version: "1.7.1"
+    version: "1.7.2"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 61962
-    sha256: "5b78ffc0c5bc52db2ba9cbe8ec8b185bb1fa4c3c5918f65fa21d09545134cb11"
+    size_bytes: 63477
+    sha256: "61cf714caa6e042a13d779ca3e0fa6f7dbff3bf3a34411cbdcdc3f0e201ec029"
   - name: "tesla_cloud"
     version: "0.2.1"
     tier: community
