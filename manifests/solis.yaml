@@ -1,5 +1,5 @@
 name: "solis"
-version: "2.2.1"
+version: "2.2.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -52,12 +52,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 21827
+size_bytes: 24392
 dkb_id: "solis"
-sha256: "c5032c8908238819f01974bc440ca1417c01fc18c08dd52cc7499c3861c4b74d"
+sha256: "d9b4b4eb6d90dbb5c547065d3534d5dfad535dc040f90941509adcc82727ffde"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the inverter again after a silent start and leaves out fields whose register did not answer."

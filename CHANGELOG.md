@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### solis 2.2.2: the inverter after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent only zeros until FTW restarted it. A register that did not answer
+was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when its power answered, the battery
+only when its power and direction answered, the meter only when its phase
+powers answered. The serial is read last, once the inverter has answered in
+that poll.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
