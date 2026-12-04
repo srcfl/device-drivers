@@ -11,18 +11,9 @@
     "make invented-number-report ID=<id> prints the fields for one driver."
   ],
   "drivers": {
-    "abb_meter": 13,
-    "acrel": 13,
     "acuvim": 8,
-    "carlo_gavazzi": 13,
-    "chint": 13,
-    "circutor": 13,
     "hello": 3,
-    "janitza": 13,
-    "schneider_meter": 13,
-    "siemens_pac": 13,
     "sigenergy": 5,
-    "socomec": 13,
     "sofar": 20,
     "solax": 14,
     "sungrow": 20,
