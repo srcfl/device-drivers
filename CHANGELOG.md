@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### huawei 2.2.2: the inverter after a silent start, and no zeros
+
+The driver read every register but the meter power (37113) through a guard
+that left it alone until restart after three misses, and read the meter
+last. An inverter asleep at start-up, or held by another Modbus client, used
+up every try while answering nothing. The driver then sent PV 0 W and an
+empty battery (0 W, SoC 0) next to a live meter until FTW restarted it, and
+never read the serial number FTW Core keys the device on.
+
+The meter power is now read first, on every poll; when it does not answer
+the driver sends nothing and asks nothing else, as before. Every other
+register is asked only once it has answered, the serial last. A register
+that misses three times on an inverter that does answer is asked again every
+five minutes instead of never. A field whose register did not answer is left
+out rather than sent as 0: PV is sent only when its input power answered,
+and the battery only when its power answered.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
