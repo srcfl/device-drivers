@@ -142,8 +142,8 @@ Catalog source is not proof that a target can install or run a driver.
 | socomec | 1.0.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sofar | 2.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sofar | 2.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solaredge | 2.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solaredge | 2.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solaredge | 2.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solaredge | 2.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solaredge_legacy | 0.3.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solaredge_legacy | 0.3.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solaredge_pv | 1.2.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
