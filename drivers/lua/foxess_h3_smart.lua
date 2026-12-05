@@ -148,7 +148,7 @@ DRIVER = {
   id = "foxess_h3_smart",
   name = "FoxESS H3-Smart / 1K5",
   manufacturer = "Fox ESS",
-  version = "0.9.6",
+  version = "0.11.0",
   host_api_min = 1,
   host_api_max = 2,
   protocols = { "modbus" },
@@ -159,7 +159,7 @@ DRIVER = {
   verification_status = "production",
   verified_by = { "Leitet@1K5-HI-10-V1:4d" },
   verified_at = "2026-08-06",
-  verification_notes = "Verified on 1K5-HI-10-V1 hardware over multi-day operation: telemetry (PV per-string, battery, per-phase grid CT, energy counters), battery dispatch in charge, discharge and hold, and PV curtailment. H3-Smart family shares the register map but has not been tested on H3-Smart hardware.",
+  verification_notes = "Verified on 1K5-HI-10-V1 hardware over multi-day operation: telemetry (PV per-string, battery, per-phase grid CT, energy counters), battery dispatch in charge, discharge and hold, and PV curtailment. H3-Smart family shares the register map but has not been tested on H3-Smart hardware. Grid state (Status 3 bit 0, 39066) is not yet verified through a grid cut on 1K5 hardware.",
   read_only = false,
 }
 
@@ -197,6 +197,30 @@ local ENERGY_COUNT = 18
 -- BMS singles (the individual-read-only block).
 local SOC_ADDR      = 37612
 local BAT_TEMP_ADDR = 37611
+-- Highest and lowest cell temperature, i16 x 0.1 C, battery 1
+-- (foxess_modbus _bms_entities, H3_PRO_SET | H3_SMART). Not yet seen
+-- answering on the 1K5, and an unknown address here costs a timeout, so
+-- each is read on every sixth poll (CELL_TEMP_EVERY_POLLS). They have
+-- their own retry rather than `read`'s give-up, which lasts until restart:
+-- one comms outage would turn them off for good. After three misses in a
+-- row an address is asked again on every CELL_TEMP_RETRY_POLLS-th poll
+-- until it answers, one timeout per retry on a unit without them.
+local CELL_TEMP_EVERY_POLLS = 6
+local CELL_TEMP_RETRY_POLLS = 60
+local CELL_TEMPS = {
+  { addr = 37617, metric = "battery_cell_temp_max_c", misses = 0, wait = 0 },
+  { addr = 37618, metric = "battery_cell_temp_min_c", misses = 0, wait = 0 },
+}
+
+-- What the battery can do now (docs/WRITING-A-DRIVER.md).
+local TEMP_MIN_C, TEMP_MAX_C = -40, 100
+
+local function plausible_temp(c)
+  if c == nil or c < TEMP_MIN_C or c > TEMP_MAX_C then
+    return nil
+  end
+  return c
+end
 
 -- Remote control block (single-register writes only for enable/timeout;
 -- the setpoint is one multi-register write, high word at 46003).
@@ -573,6 +597,15 @@ function driver_poll()
   local pv     = read(PV_ADDR, PV_COUNT)
   local ct     = read(CT_ADDR, CT_COUNT)
   local energy = read(ENERGY_ADDR, ENERGY_COUNT)
+  -- The BMS charge ceiling (46018), read once per poll for the battery
+  -- emit and the foxess_bms_charge_limit_w metric below.
+  local bms_limit = read_battery_charge_limit_w()
+  -- Inverter heatsink temperature, from the status block.
+  local inverter_c = nil
+  if status then
+    inverter_c = plausible_temp(
+      host.decode_i16(reg(status, STATUS_ADDR, 39141)) * 0.1)
+  end
 
   -- ---- PV ----
   -- A string that reads all-zero V, A and W is not fitted; trailing
@@ -605,7 +638,7 @@ function driver_poll()
       pv_out.rated_w = rated_w
     end
     -- Inverter heatsink temperature rides the pv stream, sungrow-style.
-    pv_out.temp_c = host.decode_i16(reg(status, STATUS_ADDR, 39141)) * 0.1
+    pv_out.temp_c = inverter_c
     if energy then
       pv_out.total_generation_Wh = u32(energy, ENERGY_ADDR, 39601) * 10
     end
@@ -636,7 +669,20 @@ function driver_poll()
     end
     local bat_temp = read(BAT_TEMP_ADDR, 1)
     if bat_temp then
-      bat_out.temperature_C = host.decode_i16(bat_temp[1]) * 0.1
+      bat_out.temperature_C = plausible_temp(host.decode_i16(bat_temp[1]) * 0.1)
+    end
+    -- How much the battery takes now. foxess_modbus reads 46018 as the
+    -- most the battery accepts, BMS limits included, and this unit has
+    -- shown it moving with the BMS (see the CHARGE header). The contract
+    -- says 0 means "not allowed now", but here a 0 is left out, on
+    -- purpose. A pack that has sat idle reads 0 and still charges when
+    -- asked; sending that 0 would excuse a battery that could have
+    -- followed. The cost: a cold or full pack that truly refuses charge
+    -- also reads 0, the field is absent, and Core sees "unknown" rather
+    -- than "limited" (compare srcfl/ftw#1993, the refusal near full). No
+    -- discharge counterpart is documented for this map.
+    if bms_limit ~= nil and bms_limit > 0 then
+      bat_out.available_charge_W = bms_limit
     end
     -- Lifetime counters live in the energy block this poll already
     -- read; added only when it answered (a zero would read as a reset
@@ -646,6 +692,32 @@ function driver_poll()
       bat_out.total_discharge_Wh = u32(energy, ENERGY_ADDR, 39609) * 10
     end
     host.emit("battery", bat_out)
+    if bat_out.temperature_C ~= nil then
+      host.emit_metric("battery_temp_c", bat_out.temperature_C)
+    end
+    if bat_out.available_charge_W ~= nil then
+      host.emit_metric("battery_available_charge_w", bat_out.available_charge_W)
+    end
+  end
+
+  -- Cell temperature range, for history only.
+  for _, t in ipairs(CELL_TEMPS) do
+    if t.wait <= 0 then
+      local ok, regs = pcall(host.modbus_read, t.addr, 1, "holding")
+      if ok and regs and regs[1] ~= nil then
+        t.misses = 0
+        local c = plausible_temp(host.decode_i16(regs[1]) * 0.1)
+        if c ~= nil then host.emit_metric(t.metric, c) end
+      else
+        t.misses = t.misses + 1
+      end
+      if t.misses >= GIVE_UP_AFTER then
+        t.wait = CELL_TEMP_RETRY_POLLS
+      else
+        t.wait = CELL_TEMP_EVERY_POLLS
+      end
+    end
+    t.wait = t.wait - 1
   end
 
   -- ---- Meter ----
@@ -694,9 +766,33 @@ function driver_poll()
     end
     -- Diagnostics for the metric browser: the values this week's
     -- debugging kept needing and never had.
-    host.emit_metric("inverter_temp_c",
-      host.decode_i16(reg(status, STATUS_ADDR, 39141)) * 0.1)
+    if inverter_c ~= nil then
+      host.emit_metric("inverter_temp_c", inverter_c)
+    end
     host.emit_metric("foxess_inverter_state", reg(status, STATUS_ADDR, 39063) or -1)
+  end
+
+  -- ---- Inverter: grid state ----
+  -- Status 3 (FoxESS Modbus definition V1.05.04.00) is a 32-bit bitfield
+  -- at 39065..39066, high word first. Its bit 0, "off-grid", therefore
+  -- lands in 39066 bit 0. nathanmarlor/foxess_modbus#1314 measured it on a
+  -- P3-5.0-SH of the same register family: 39066 read 1 while islanded and 0
+  -- on grid, and 39065 read 0 in both, over two real outages and 27 short
+  -- relay trips. That PR reads it for the H3-Smart family and the 1K5. It
+  -- is not yet confirmed on 1K5 hardware here, so both words also go to
+  -- history, as foxess_status3_hi and _lo: one 32-bit value would not fit
+  -- a 32-bit Lua integer. Only this vendor bit decides: an inverter
+  -- in backup mode forms its own grid, so V and Hz cannot tell. The same
+  -- measurement put 39067 at 0x0980 while islanded, which the fault latch
+  -- above reads as a device fault. Core debounces the state.
+  if status then
+    local hi = reg(status, STATUS_ADDR, 39065)
+    local lo = reg(status, STATUS_ADDR, 39066)
+    if hi ~= nil and lo ~= nil then
+      host.emit("inverter", { grid_state = (lo % 2 == 1) and "off_grid" or "on_grid" })
+      host.emit_metric("foxess_status3_hi", hi)
+      host.emit_metric("foxess_status3_lo", lo)
+    end
   end
   host.emit_metric("foxess_rc_enabled", rc_enabled and 1 or 0)
   if prev_vendor_w ~= nil then
@@ -705,8 +801,8 @@ function driver_poll()
   -- The BMS charge ceiling as a time series: the 2026-08-18/19 night of
   -- refused charging was undiagnosable precisely because this value
   -- was only ever read inside command paths. One extra register pair
-  -- per poll buys the ability to see the BMS's mood remotely.
-  local bms_limit = read_battery_charge_limit_w()
+  -- per poll buys the ability to see the BMS's mood remotely. Read at
+  -- the top of the poll, zeros included.
   if bms_limit ~= nil then
     host.emit_metric("foxess_bms_charge_limit_w", bms_limit)
   end
