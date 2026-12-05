@@ -1,0 +1,26 @@
+name: "wiser_room"
+version: "0.1.0"
+tier: community
+author: "hannesb90 with the help of Claude Code"
+protocol: http
+connectivity: local
+setup: [device_ui]
+ders: [heatpump]
+control: false
+tested_devices:
+  - manufacturer: "Schneider Electric"
+    model_family: "Wiser Hub R gen 2"
+    variants: [WT704R1B30S4]
+    regions: [SE]
+    firmware_versions: "4.50.4"
+    notes: "One room per driver instance, read-only over the hub's local HTTPS API (SECRET header, self-signed certificate pinned via tls_pin_sha256), so each room gets its own heat input for FTW's thermal twin. Run as three instances on one hub with three Renova CFMT 16 A floor thermostats on electric floor heating, since 2026-11-16, and in the owner's FTW heat shadow run (srcfl/ftw#2041). The heat input is the owner's stated floor load times the room demand, 0 while the thermostat's floor limit holds its output off. Schneider publishes no document for this local API, so there is no upstream_docs entry to watch."
+    min_driver_version: "0.1.0"
+min_host_version: "2.0.0"
+size_bytes: 9345
+dkb_id: "wiser_room"
+sha256: "8d4c9e30b3a186eade3ae6577c6037f2a8e62f3f644abb11a89e762783dbb171"
+signature: ""
+bytecode_sha256: ""
+bytecode_signature: ""
+bytecode_size: 0
+changelog: "First version: one Wiser hub room per instance, read-only: air and floor temperature, setpoint, demand, relay and an estimated heat input."
