@@ -23,7 +23,7 @@ driver refuses commands and keeps reporting telemetry. On an FTW without
   behind. It leaves a manual mode with setpoint 0 alone, because that may be
   the owner's idle and moves no power. After three handovers the unit
   refuses, the unprompted paths stop writing; an unreachable unit does not
-  count toward the three.
+  count toward the three. A setpoint the unit takes afterwards re-arms them.
 - Every control session starts with a confirmed `PUT`. `host.http_post` is
   not gated by `allow_write`, so without write access the driver posts
   nothing, even when the unit already reports manual mode.

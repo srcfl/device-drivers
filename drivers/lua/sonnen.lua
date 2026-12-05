@@ -279,9 +279,12 @@ local function set_battery_power(power_w)
     -- Until this POST is confirmed the unit's setpoint is not known to be
     -- this one, so setpoint_w stays absent.
     setpoint_confirmed = false
+    -- A confirmed setpoint also re-arms the hand-back: after earlier refused
+    -- hand-backs, the lease and default mode must cover this new setpoint.
     local ok, err = post_setpoint(w)
     if ok then
         setpoint_confirmed = true
+        default_failures = 0
         return true
     end
     -- The unit may have left manual mode on its own (app, portal, restart).
@@ -291,6 +294,7 @@ local function set_battery_power(power_w)
     ok, err = post_setpoint(w)
     if ok then
         setpoint_confirmed = true
+        default_failures = 0
         return true
     end
     return err

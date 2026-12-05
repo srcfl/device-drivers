@@ -336,6 +336,18 @@ writes = {}
 for _ = 1, 5 do driver_default_mode() end
 if #writes ~= 0 then fail("default mode kept writing after refusals: " .. #writes) end
 
+-- The unit takes writes again and FTW sends a new setpoint. The lease must
+-- cover it: three old refusals do not leave a new setpoint standing.
+unit.refuse_put = nil
+r = driver_command("battery", 1200, {})
+if r ~= true or unit.setpoint ~= -1200 then fail("command after refusals failed: " .. tostring(r)) end
+advance(61000)
+poll()
+if unit.mode ~= "2" or unit.setpoint ~= 0 then
+    fail("lease must hand back a setpoint confirmed after refusals, got mode "
+        .. unit.mode .. " setpoint " .. unit.setpoint)
+end
+
 -- ---- Network loss must not use up the hand-back attempts -----------------
 -- FTW's watchdog calls default mode while the unit is unreachable. Those
 -- failures are not refusals; once the network returns, the lease must still
