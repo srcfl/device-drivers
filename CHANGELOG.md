@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### alphaess 1.3.1: the inverter and its map after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The map check took the same three
+misses on 0x074E as proof of firmware older than protocol V1.20, so it also
+dropped the grid meter and PV strings 4 to 6 for the session.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. 0x074E is asked only after the
+battery block or PV has answered in the same poll, so a silent poll decides
+nothing, and the old map needs three misses from polls where the inverter
+answered. PV goes out once the map is known, since on the current map
+strings 1 to 3 alone leave out strings 4 to 6.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
