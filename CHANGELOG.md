@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### victron 2.2.3: the GX after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. A GX booting or restarting when FTW started, or held by
+another Modbus client, used up every try while answering nothing, and the
+driver then sent nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a GX that does answer is asked again
+every five minutes instead of never. A GX without DC-coupled MPPT or a
+battery service still costs one refused read in sixty polls, not one in
+every poll. PV, meter and battery go out as before.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
