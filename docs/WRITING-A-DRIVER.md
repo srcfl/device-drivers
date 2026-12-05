@@ -31,7 +31,7 @@ changelog, the API reference you decoded the device from — record those in the
 manifest so the driver can be checked against them again later. See
 [Record what you decoded it from](#record-what-you-decoded-it-from).
 
-## The five entry points
+## The entry points
 
 | Function | When |
 |---|---|
@@ -39,7 +39,13 @@ manifest so the driver can be checked against them again later. See
 | `driver_poll()` | repeatedly; returns milliseconds until the next call |
 | `driver_command(action, power_w, cmd)` | when the host wants the device to act |
 | `driver_default_mode()` | hand the device back to itself |
+| `driver_release()` | optional: the owner removed the driver; give back their settings |
 | `driver_cleanup()` | once, when the driver stops |
+
+A safe stop that stays on the device, such as a charger held at 0 A, must not
+outlive FTW. `driver_release()` puts the owner's setting back; `zaptec_cloud`
+is the worked example. A driver whose vendor cloud is slow asks for more time
+per call with `host.set_command_timeout_s(seconds)` in `driver_init`.
 
 Only `driver_poll` is required. A read-only driver defines the first two and
 stops there — and most drivers should. A driver that cannot write cannot break
@@ -157,6 +163,17 @@ Once it has given up, report the default as held rather than failed. A
 permanent `false` has the watchdog escalate against a device that was never
 under control.
 
+That last rule is for a device FTW never steered: a register that is not
+there, a block another EMS owns. It does not hold for a device FTW did
+command in this run, such as a charger it set to 16 A. Core reads `true` (or
+nothing) from `driver_default_mode` as "stood down": it unblocks control and
+stops retrying. So once the driver has written, a stand-down the device
+refuses returns `false`, and the driver tries the write again no more than
+once a minute, returning `false` in between. The write rate stays bounded,
+the first write that holds returns `true`, and until then Core keeps the
+device marked as out of its hands.
+`zaptec_cloud` is the worked example.
+
 ```bash
 make refused-write-report ID=example
 ```
@@ -164,6 +181,34 @@ make refused-write-report ID=example
 `drivers/tests/test_refused_write_settles.py` holds every driver to this, with
 `refused-write-baseline.json` recording what already shipped. `sungrow` is the
 worked example, and the only one clean when this was first measured.
+
+## A read-only driver that has to ask
+
+A read-only driver from the signed channel cannot write, in any phase. Two
+kinds of request only ask to read, and a driver may declare them:
+
+- A cloud driver that has to sign in before it can read names its sign-in
+  paths in its `DRIVER` table: `auth_post_path`, and `auth_post_paths` for a
+  login that posts more than one form. It may POST to those paths and no
+  others.
+- An MQTT driver whose device reports only while a client asks names its
+  read-request topics in its catalog manifest. Venus OS on a Victron GX
+  publishes only while it receives `R/<portal ID>/keepalive`:
+
+  ```yaml
+  mqtt_read_request_topics: ["R/+/keepalive"]
+  ```
+
+  A topic must start with `R/`, Venus's read-request namespace; `+` stands
+  for one whole level and `#` is refused. The driver may publish only to a
+  matching topic, with at most 1 KiB of payload, and FTW Core allows six such
+  requests a minute. Setup measurement mode and fingerprint probes hold them
+  as they hold writes. A read request
+  needs no write permission, so the signed channel grants none: an FTW Core
+  that does not know the field runs the driver read-only and refuses it. The generated
+  guard raises an error for any other publish; Core returns its refusal as a
+  string, so log it and try again later. Declare only a topic that asks the
+  device to report, never one that changes a setting.
 
 ## Sign convention
 
@@ -425,6 +470,23 @@ all modes. They never grant control or replace a safety limit:
   from the dynamic offer in `max_a`. `device_limit_age_s` is time since the
   successful settings read. Failed reads must not reset its age. Core stops
   treating it as a current limit after two minutes.
+- `current_limit_a`: the current per phase the charger lets the car take
+  now, while the car charges and that current is below the host's last
+  order, which the charger reads back. Set it only from a value that
+  answers that order: one the charger reported at or after it took the
+  order, or any once the order has stood long enough for the value to
+  move. Leave it nil otherwise.
+- `current_limited_by`: `"load_balancer"` when the charger's own load
+  balancing sets `current_limit_a`, shown by an allocation that is below
+  the order and explains the limit. Leave it nil when the cause is not
+  shown. An older vendor reason code is not proof of a cause. Core says
+  the car is limited only when its measured power also falls short.
+- A start held by load balancing: while the car draws nothing and the
+  charger reads back an order of at least 6 A, set `current_limit_a` to the
+  current the load balancing allows and `current_limited_by` to
+  `"load_balancer"` when that current is below 6 A, the least a car charges
+  on. Use the same evidence rule. Core then shows a wait of up to 15 minutes
+  instead of a failed start, and reports a start still missing after that.
 
 A device reading makes a response measured, nothing more. Core calls it
 confirmed only when an identified, separate site meter shows a matching
@@ -439,3 +501,83 @@ for power calculated from the inverter's own battery, PV or load readings.
 Use `power_origin="derived"` for such calculated meter values. Failed reads
 must set `control_power_available=false`; sensor identity alone cannot
 confirm a command.
+
+### Effective EV pilot evidence
+
+`pilot_a` is the current physically signalled to the vehicle, including zero;
+`dynamic_limit_a` is the separately read back dynamic setting. Keep `max_a`
+for older hosts. `pilot_observed_at` is the vendor RFC 3339 value-change time;
+`pilot_confirmed_at_ms` is the Unix-millisecond time a successful REST read or
+stream update confirmed that specific value (zero when unavailable). Do not
+refresh that confirmation merely because another observation or poll arrived.
+An unchanged old source value may still be confirmed by a new read. A missing,
+invalid, future-dated or unconfirmed pilot must not explain a control failure.
+
+### What a battery can do now
+
+Core judges a battery against what it can do now, not only against the order.
+A battery that gives 4.3 kW of a 5 kW order because its BMS allows no more is
+limited, not out of control. Report these when the device has them, with the
+canonical names from `spec/host-api-profile.json` where one exists, and leave
+each one out when its read fails:
+
+- `temperature_C` on `battery` (the catalog's older `temp_c` means the same):
+  the battery's temperature in °C as its BMS reports it. Use the pack or
+  module value, never the inverter's heatsink.
+- `available_charge_W` and `available_discharge_W` on `battery`: the most the
+  battery will take or give now, in positive watts, as the BMS or inverter
+  reports it. 0 means the device does not allow it now, for example charging
+  below 0 °C. When the device reports amps, multiply by the battery voltage
+  read in the same poll; without a fresh voltage, leave the watts out.
+- `available_import_W` and `available_export_W` on the `inverter` stream: how
+  much more the inverter will take from or give to the grid now, when the
+  device reports that headroom.
+- `device_state` on `battery`: `"standby"` or `"starting"` while the device
+  reports that it is not running and so cannot follow an order. Leave it out
+  while it runs. This key is FTW's own; @srcful/data-models has none yet, so
+  it is allowed in `drivers/tests/test_emit_fields.py` rather than listed as
+  canonical in the profile. Core uses it to say why a battery gives nothing.
+
+Only a live value belongs in an `available_*` field: one that moves with
+temperature, charge level or the BMS's own state. A rating, a configured
+ceiling or a register the driver writes itself is not one. When the vendor's
+document does not say which a register is, say so in a comment and in the
+pull request.
+
+Drop a temperature outside -40 to 100 °C and a power outside 0 to 100 kW.
+A register that did not answer is left out, never sent as zero. A
+battery temperature of 0 from a failed read looks like a cold battery. In
+November 2026, `huawei`, `goodwe`, `solis`, `sofar` and `victron` started their
+battery temperature at 0 and emitted it whether or not the read answered.
+
+Emit the same numbers with `host.emit_metric` so they reach history:
+`battery_temp_c`, `battery_available_charge_w`, `battery_available_discharge_w`,
+and, when the device reports them, `battery_cell_temp_min_c`,
+`battery_cell_temp_max_c`, `battery_charge_limit_a` and
+`battery_discharge_limit_a`. The inverter's own temperature goes in
+`inverter_temp_c`.
+
+### Grid state
+
+A hybrid inverter with a backup switch keeps the house on its battery when
+the grid goes. Report that as `grid_state` on the `inverter` stream:
+`"on_grid"` or `"off_grid"`. This key is FTW's own, like `device_state`;
+@srcful/data-models has none yet.
+
+Report it only from a vendor status register the driver read in this poll,
+and leave it out when the read failed or the value does not say. Never
+derive it from grid voltage, frequency or power: an inverter in backup mode
+forms its own grid, with normal voltage and frequency. Send each poll as
+read; Core debounces it and decides what to do while off grid. Record which
+register and bit you decode and where the meaning comes from, and say when
+it has not been seen through a real grid cut on the hardware.
+
+### The battery's own charge ceiling
+
+Some batteries stop charging below 100 % at a limit of their own. When the
+device reports that limit on the same scale as `soc`, send it as
+`max_soc_fract` on `battery`, 0..1. It is the name @srcful/data-models gives a
+battery's own maximum SoC. Core plans and dispatches to the lower of it and
+its own ceiling. Leave it out when the read fails or the value is below 50 %,
+which Core takes as a misread. Never rescale `soc` to make the limit read as
+100 % unless the vendor documents that mapping. `pixii` is the worked example.

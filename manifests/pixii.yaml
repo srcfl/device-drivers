@@ -1,11 +1,11 @@
 name: "pixii"
-version: "2.1.9"
+version: "2.2.0"
 tier: core
 author: "Sourceful Labs AB and community contributors"
 protocol: modbus
 connectivity: local
 ders: [battery, meter]
-control: false
+control: true
 tested_devices:
   - manufacturer: "Pixii"
     model_family: "PowerShaper"
@@ -16,6 +16,14 @@ tested_devices:
     min_driver_version: "1.1.0"
 min_host_version: "2.0.0"
 upstream_docs:
+  - url: "https://www.pixii.com/wp-content/uploads/2026/06/U8022_06ENG_2v20_Configuration_Guide_Pixii_Powershaper_Modbus_Mapping.pdf"
+    title: "Pixii PowerShaper Modbus Mapping: SoC limits 40128-40131 and 39915-39917"
+    kind: register_map
+    url_stability: stable
+  - url: "https://www.pixii.com/wp-content/uploads/2026/06/U8022_06ENG_2v20_Configuration_Guide_Pixii_Powershaper_Modbus_Mapping.pdf"
+    title: "Pixii PowerShaper Modbus Mapping, Table 23: StVnd service types"
+    kind: register_map
+    url_stability: stable
   - url: "https://sunspec.org/wp-content/uploads/2025/01/SunSpec-Device-Information-Model-Specificiation-V1-1-final-1.pdf"
     title: "SunSpec Device Information Model 1.1: unsupported enum16 and uint16 values"
     kind: manual
@@ -24,9 +32,9 @@ upstream_docs:
     title: "SunSpec model 802: battery charge and control states"
     kind: register_map
     url_stability: stable
-size_bytes: 32519
+size_bytes: 37257
 dkb_id: "pixii"
-sha256: "77e233e2d24e970ebff8eaacd67967f57b651677d25ce7b57a1f97c3eaeb71fe"
+sha256: "d475f68d9812ca3afd6e00d130c5e38ead01b9d95083aab9fb81f4ca88d82143"
 signature: ""
 
 bytecode_sha256: ""
