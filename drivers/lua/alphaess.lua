@@ -125,8 +125,11 @@ end
 -- real system shows it as 0. So the gate is whether it answers at all.
 -- nil while asking; "current" once it answered; "old" once it missed
 -- GIVE_UP_AFTER times in polls where other reads answered (see settle_map).
--- A firmware between V1.20 and V1.22, which changed the inverter block
--- again, cannot be told apart from a later one.
+-- On "old" the register is still asked every five minutes through the
+-- guard, so an inverter that refused it while booting moves to "current"
+-- once it answers, without a restart. A firmware between V1.20 and V1.22,
+-- which changed the inverter block again, cannot be told apart from a later
+-- one.
 --
 -- 0x074E is asked only after another read has answered in the same poll,
 -- and at most once a poll. An inverter asleep at start-up answers nothing,
@@ -137,9 +140,15 @@ local map_version = nil
 local map_asked = false
 
 local function detect_map()
-    if map_version ~= nil or map_asked or not poll_answered then return end
+    if map_version == "current" or map_asked or not poll_answered then
+        return
+    end
     map_asked = true
     if probe_read(0x074E, 1, "holding") then
+        if map_version == "old" then
+            host.log("info", "AlphaESS: register 0x074E answers now; " ..
+                "reading the grid meter and PV strings 4-6")
+        end
         map_version = "current"
     end
 end

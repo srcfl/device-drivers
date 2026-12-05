@@ -16,7 +16,9 @@ register that misses three times on an inverter that does answer is asked
 again every five minutes instead of never. 0x074E is asked only after the
 battery block or PV has answered in the same poll, so a silent poll decides
 nothing, and the old map needs three misses from polls where the inverter
-answered. PV goes out once the map is known, since on the current map
+answered. On the old map 0x074E is still asked every five minutes, so an
+inverter that refused it while booting moves to the current map once it
+answers. PV goes out once the map is known, since on the current map
 strings 1 to 3 alone leave out strings 4 to 6.
 
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
