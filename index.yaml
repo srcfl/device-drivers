@@ -564,15 +564,15 @@ drivers:
     size_bytes: 4615
     sha256: "cfe95da259940699c7403e349c6402e10aad9dd358dc864f14d102326a1a39e7"
   - name: "schrack_ev"
-    version: "1.1.0"
+    version: "1.1.1"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [bridge, installer]
     ders: [ev]
     control: true
-    size_bytes: 19195
-    sha256: "2efa740660f9205aa2d85a210c9bfc98e6bcb00b4fa75f67df7d4f230b8d1f90"
+    size_bytes: 21582
+    sha256: "68bc2cc9e9f69e7ace0856302f3c5d3626db1f61f516078603f5900c63702119"
   - name: "sdm630"
     version: "2.0.2"
     tier: core
