@@ -1,5 +1,5 @@
 name: "foxess_h3_smart"
-version: "0.12.2"
+version: "0.12.3"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -31,9 +31,9 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "1.5.0"
-size_bytes: 62006
+size_bytes: 63092
 dkb_id: ""
-sha256: "868df0cbb260d220ee05f4cd2195feb3d7b2bc770a61032a57857f3c474e1a5c"
+sha256: "9c1528a76562fd4ce18f777a9f30161fb6ba2f2725300e574a32f9bebdf482a2"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""

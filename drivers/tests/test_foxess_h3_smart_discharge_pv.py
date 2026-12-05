@@ -1,15 +1,11 @@
-"""Discharge must not keep PV pinned to an already-curtailed reading.
+"""Remote control must not discharge the battery past the target.
 
-0.12.1 released remote control only for target 0. On 2026-12-03 after
-that overlay restarted, core asked for discharge −740 to −2889 W. The
-formula AC = last_pv × 0.977 + |target| used PV that was already
-143–190 W, so the array stayed there and slid down while several kW of
-sun were available.
-
-Two exits while the pack cannot take surplus. A discharge no larger
-than house load releases to self-use. A larger one stays in remote
-control, but the PV term steps up (800 W, or half the reference) and
-never follows the curtailed sample back down.
+0.12.2 stepped pv_ref to 882 W while the array stayed near 80 W. The
+AC setpoint is active power, so the battery filled the gap and
+discharged well past the target. The reference written under remote
+control is the measured PV. Release to self-use, when discharge sits
+inside house load, waits 3 polls and does not return until export has
+been clearly needed for 12 polls.
 """
 
 from __future__ import annotations
@@ -78,72 +74,99 @@ if not ok then print("POLL_ERROR " .. tostring(err)) os.exit(1) end
 """)
 
 
-def test_discharge_within_house_load_releases_at_full_soc():
-    """−740 W with the house using 2500 W is what self-use already does."""
-    out = run(plant(190, 99, 2500) + """
-local r = driver_command("battery", -740)
-print("V1 " .. tostring(r))
-""")
-    assert out["V1"] == "true"
-    assert out["RC"] == "nil"
-    assert out["SP"] == "nil"
-    assert out["WRITES"] == "0"
+TOL = 200
 
 
-def test_discharge_slide_steps_the_pv_term_up_not_down():
-    """Today's sequence: PV 190 then 150, targets −740 then −2889, SoC 99.
+def _sp_print(tag: str) -> str:
+    return f"""
+local hi = host._modbus_registers.holding[46003]
+local lo = host._modbus_registers.holding[46004]
+local sp = "nil"
+if hi ~= nil and lo ~= nil then
+  local raw = hi * 65536 + lo
+  if raw >= 2147483648 then raw = raw - 4294967296 end
+  sp = tostring(raw)
+end
+print("{tag} " .. sp)
+print("{tag}RC " .. tostring(host._modbus_registers.holding[46001]))
+"""
 
-    House load 400 W, so both targets export. The old formula's second
-    setpoint is round(150 × 0.977) + 2889 = 3036, with the PV term still
-    the curtailed reading. The probe's PV term is 190 + 800 = 990.
+
+def test_discharge_inside_house_load_releases_after_three_polls():
+    """−1500 W with the house at 2200 W. One sample does not release.
+
+    Three polls do, and the setpoints written before that stay inside
+    |target| + 200 W of battery discharge.
     """
-    old_second = ac_term(150) + 2889
-    probed = ac_term(190 + 800) + 2889
-    assert old_second == 3036
-    assert probed == ac_term(990) + 2889
-    assert probed > old_second
-    out = run(
-        plant(190, 99, 400) + """
-driver_command("battery", -740)
-"""
-        + plant(150, 99, 400) + """
-driver_command("battery", -2889)
-"""
-    )
-    assert out["RC"] == "1"
-    assert int(out["SP"]) == probed
-    assert int(out["PREF"]) >= 990
+    body = plant(80, 98, 2200) + 'driver_command("battery", -1500)\n'
+    body += _sp_print("BEFORE")
+    for i in range(3):
+        body += plant(80, 98, 2200)
+        body += _sp_print(f"P{i}")
+    out = run(body)
+    assert out["BEFORERC"] == "1"
+    assert out["P2RC"] == "0"
+    for tag in ("BEFORE", "P0", "P1"):
+        if out[tag] == "nil":
+            continue
+        implied = int(out[tag]) - ac_term(80)
+        assert implied <= 1500 + TOL
 
 
-def test_pv_that_follows_the_probe_is_not_pulled_back_down():
-    """Once the offer is 990 W, a reading of 990 steps further up.
+def test_unfollowed_pv_cannot_discharge_past_the_target():
+    """Today's failure: PV stays ~80 W, targets −1.3 to −1.8 kW, load 677 W.
 
-    A later sample of 150 W must not put the PV term back on 150.
+    A probe to 882 W would ask the battery for about 800 W extra. Every
+    setpoint's implied discharge stays within |target| + 200 W, and the
+    published reference is the measurement, not 882.
     """
-    out = run(
-        plant(190, 99, 400) + """
-driver_command("battery", -2000)
-"""
-        + plant(150, 99, 400) + """
-driver_command("battery", -2000)
-"""
-        + plant(990, 99, 400) + """
-driver_command("battery", -2000)
-print("SP_UP " .. tostring(host._modbus_registers.holding[46004]))
-"""
-        + plant(150, 99, 400) + """
-driver_command("battery", -2000)
-"""
-    )
-    # 990 filled the previous offer, so the reference steps by max(800, 50%).
-    stepped = 990 + max(800, math.floor(990 * 0.5))
-    assert int(out["SP_UP"]) == ac_term(stepped) + 2000
-    # A later curtailed sample must not put the PV term back on 150 W.
-    # It may step the probe further up; it must not step down.
-    assert int(out["SP"]) >= ac_term(stepped) + 2000
-    assert int(out["SP"]) > ac_term(150) + 2000
-    assert float(out["PREF"]) >= stepped
-    assert int(out["RC"]) == 1
+    body = ""
+    for i, target in enumerate((-1755, -1323, -1523, -1800, -1300)):
+        body += plant(80 if i % 2 == 0 else 34, 98, 677, bat_w=-2518)
+        body += f'driver_command("battery", {target})\n'
+        body += _sp_print(f"T{i}")
+    out = run(body)
+    assert float(out["PREF"]) <= 80
+    for i, target in enumerate((-1755, -1323, -1523, -1800, -1300)):
+        assert out[f"T{i}RC"] == "1"
+        implied = int(out[f"T{i}"]) - ac_term(80 if i % 2 == 0 else 34)
+        assert implied <= -target + TOL
+
+
+def test_load_cycling_around_the_target_does_not_flap():
+    """House load alternating 2200 and 700 W around a −1500 W target.
+
+    Neither side holds for 3 polls, so remote control stays on.
+    """
+    body = ""
+    for i in range(8):
+        load = 2200 if i % 2 == 0 else 700
+        body += plant(80, 98, load)
+        body += 'driver_command("battery", -1500)\n'
+        body += _sp_print(f"F{i}")
+    out = run(body)
+    for i in range(8):
+        assert out[f"F{i}RC"] == "1"
+
+
+def test_release_holds_through_a_short_export_and_returns_after_a_minute():
+    body = plant(80, 98, 2200) + 'driver_command("battery", -1500)\n'
+    for _ in range(3):
+        body += plant(80, 98, 2200)
+    body += _sp_print("REL")
+    for i in range(11):
+        body += plant(80, 98, 700)
+        body += 'driver_command("battery", -1500)\n'
+    body += _sp_print("STILL")
+    body += plant(80, 98, 700)
+    body += 'driver_command("battery", -1500)\n'
+    body += _sp_print("BACK")
+    out = run(body)
+    assert out["RELRC"] == "0"
+    assert out["STILLRC"] == "0"
+    assert out["BACKRC"] == "1"
+    implied = int(out["BACK"]) - ac_term(80)
+    assert implied <= 1500 + TOL
 
 
 def test_explicit_curtail_still_caps_an_export_discharge():
