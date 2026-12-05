@@ -299,15 +299,15 @@ drivers:
     size_bytes: 17181
     sha256: "8b7a14e35385ae3748e6cfc3b3aac61f9320ad15aec6e24f86e969f5d316dcd3"
   - name: "goodwe"
-    version: "2.3.1"
+    version: "2.3.2"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [bridge]
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 18136
-    sha256: "57bd990473f9d061d344cc01862526ef832c89c8188e05905b113d66fc7ccb8f"
+    size_bytes: 20433
+    sha256: "905c49b1802352e4ef344440ac1051b08803411f4297ed506303022546b110d0"
   - name: "growatt"
     version: "2.2.2"
     tier: community
