@@ -160,8 +160,8 @@ Catalog source is not proof that a target can install or run a driver.
 | solaredge_pv | 1.2.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solax | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solax | 1.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solinteg | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solinteg | 1.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solinteg | 1.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solinteg | 1.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solis | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solis | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solis_string | 1.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
