@@ -30,7 +30,7 @@ DRIVER = {
   id           = "alphaess",
   name         = "AlphaESS inverter",
   manufacturer = "AlphaESS",
-  version      = "1.3.0",
+  version      = "1.3.1",
   protocols    = { "modbus" },
   capabilities = { "pv", "battery", "meter" },
   read_only    = true,
@@ -41,37 +41,76 @@ PROTOCOL = "modbus"
 
 -- A register the inverter never answers costs a failed read on every poll for
 -- as long as the driver keeps asking. The host counts those failures against
--- the poll whether or not the pcall caught them, so a driver that keeps
--- reporting telemetry while permanently failing one read gets the whole site
--- marked offline. Give a register three chances, then leave it alone until
--- restart. Three rather than one: a single failure is not proof, the link may
--- just have been slow.
+-- the poll whether or not the pcall caught them. Three tries absorb a
+-- transient blip; after that a register is asked again every five minutes
+-- rather than never. Core keeps a poll fresh when the inverter refuses one
+-- read and others answer, so one refused read in sixty polls is cheap, and a
+-- register that answers again is back within minutes instead of after a
+-- restart.
 --
--- A short reply counts as a failure: every register asked for must be there,
--- or a decode further down would do arithmetic on nil.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
-    local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs then
-        for i = 1, count do
-            if regs[i] == nil then ok = false break end
-        end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
     end
-    if ok and regs then
+    last_try_ms[addr] = now_ms
+    local ok, regs = pcall(host.modbus_read, addr, count, kind)
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "AlphaESS: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "AlphaESS: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "AlphaESS: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 -- A cell temperature outside -40..100 C is a sentinel or a misread.
@@ -84,55 +123,44 @@ end
 -- System info block that V1.20 added; the vendor's model table lists it for
 -- every model. Its value is not used: Alpha2MQTT's register dump from a
 -- real system shows it as 0. So the gate is whether it answers at all.
--- nil while asking; "current" once it answered; "old" after it failed
--- GIVE_UP_AFTER times. A firmware between V1.20 and V1.22, which changed the
--- inverter block again, cannot be told apart from a later one.
+-- nil while asking; "current" once it answered; "old" once it missed
+-- GIVE_UP_AFTER times in polls where other reads answered (see settle_map).
+-- A firmware between V1.20 and V1.22, which changed the inverter block
+-- again, cannot be told apart from a later one.
+--
+-- 0x074E is asked only after another read has answered in the same poll,
+-- and at most once a poll. An inverter asleep at start-up answers nothing,
+-- and up to 1.3.0 its three misses there settled on "old" for the session,
+-- which dropped the grid meter and PV strings 4 to 6. Asked after a read
+-- that answered, a timeout on 0x074E cannot cost the rest of the poll.
 local map_version = nil
+local map_asked = false
 
 local function detect_map()
-    if map_version ~= nil then return map_version end
+    if map_version ~= nil or map_asked or not poll_answered then return end
+    map_asked = true
     if probe_read(0x074E, 1, "holding") then
         map_version = "current"
-    elseif (read_failures[0x074E] or 0) >= GIVE_UP_AFTER then
+    end
+end
+
+-- After settle_poll: read_failures counts only misses from polls where
+-- other reads answered.
+local function settle_map()
+    if map_version == nil and (read_failures[0x074E] or 0) >= GIVE_UP_AFTER then
         map_version = "old"
         host.log("warn", "AlphaESS: register 0x074E does not answer, so this " ..
             "firmware predates protocol V1.20; grid meter and PV strings 4-6 " ..
             "left out")
     end
-    return map_version
 end
 
 function driver_init(config)
     host.set_make("AlphaESS")
 end
 
-function driver_poll()
-    local map = detect_map()
-
-    -- ---- PV ----
-    --
-    -- 0x041D-0x0434 in one read: per string voltage (U16 x 0.1 V), current
-    -- (U16 x 0.1 A) and power (U32, 1 W), strings 1 to 6, four registers
-    -- apart. PV power is their sum. Strings 1 to 3 (0x041D-0x0428) sit in
-    -- the same place in V1.17; until the current map is confirmed only they
-    -- are read. 0x0453 "Pv total power" is newer than the 0x0400-0x0452
-    -- block the vendor lists for every model, so it is not used. A PV meter
-    -- for an AC-coupled inverter (0x00A1) is not added: that inverter may
-    -- have its own driver.
-    local pv_count = (map == "current") and 24 or 12
-    local pv_regs = probe_read(0x041D, pv_count, "holding")
-    if pv_regs then
-        local pv_w = 0
-        for i = 3, pv_count - 1, 4 do
-            pv_w = pv_w + host.decode_u32_be(pv_regs[i], pv_regs[i + 1])
-        end
-        host.emit("pv", {
-            W       = -pv_w,  -- generation is negative (site convention)
-            mppt1_v = pv_regs[1] * 0.1,
-            mppt1_a = pv_regs[2] * 0.1,
-        })
-    end
-
+-- A stream goes out only when its read answered; nothing is sent as zero.
+local function poll_once()
     -- ---- Battery ----
     --
     -- 0x0100-0x0126 in one read (the "Household Battery" block):
@@ -156,6 +184,9 @@ function driver_poll()
     -- Voltage and SoC both 0 means no pack is connected, not an empty one
     -- (docs/WRITING-A-DRIVER.md, "A hybrid inverter may have no battery"):
     -- the battery stream and its metrics are left out.
+    --
+    -- Read first: the block is the same on every map, so once it answers
+    -- the map can be asked before PV and meter need it.
     local bat_regs = probe_read(0x0100, 39, "holding")
     if bat_regs and bat_regs[1] == 0 and bat_regs[3] == 0 then
         bat_regs = nil
@@ -181,6 +212,37 @@ function driver_poll()
         end
     end
 
+    detect_map()
+
+    -- ---- PV ----
+    --
+    -- 0x041D-0x0434 in one read: per string voltage (U16 x 0.1 V), current
+    -- (U16 x 0.1 A) and power (U32, 1 W), strings 1 to 6, four registers
+    -- apart. PV power is their sum. Strings 1 to 3 (0x041D-0x0428) sit in
+    -- the same place in V1.17; until the current map is confirmed only they
+    -- are read. 0x0453 "Pv total power" is newer than the 0x0400-0x0452
+    -- block the vendor lists for every model, so it is not used. A PV meter
+    -- for an AC-coupled inverter (0x00A1) is not added: that inverter may
+    -- have its own driver.
+    --
+    -- While the map is not known, strings 1 to 3 are read but not sent: on
+    -- the current map their sum leaves out strings 4 to 6.
+    local map = map_version
+    local pv_count = (map == "current") and 24 or 12
+    local pv_regs = probe_read(0x041D, pv_count, "holding")
+    detect_map()  -- if the battery block did not answer, PV may have
+    if pv_regs and map ~= nil then
+        local pv_w = 0
+        for i = 3, pv_count - 1, 4 do
+            pv_w = pv_w + host.decode_u32_be(pv_regs[i], pv_regs[i + 1])
+        end
+        host.emit("pv", {
+            W       = -pv_w,  -- generation is negative (site convention)
+            mppt1_v = pv_regs[1] * 0.1,
+            mppt1_a = pv_regs[2] * 0.1,
+        })
+    end
+
     -- ---- Meter ----
     --
     -- 0x0017-0x0022 in one read (the grid meter's running data):
@@ -202,7 +264,7 @@ function driver_poll()
     -- driver sends whatever these registers hold, and 0 W cannot be told
     -- from a balanced site. Read only on the current map (see detect_map).
     local m_regs = nil
-    if map == "current" then
+    if map_version == "current" then
         m_regs = probe_read(0x0017, 12, "holding")
     end
     if m_regs then
@@ -216,6 +278,15 @@ function driver_poll()
     return 5000
 end
 
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed, map_asked = false, {}, false
+    local interval = poll_once()
+    settle_poll()
+    settle_map()
+    return interval
+end
+
 function driver_command(action, power_w, cmd)
     host.log("AlphaESS control not yet implemented: " .. action)
     return false
@@ -225,5 +296,7 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
-    -- nothing to clean up
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
+    map_version, map_asked = nil, false
 end

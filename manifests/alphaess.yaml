@@ -1,5 +1,5 @@
 name: "alphaess"
-version: "1.3.0"
+version: "1.3.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -47,12 +47,12 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 9564
+size_bytes: 12579
 dkb_id: ""
-sha256: "ad6de3206098e063f6e2344b35a4ff836c20d69549777aaf6a9b3c68eca4545d"
+sha256: "cf8537bca4c4572f4b59327291e1b7f7d28e129f0bc33fef661440c6c87d16f0"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Read the grid meter, battery and PV from the registers in AlphaESS's current Modbus map, with site signs; send nothing for a read that failed."
+changelog: "Reads the inverter again after a silent start, and no longer drops the grid meter and PV strings 4 to 6 because of one."
