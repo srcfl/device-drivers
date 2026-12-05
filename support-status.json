@@ -569,7 +569,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.12.1",
+      "catalog_version": "0.12.2",
       "driver_id": "foxess_h3_smart",
       "targets": {
         "blixt-l1": {
