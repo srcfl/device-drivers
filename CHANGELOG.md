@@ -41,6 +41,62 @@ driver refuses commands and keeps reporting telemetry.
 None of these safeguards runs when FTW itself is gone. The HIL gate for host
 loss while the unit holds a manual setpoint is still open.
 
+### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
+
+The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
+18000.0 W.") and keeps its old one. On a three-ESO site an up-scaled 24 kW
+charge was refused 972 times in a week and held the pack near 8.9 kW for half
+an hour. The driver now learns the limit from the refusal, or takes it from
+config `ehub_max_w`, and never sends more.
+
+The same site showed that N_eso / N_active is a guess. With one ESO at its
+limit (faultcode 520) the other two gave half the on-wire setpoint, not two
+thirds, so the pack reached about 75% of target; a tapering unit still counted
+as active left it at 82%. Core anchors its slew on measured battery power, so
+the shortfall became a fixed gap. The driver now measures delivery: three
+seconds after a command it moves the scale halfway towards on-wire /
+delivered, and straight down on over-delivery. It starts from the
+N_eso / N_active estimate, stays within [1, min(2.0, estimate x 1.5)], starts
+only on a shortfall above 5% and forgets on a refused command, a direction
+flip, idle or stale data. Multi-ESO sites also report `eso_<id>_w`,
+`eso_<id>_soc` and `eso_<id>_faultcode`. The pplim commands are unchanged.
+
+### solaredge_pv 1.2.3, solaredge_legacy 0.3.4: the serial number after a late start
+
+FTW Core keys a device on its serial number, and its saved forecast receipt
+holds it. Both drivers read the serial before the Model 103 block and, after
+three misses, never again until restart. An inverter asleep at start-up, or
+held by another Modbus client, used up those three chances while answering
+nothing, so the device stayed known only by its address and Core's forecast
+identity check stayed pending. In the field this held back a site's load
+forecast for 12 hours and its load model for a week.
+
+The serial is now read last in a poll, and only in one whose Model 103 block
+answered, so a sleeping inverter costs it nothing. After three misses on a
+device that does answer, the serial is asked again every five minutes rather
+than never: one failed read in sixty polls while it keeps refusing. The first
+answer reports it and clears the count. Reading it last means a timeout there
+cannot make the host skip the poll's other reads during its reconnect
+backoff. No other register's read changed.
+
+### deye-svk 0.2.3
+
+A poll where the SoC read fails left `bat_soc` nil, and the energy headroom
+calculation then raised a Lua error when a battery capacity was set. The
+headroom is now skipped for that poll, with the same guard the 50-125k-svk
+drivers already use. Seen in the field in EnergyWizard, which runs this driver
+(murre87/energywizard#215); not reproduced on hardware here.
+
+### vag_vehicle 0.3.1
+
+- Choose the newest measured telemetry point by timestamp, both when indexing
+  duplicate keys/names and when selecting between candidate fields. An older
+  row later in a portal dataset no longer hides a newer SoC reading.
+- Log a VIN-masked dataset summary and bounded SoC candidate details, including
+  discarded rows, selected row, fetch time and selection reason.
+- Prefer valid timestamps over missing or invalid ones. Equal or unavailable
+  timestamps retain the existing dataset-order fallback.
+
 ### easee_cloud 1.5.1
 
 A charger with no car reports 0 W as a known reading again (#289). Since

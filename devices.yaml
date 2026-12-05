@@ -301,7 +301,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye-svk"
-            version: "0.2.2"
+            version: "0.2.3"
             ders: [battery]
             control: true
         firmware_versions: ""
@@ -377,7 +377,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "ferroamp"
-            version: "2.1.2"
+            version: "2.2.0"
             ders: [battery, meter, pv]
             control: true
           - protocol: modbus
@@ -1590,7 +1590,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_pv"
-            version: "1.2.2"
+            version: "1.2.3"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1601,7 +1601,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_legacy"
-            version: "0.3.3"
+            version: "0.3.4"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -2088,7 +2088,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "vag_vehicle"
-            version: "0.3.0"
+            version: "0.3.1"
             ders: [vehicle]
             control: false
         firmware_versions: ""

@@ -40,8 +40,8 @@ Catalog source is not proof that a target can install or run a driver.
 | ctek_hybrid | 0.3.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ctek_v2 | 0.3.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | ctek_v2 | 0.3.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| deye-svk | 0.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| deye-svk | 0.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| deye-svk | 0.2.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| deye-svk | 0.2.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | deye | 2.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | deye | 2.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | easee_cloud | 1.5.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -50,8 +50,8 @@ Catalog source is not proof that a target can install or run a driver.
 | esphome_dsmr | 1.0.8 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | etrel | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | etrel | 1.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| ferroamp | 2.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| ferroamp | 2.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| ferroamp | 2.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| ferroamp | 2.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ferroamp_dc2_v2x | 2.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | ferroamp_dc2_v2x | 2.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ferroamp_modbus | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -144,10 +144,10 @@ Catalog source is not proof that a target can install or run a driver.
 | sofar | 2.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solaredge | 2.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solaredge | 2.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solaredge_legacy | 0.3.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solaredge_legacy | 0.3.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solaredge_pv | 1.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solaredge_pv | 1.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solaredge_legacy | 0.3.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solaredge_legacy | 0.3.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solaredge_pv | 1.2.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solaredge_pv | 1.2.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solax | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solax | 1.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solinteg | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -170,8 +170,8 @@ Catalog source is not proof that a target can install or run a driver.
 | teslamate_vehicle | 0.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | tibber | 1.1.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | tibber | 1.1.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| vag_vehicle | 0.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| vag_vehicle | 0.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| vag_vehicle | 0.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| vag_vehicle | 0.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | varta | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | varta | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | victron | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
