@@ -164,7 +164,7 @@ DRIVER = {
   id           = "saj-emanager",
   name         = "SAJ eManager C1 Pro",
   manufacturer = "SAJ",
-  version      = "0.1.2",
+  version      = "0.1.3",
   host_api_min = 1,
   host_api_max = 1,
   protocols    = { "modbus" },
@@ -320,16 +320,36 @@ end
 -- Reading registers that may not exist
 --
 -- The host counts every failed host.modbus_read against the poll whether or
--- not this driver caught the error. Three misses, then stop until restart.
+-- not this driver caught the error. Three misses, then the block is asked
+-- again every five minutes rather than on every poll. Three, because one
+-- miss can be a slow link. Five minutes, because Core keeps a poll fresh
+-- when the controller refuses one read and others answer, and a block that
+-- answers again is back within minutes instead of after a restart.
 -- A short reply is a miss: the missing words are nil, never a filled-in 0.
+--
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is a controller that is off, restarting or held by
+-- another Modbus client, and says nothing about any one block: the driver
+-- keeps asking and picks the controller up on the first poll it answers.
+-- Up to 0.1.2 such a start used up every try on the device count, the
+-- serial slots, the phases and the energy counters, so the driver sent no
+-- serial, no phase values and no energy until restart, and did not divide a
+-- summed voltage or frequency.
 --
 -- The summary block does not go through here. When it fails the driver
 -- emits no DER at all, so a blip cannot silence the plant for the session
--- and a permanent failure does not claim the device is fine.
+-- and a permanent failure does not claim the device is fine. When it
+-- answers, it counts as an answer for this poll.
 ----------------------------------------------------------------------------
 
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
 local announced = false
 local scale_logged = false
 
@@ -342,25 +362,50 @@ local function complete(regs, count)
 end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
     if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "SAJ eManager: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "SAJ eManager: register %d did not answer %d times; leaving it " ..
-            "alone until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "SAJ eManager: register %d did not answer %d times; " ..
+                    "asking again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 local function required_read(addr, count, kind)
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and complete(regs, count) then return regs end
+    if ok and complete(regs, count) then
+        poll_answered = true
+        return regs
+    end
     return nil
 end
 
@@ -541,13 +586,13 @@ function driver_init(config)
     host.set_model("eManager C1 Pro")
 end
 
-function driver_poll()
-    local device_count = read_device_count()
-    local devices = read_slots(device_count)
-    note_identity(device_count, devices)
-
+local function poll_once()
     local summary = required_read(REG_SUMMARY, SUMMARY_WORDS, "holding")
     if not summary then return 5000 end
+
+    -- The controller has answered this poll. DeviceNum decides how the
+    -- phase block is scaled, so it is read before that block.
+    local device_count = read_device_count()
 
     local pv, meter, battery = decode_summary(summary)
 
@@ -567,7 +612,20 @@ function driver_poll()
     emit_der("meter", meter)
     if battery then emit_der("battery", battery) end
 
+    -- The serial slots last: a read that times out makes the host skip the
+    -- rest of the poll.
+    local devices = read_slots(device_count)
+    note_identity(device_count, devices)
+
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 function driver_command(action, power_w, cmd)
@@ -587,5 +645,6 @@ end
 function driver_cleanup()
     announced = false
     scale_logged = false
-    read_failures = {}
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end
