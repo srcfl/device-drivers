@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### ferroamp_modbus 2.2.3: the EnergyHub after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An EnergyHub that was off, restarting or held by another
+Modbus client at start-up used up every try while answering nothing, and the
+driver then sent nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an EnergyHub that does answer is asked
+again every five minutes instead of never. A reply counts only when every
+word asked for came back. The meter and PV still go out only when their
+power answered, and fields that did not answer are still left out.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
