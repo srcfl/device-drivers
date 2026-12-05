@@ -81,8 +81,8 @@ drivers:
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 12579
-    sha256: "cf8537bca4c4572f4b59327291e1b7f7d28e129f0bc33fef661440c6c87d16f0"
+    size_bytes: 12965
+    sha256: "f6188e87c4808d4582d0f8cc469eeb426e8e3056505e7ab44701578e9d99d3d6"
   - name: "ambibox"
     version: "1.2.0"
     tier: core

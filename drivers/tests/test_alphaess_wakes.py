@@ -201,6 +201,29 @@ report("five")
     assert "five.calls.23" not in out
 
 
+def test_alphaess_old_map_moves_to_current_once_the_register_answers() -> None:
+    # An inverter that refused 0x074E while booting must not lose its meter
+    # until restart: on "old" the register is still asked every five minutes.
+    out = run(f'''
+{refuse(MAP)}
+poll(3)
+report("old")
+host._modbus_read_fail_addresses[{MAP}] = nil
+poll(59)
+report("waiting")
+poll(2)
+report("current")
+''')
+    assert out["old.old_map"] == "true"
+    assert out["old.meter.count"] == "0"
+    assert out["waiting.calls.1870"] == "3"     # nothing asked within 5 min
+    assert out["waiting.meter.count"] == "0"
+    assert out["current.calls.1870"] == "4"
+    assert int(out["current.meter.count"]) >= 1
+    assert out["current.words.1053"] == "24"
+    assert float(out["current.pv.w"]) == -(2870 + 1200 + 900)
+
+
 def test_alphaess_asks_the_map_only_after_another_read_answered() -> None:
     out = run('''
 poll(1)
