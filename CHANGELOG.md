@@ -2,6 +2,46 @@
 
 ## [Unreleased]
 
+### sonnen 2.1.0
+
+The driver can set sonnenBatterie charge and discharge power. It needs FTW's
+`host.http_put`: sonnen changes its operating mode only through
+`PUT /api/v2/configurations`, and answers PATCH and POST there with 404.
+Without that function, or without `capabilities.http.allow_write`, the
+driver refuses commands and keeps reporting telemetry. On an FTW without
+`host.http_put` it says so at start and writes nothing on any path.
+
+- A battery command puts the unit in manual mode (`EM_OperatingMode` 1) and
+  posts `/setpoint/charge/<W>` or `/discharge/<W>`, limited to the unit's
+  `IC_InverterMaxPower_w` and an optional `max_power_w` set by the owner. If the
+  unit has left manual mode, the driver enters it again once and retries.
+- A manual setpoint holds until it is replaced. Without a battery command for
+  60 s, the driver clears the setpoint and returns the unit to the automatic
+  mode it ran before. That mode is self-consumption (2) or time-of-use (10).
+  Default mode and `deinit` do the same and read the mode back. At start, the
+  driver clears a manual setpoint other than 0 that a stopped FTW left
+  behind. It leaves a manual mode with setpoint 0 alone, because that may be
+  the owner's idle and moves no power. After three handovers the unit
+  refuses, the unprompted paths stop writing; an unreachable unit does not
+  count toward the three. A setpoint the unit takes afterwards re-arms them.
+- Every control session starts with a confirmed `PUT`. `host.http_post` is
+  not gated by `allow_write`, so without write access the driver posts
+  nothing, even when the unit already reports manual mode.
+- `{"error": ...}` replies, such as a wrong token's `Unauthorized`, are failed
+  reads, not `w = 0`.
+- Emits `control_power_w` and `control_power_observed_at` from
+  `/latestdata` for control feedback. It emits `setpoint_w` only after the
+  driver's own setpoint `POST` was confirmed in this session and a fresh read
+  confirms manual mode. In the automatic modes `SetPoint_W` is the unit's
+  own load-following target (1255 W was seen in self-consumption), not a
+  command. In a manual mode the driver has not yet written, it is what the
+  unit held before; the first poll after start reported -1622 and -942 W. A
+  `/configurations` reply without `EM_OperatingMode` is a failed read, so no
+  decision rests on a mode from an earlier read.
+
+None of these safeguards runs when FTW itself is gone. The HIL gate for host
+loss while the unit holds a manual setpoint is still open.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
