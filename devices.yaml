@@ -1625,7 +1625,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1636,7 +1636,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1647,7 +1647,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1658,7 +1658,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1669,7 +1669,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
