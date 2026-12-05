@@ -418,8 +418,8 @@ drivers:
     connectivity: local
     ders: [heatpump]
     control: false
-    size_bytes: 14651
-    sha256: "d19354c6aef75a31ca0bc1d50b5c59a1139d3903607742446f92322e55f44933"
+    size_bytes: 15414
+    sha256: "318fd144291f6522d1ecb98179fadfa80a65fda8c5afd35010eacd3266c6b819"
   - name: "mennekes"
     version: "1.1.2"
     tier: community

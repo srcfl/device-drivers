@@ -80,12 +80,12 @@ DRIVER = {
   protocols    = { "modbus" },
   capabilities = { "heatpump" },
   read_only    = true,
-  description  = "LK Systems LK Arc underfloor heating gateway via Modbus TCP. Read-only: per-zone room temperature, humidity, setpoint, thermostat battery and signal, and actuator state.",
+  description  = "LK Systems LK Arc underfloor heating gateway via Modbus TCP. Read-only: per-zone room temperature, humidity, setpoint, thermostat battery and signal, and actuator state. It is read-only because FTW does not control underfloor zones yet.",
   homepage     = "https://www.lksystems.se",
   authors      = { "hannesb90", "Claude (Anthropic)" },
   tested_models = { "LK Arc gateway (software 0.53.0)" },
   verification_status = "experimental",
-  verification_notes  = "Register reads checked against one LK Arc gateway (software 0.53.0) with three zones over Modbus TCP on 2026-11-10.",
+  verification_notes  = "Register reads checked against one LK Arc gateway (software 0.53.0) with three zones over Modbus TCP on 2026-11-10, then ten minutes as a configured FTW driver. The owner reports FTW's heat shadow run reading zone 1 from that gateway for 11 days, 2026-11-21 to 2026-12-02 (srcfl/ftw#2041). One gateway on Wi-Fi; a thermostat that loses contact is not yet seen.",
   connection_defaults = {
     port    = 502,
     unit_id = 1,
@@ -120,8 +120,10 @@ local RESCAN_AFTER_GAP  = 5   -- polls until an incomplete scan is repeated
 -- zone scan, about half an hour later: the host counts every failed read
 -- against the poll, so paying for a register the gateway lacks every minute
 -- would take the whole driver offline for one missing field. The scan gives
--- every register another chance, so a gateway that was briefly unreachable
--- comes back whole.
+-- every register another chance. A poll in which nothing answered, as when
+-- another client holds the gateway's one connection, brings that scan
+-- forward to RESCAN_AFTER_GAP polls, so a gateway that was briefly
+-- unreachable comes back whole within about five minutes.
 -------------------------------------------------------------------------------
 
 local GIVE_UP_AFTER = 3
@@ -347,6 +349,12 @@ function driver_poll()
     end
 
     read_identity()
+
+    -- Nothing answered: the gateway itself was away. Scan again soon rather
+    -- than half an hour on. max() keeps the count moving towards the scan.
+    if not any then
+        polls_since_scan = math.max(polls_since_scan, ZONE_RESCAN_POLLS - RESCAN_AFTER_GAP)
+    end
 
     host.emit_metric("lk_poll_ok", any and 1 or 0, "")
     return POLL_MS

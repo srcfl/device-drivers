@@ -11,6 +11,17 @@ and signal strength, and how many of the zone's actuators are open. Zones
 are found from their thermostat address and re-checked every half hour;
 the addresses themselves are never emitted.
 
+A register that fails three polls in a row waits for that half-hourly scan.
+A poll in which nothing answered, as when another client holds the
+gateway's one connection, brings the scan forward to five polls, so the
+readings come back within about five minutes.
+
+It ran on one LK Arc gateway (software 0.53.0) with three zones: as a
+configured FTW driver for ten minutes on 10 November 2026, and, the owner
+reports, feeding zone 1 to FTW's heat shadow run for 11 days from 21
+November (srcfl/ftw#2041). The status stays `experimental`. It is read-only
+because FTW does not control underfloor zones yet.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is

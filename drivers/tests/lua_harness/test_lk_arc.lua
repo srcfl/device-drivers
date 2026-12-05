@@ -225,6 +225,18 @@ for _ = 1, 25 do driver_poll() end
 if actuator_reads() < 1 then fail("actuators never retried after the scan") end
 expect("actuator_1_open", 1)
 
+-- The whole gateway stops answering, as when another client holds its one
+-- connection. Once it answers again, the readings are back within about
+-- five polls, not at the scan half an hour on.
+gateway()
+host._modbus_read_error = "timeout"
+for _ = 1, 4 do driver_poll() end              -- every register given up
+host._modbus_read_error = nil
+host._metrics = {}
+for _ = 1, 6 do driver_poll() end
+expect("zone_1_temp_c", 20.0, "°C")
+expect("lk_poll_ok", 1)
+
 if failed > 0 then
     print("FAILED " .. failed)
     os.exit(1)
