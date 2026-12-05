@@ -296,6 +296,36 @@ end
 b = poll()
 if b.w ~= -LOAD_W then fail("telemetry must still work without http_put") end
 
+-- An FTW without http_put gets 2.1.0 from the signed channel while the unit
+-- holds a manual setpoint someone else left. The driver stays a reader: it
+-- says why at start, writes nothing on any path, reports no setpoint, and
+-- deinit has nothing of its own to hand back.
+
+host.reset()
+new_unit("1")
+unit.setpoint = -2000
+install_fake_unit(false)
+dofile("drivers/lua/sonnen.lua")
+driver_init({ host = "192.0.2.10", port = 80, api_token = "token" })
+local said_why = false
+for _, line in ipairs(host._logs) do
+    if string.find(line, "no host.http_put", 1, true) then said_why = true end
+end
+if not said_why then fail("init without http_put must log why control is off") end
+r = driver_command("battery", -1000, {})
+if type(r) ~= "string" or not string.find(r, "http_put", 1, true) then
+    fail("command without http_put must name the reason, got " .. tostring(r))
+end
+if driver_default_mode() ~= true then fail("default mode without http_put must hold") end
+r = driver_command("deinit", 0, {})
+if r ~= true then fail("deinit without http_put must succeed, got " .. tostring(r)) end
+advance(120000)
+b = poll()
+if b == nil or b.w ~= 2000 then fail("telemetry without http_put: " .. tostring(b and b.w)) end
+if b.setpoint_w ~= nil then fail("setpoint_w without http_put: " .. tostring(b.setpoint_w)) end
+if #writes ~= 0 then fail("wrote without http_put: " .. table.concat(writes, " | ")) end
+if unit.mode ~= "1" or unit.setpoint ~= -2000 then fail("unit changed without http_put") end
+
 -- ---- Refused writes stop the unprompted path ------------------------------
 
 boot("2")

@@ -8,7 +8,8 @@ The driver can set sonnenBatterie charge and discharge power. It needs FTW's
 `host.http_put`: sonnen changes its operating mode only through
 `PUT /api/v2/configurations`, and answers PATCH and POST there with 404.
 Without that function, or without `capabilities.http.allow_write`, the
-driver refuses commands and keeps reporting telemetry.
+driver refuses commands and keeps reporting telemetry. On an FTW without
+`host.http_put` it says so at start and writes nothing on any path.
 
 - A battery command puts the unit in manual mode (`EM_OperatingMode` 1) and
   posts `/setpoint/charge/<W>` or `/discharge/<W>`, limited to the unit's

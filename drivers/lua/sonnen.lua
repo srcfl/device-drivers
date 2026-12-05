@@ -310,6 +310,11 @@ end
 --   * not this process, setpoint 0: an owner's manual idle, or an idle hold
 --     a stopped FTW left behind. Both are safe; it is left alone.
 local function restore_auto_once()
+    if host.http_put == nil then
+        -- This FTW cannot switch the mode, so this driver never took the
+        -- unit and has nothing to hand back.
+        return true, false
+    end
     local read_ok = read_configuration()
     if read_ok and mode ~= MODE_MANUAL then
         session = false
@@ -407,6 +412,10 @@ function driver_init(config)
     end
     if api_token == "" then
         host.log("warn", "sonnen: config.api_token is empty — JSON API v2 requires an Auth-Token; enable it in the sonnen web UI under Software-Integration")
+    end
+
+    if host.http_put == nil then
+        host.log("warn", "sonnen: this FTW has no host.http_put, so battery control is off and the driver only reads; update FTW to control the battery")
     end
 
     local ok, err = read_configuration()

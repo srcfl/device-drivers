@@ -16,9 +16,9 @@ tested_devices:
     notes: "Battery sign and manual-mode setpoints measured on one unit (software 1.40.5). Control is not yet HIL-accepted."
     min_driver_version: "1.0.0"
 min_host_version: "2.1.0"
-size_bytes: 20590
+size_bytes: 20974
 dkb_id: ""
-sha256: "563440b14f5ad8231a24a6be43d8ad70a110bff25a5e8b9d321e96980042e137"
+sha256: "61e5212ced828bea8b51a40ab9939f64ed10132b48b2e60fac5654ec1a913c98"
 signature: ""
 
 bytecode_sha256: ""
