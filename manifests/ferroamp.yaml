@@ -1,5 +1,5 @@
 name: "ferroamp"
-version: "2.1.2"
+version: "2.2.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -18,12 +18,12 @@ connection_defaults:
   mqtt_username: "extapi"
   mqtt_password: "ferroampExtApi"
 min_host_version: "2.0.0"
-size_bytes: 55329
+size_bytes: 63500
 dkb_id: "ferroamp"
-sha256: "81de3c2f78618f4a30994b0397f4b6b4b56273a33946ae2d23f75a27698bc399"
+sha256: "1d5d15f7867874364efff98016ae2c4d9a29dcef93a9651d09c2597837dc60e9"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Stop emitting cached telemetry when the EnergyHub topic is not fresh."
+changelog: "Cap setpoints at the EnergyHub limit, scale by measured ESO delivery, report power, SoC and fault per ESO."
