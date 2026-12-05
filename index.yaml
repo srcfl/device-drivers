@@ -432,14 +432,14 @@ drivers:
     size_bytes: 19946
     sha256: "a0d25a5bd1bec2e3bd1d80563ec18eaa4934869bdf7c83043117d03e8c5d4a3b"
   - name: "kstar"
-    version: "1.3.0"
+    version: "1.3.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 9159
-    sha256: "b13d4a0e1d8a7a41e0f3fd175c60159b1324273c066167cf7903fc0a73c521d0"
+    size_bytes: 11516
+    sha256: "eefee3a42766502577c1f4a37f2ef441b8e2d8b93b6567334fb6c40b02c592e8"
   - name: "lk_arc"
     version: "0.1.1"
     tier: community
