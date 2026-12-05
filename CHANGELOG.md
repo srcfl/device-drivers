@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### wiser_room 0.1.0
+
+New read-only driver for one room of a Schneider Electric / Drayton Wiser
+heating hub over its local HTTPS API, one instance per room, so FTW's
+thermal twin gets each room's own heat input rather than one shared
+figure. It reports air and floor temperature (both declared as
+space-heat sensors), setpoint, demand, relay state, whether the
+thermostat regulates on the floor, and, with the owner's `power_w`, an
+estimated heat input that is 0 while the floor limit holds the output
+off. The hub-wide view stays in `wiser_heat`.
+
 ### lk_arc 0.1.0
 
 New read-only driver for the LK Systems LK Arc underfloor heating gateway

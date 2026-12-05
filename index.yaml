@@ -852,6 +852,16 @@ drivers:
     control: false
     size_bytes: 18947
     sha256: "cd3650cdbd43c1db6b60ee30287c07cacb05ba76627d241758a7b3c59eaffaa1"
+  - name: "wiser_room"
+    version: "0.1.0"
+    tier: community
+    protocol: http
+    connectivity: local
+    setup: [device_ui]
+    ders: [heatpump]
+    control: false
+    size_bytes: 9345
+    sha256: "8d4c9e30b3a186eade3ae6577c6037f2a8e62f3f644abb11a89e762783dbb171"
   - name: "zap"
     version: "3.2.1"
     tier: core
