@@ -124,8 +124,8 @@ Catalog source is not proof that a target can install or run a driver.
 | saj | 1.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | schneider_meter | 1.0.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | schneider_meter | 1.0.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| schrack_ev | 1.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| schrack_ev | 1.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| schrack_ev | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| schrack_ev | 1.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sdm630 | 2.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sdm630 | 2.0.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | shelly | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
