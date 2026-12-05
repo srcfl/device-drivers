@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### saj-emanager 0.1.3: device count, serial, phases and energy after a silent start
+
+The summary block was asked on every poll, so power came back once the
+controller answered. The device count, the serial slots, the phase block and
+the energy counters went through a guard that left a block alone until
+restart after three misses. A controller that was off, restarting or held by
+another Modbus client at start-up used up every try, and the driver then
+sent no serial, no phase values and no energy counters until FTW restarted
+it. With no device count it also stopped dividing a summed phase voltage or
+frequency, so a three-inverter plant could report 150 Hz.
+
+A miss now counts only in a poll where another read answered, and a block
+that misses three times on a controller that does answer is asked again
+every five minutes instead of never. The device count is read once the
+summary has answered, before the phase block it scales, and the serial
+slots are read last.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is

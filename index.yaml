@@ -536,14 +536,14 @@ drivers:
     size_bytes: 10990
     sha256: "63f0a76ac3da0be9968bae27d845489f7543d6809f055614665baf37331094ff"
   - name: "saj-emanager"
-    version: "0.1.2"
+    version: "0.1.3"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 24245
-    sha256: "db7692001df4fcd19130c1a7e5b0f61f425f519bf2ba92be4ae1371c345da792"
+    size_bytes: 26704
+    sha256: "4a7bd5b18758f2535f1f630bc48e472806b88cb6d9d228704758c3f01ab12c61"
   - name: "saj"
     version: "1.3.0"
     tier: community
