@@ -1588,7 +1588,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1599,7 +1599,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1610,7 +1610,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1621,7 +1621,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
