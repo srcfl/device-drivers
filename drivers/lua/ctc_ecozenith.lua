@@ -52,8 +52,22 @@
 --   The controller does not report the compressor's electrical input. The
 --   current registers (62171-62173) are the house's incoming phases, read
 --   from the controller's own current transformers when they are fitted,
---   not the pump's draw, and they read 0 when they are not. So this driver
---   emits no hp_power_w. Inventing one from RPS would be a guess.
+--   not the pump's draw, and they read 0 when they are not. So without the
+--   owner's own figure this driver emits no hp_power_w. With it (config
+--   compressor_input_w at compressor_rps, measured or from the data sheet)
+--   the driver scales that input by the current speed and adds the immersion
+--   heaters, which the controller does report. See ESTIMATE below.
+--
+-- OPTIONAL CONFIG (all owner figures, no defaults)
+--   compressor_input_w, compressor_rps  electrical input at that speed;
+--                                        both, or nothing is estimated
+--   carnot_fraction (0.5), max_cop (6)  the COP model, as Core's planner
+--   house_heat_w_per_k, house_ref_c     house_heat_w = w_per_k x (flow -
+--                                        ref_c); both, or it is not emitted
+--   Measured on an EcoZenith i255 with an EcoAir 610M, 2026-11-17: the house
+--   load rose about 33 W per rps over a week, so compressor_input_w 2640 at
+--   compressor_rps 80, which the 610M data sheet (2.2-2.4 kW at full speed)
+--   agrees with within the noise.
 --
 -- SETUP ON THE PUMP
 --   Display menu Installer/Define/Remote control: define "Modbus TCP". CTC
@@ -77,11 +91,11 @@ DRIVER = {
   id           = "ctc_ecozenith",
   name         = "CTC EcoZenith i250/i255",
   manufacturer = "CTC",
-  version      = "0.1.0",
+  version      = "0.2.0",
   protocols    = { "modbus" },
   capabilities = { "heatpump" },
   read_only    = true,
-  description  = "CTC EcoZenith i250/i255 heat pump controller via Modbus TCP (BMS). Read-only: temperatures, compressor speed and status, immersion heater power, heat curve settings. It is read-only because FTW does not control this pump yet.",
+  description  = "CTC EcoZenith i250/i255 heat pump controller via Modbus TCP (BMS). Read-only: temperatures, compressor speed and status, immersion heater power, heat curve settings, and, with the owner's figures, estimated electrical input and heat to the house and to hot water. It is read-only because FTW does not control this pump yet.",
   homepage     = "https://www.ctc.se",
   authors      = { "hannesb90", "Claude (Anthropic)" },
   tested_models = { "EcoZenith i255" },
@@ -241,44 +255,150 @@ end
 -- Entry points
 -------------------------------------------------------------------------------
 
+-------------------------------------------------------------------------------
+-- ESTIMATE (only with the owner's figures; see OPTIONAL CONFIG)
+--
+-- hp_power_w      electrical input: compressor + both immersion heaters.
+--                 Compressor = compressor_input_w * rps / compressor_rps.
+-- space_heat_w    heat to the house: compressor input x COP while the pump
+--                 heats the lower tank (62005 status 1 HP lower, 3 HP + Add,
+--                 4 HC, 8 Heating mix), plus the immersion heaters while the
+--                 controller reports additional heat for the house (2, 3, 4,
+--                 8). 0 while the pump charges hot water (62005 0 HP upper or
+--                 5 DHW, or 62017 33 Charge DHW) or defrosts (62017 4). Not
+--                 emitted in a state whose heat cannot be placed (pool, wood,
+--                 DHW/HC, cooling, swap), so a twin sees a gap, not a guess.
+-- dhw_heat_w      the same for hot water, so the two add up.
+-- house_heat_w    heat the house's loops receive, from the water sent to
+--                 them rather than from the compressor. The tank lies between
+--                 the compressor and the house, so the compressor cycles
+--                 while the flow holds steady. On one house with underfloor
+--                 loops a twin learnt from this far better than from
+--                 space_heat_w (12 h error 0.35 K against 0.54 K, 2026-12-02).
+--
+-- COP is the same model as FTW's planner: a share of the ideal COP between
+-- the outdoor air and the pump's outlet plus 5 K, capped at max_cop and
+-- never below 1. Every value is an estimate; the pump measures none of them.
+-------------------------------------------------------------------------------
+local SINK_APPROACH_K = 5
+local SPACE_STATUS = { [1] = true, [3] = true, [4] = true, [8] = true }
+local ADD_STATUS   = { [2] = true, [3] = true, [4] = true, [8] = true }
+local DHW_STATUS   = { [0] = true, [5] = true }
+local HP_DEFROST, HP_CHARGE_DHW = 4, 33
+
+local rating = nil -- { input_w, rps, carnot, max_cop }
+local house = nil  -- { w_per_k, ref_c }
+
+local function cop(outdoor_c, outlet_c, carnot, max_cop)
+    if outdoor_c == nil or outlet_c == nil then return nil end
+    local sink = outlet_c + SINK_APPROACH_K + 273.15
+    local lift = sink - (outdoor_c + 273.15)
+    if lift <= 1 then return max_cop end
+    return math.max(1, math.min(max_cop, carnot * sink / lift))
+end
+
+local function estimate(r)
+    if not rating or r.rps == nil or r.imm_upper == nil or r.imm_lower == nil then return end
+    local comp_w = math.max(0, r.rps) / rating.rps * rating.input_w
+    local imm_w = r.imm_upper + r.imm_lower
+    host.emit_metric("hp_compressor_input_w", comp_w, "W")
+    host.emit_metric("hp_power_w", comp_w + imm_w, "W")
+    if r.status == nil or r.hp_status == nil then return end
+
+    local c = cop(r.outdoor, r.outlet, rating.carnot, rating.max_cop)
+    local comp_heat = 0
+    if comp_w > 0 then
+        if c == nil then return end
+        comp_heat = comp_w * c
+    end
+    local to_dhw = DHW_STATUS[r.status] or r.hp_status == HP_CHARGE_DHW
+    local to_space = SPACE_STATUS[r.status] and not to_dhw
+    if not to_dhw and not to_space and not ADD_STATUS[r.status] and comp_w > 0 then
+        return -- heat goes somewhere this driver cannot place
+    end
+    if r.hp_status == HP_DEFROST then comp_heat = 0 end
+    local space, dhw = 0, 0
+    if to_space then space = comp_heat elseif to_dhw then dhw = comp_heat end
+    if ADD_STATUS[r.status] then space = space + imm_w else dhw = dhw + imm_w end
+    if c then host.emit_metric("hp_cop_estimate", c, "") end
+    host.emit_metric("space_heat_w", space, "W")
+    host.emit_metric("dhw_heat_w", dhw, "W")
+end
+
 function driver_init(config)
     host.set_make("CTC")
+    config = config or {}
+    rating, house = nil, nil
+    local input_w, ref_rps = tonumber(config.compressor_input_w), tonumber(config.compressor_rps)
+    if input_w and ref_rps and input_w > 0 and ref_rps > 0 then
+        local carnot = tonumber(config.carnot_fraction) or 0.5
+        local max_cop = tonumber(config.max_cop) or 6
+        if carnot <= 0 or carnot > 1 then carnot = 0.5 end
+        if max_cop < 1 then max_cop = 6 end
+        rating = { input_w = input_w, rps = ref_rps, carnot = carnot, max_cop = max_cop }
+    elseif config.compressor_input_w ~= nil or config.compressor_rps ~= nil then
+        host.log("warn", "CTC: compressor_input_w and compressor_rps must both be above 0; no power is estimated")
+    end
+    local wk, ref = tonumber(config.house_heat_w_per_k), tonumber(config.house_ref_c)
+    if wk and wk > 0 and ref then
+        house = { w_per_k = wk, ref_c = ref }
+    elseif config.house_heat_w_per_k ~= nil or config.house_ref_c ~= nil then
+        host.log("warn", "CTC: house_heat_w_per_k (above 0) and house_ref_c are both needed; no house_heat_w is emitted")
+    end
 end
 
 function driver_poll()
     poll_no = poll_no + 1
     read_identity()
+    local r = {}
 
     local block = probe_read(REG_BLOCK_START, BLOCK_COUNT)
     if block then
         local function at(reg) return block[reg - REG_BLOCK_START + 1] end
         -- Outdoor 0.0 °C is a real reading, so only the open-sensor value
         -- counts as absent here.
-        emit("hp_outdoor_temp_c", temp(at(REG_OUTDOOR)), "°C")
-        emit("hp_ctc_status", s16(at(REG_STATUS)), "")
+        r.outdoor = temp(at(REG_OUTDOOR))
+        r.status = s16(at(REG_STATUS))
+        emit("hp_outdoor_temp_c", r.outdoor, "°C")
+        emit("hp_ctc_status", r.status, "")
         emit("hp_radiator_temp_c", temp(at(REG_RADIATOR)), "°C")
-        emit("hp_flow_temp_c", temp(at(REG_HS1_FLOW)), "°C")
+        local flow = temp(at(REG_HS1_FLOW))
+        emit("hp_flow_temp_c", flow, "°C")
+        if house and flow ~= nil then
+            host.emit_metric("house_heat_w", math.max(0, flow - house.ref_c) * house.w_per_k, "W")
+        end
         emit("hp_flow_setpoint_c", temp(at(REG_HS1_FLOW_SET)), "°C")
         emit("hp_return_temp_c", temp(at(REG_RETURN)), "°C")
     end
 
     local hp_status = probe_read(REG_HP1_STATUS, 1)
-    if hp_status then emit("hp_ctc_compressor_status", s16(hp_status[1]), "") end
+    if hp_status then
+        r.hp_status = s16(hp_status[1])
+        emit("hp_ctc_compressor_status", r.hp_status, "")
+    end
 
     local hp_in = probe_read(REG_HP1_IN, 1)
     if hp_in then emit("hp_inlet_temp_c", temp(hp_in[1]), "°C") end
 
     local hp_out = probe_read(REG_HP1_OUT, 1)
-    if hp_out then emit("hp_outlet_temp_c", temp(hp_out[1]), "°C") end
+    if hp_out then
+        r.outlet = temp(hp_out[1])
+        emit("hp_outlet_temp_c", r.outlet, "°C")
+    end
 
     local rps = probe_read(REG_HP1_RPS, 1)
-    if rps then emit("hp_compressor_rps", s16(rps[1]) / 10, "rps") end
+    if rps then
+        r.rps = s16(rps[1]) / 10
+        emit("hp_compressor_rps", r.rps, "rps")
+    end
 
     -- The controller reports kW; the host contract is W.
     local immersion = probe_read(REG_IMMERSION, 2)
     if immersion then
-        emit("hp_immersion_upper_w", s16(immersion[1]) * 100, "W")
-        emit("hp_immersion_lower_w", s16(immersion[2]) * 100, "W")
+        r.imm_upper = s16(immersion[1]) * 100
+        r.imm_lower = s16(immersion[2]) * 100
+        emit("hp_immersion_upper_w", r.imm_upper, "W")
+        emit("hp_immersion_lower_w", r.imm_lower, "W")
     end
 
     local room = probe_read(REG_ROOM1, 1)
@@ -303,6 +423,7 @@ function driver_poll()
     -- status and the main temperatures. While that block is backed off it
     -- stays 0, even if the single reads still answer, so a pump that lost
     -- its main block does not look healthy.
+    estimate(r)
     host.emit_metric("hp_poll_ok", block and 1 or 0, "")
     return POLL_MS
 end

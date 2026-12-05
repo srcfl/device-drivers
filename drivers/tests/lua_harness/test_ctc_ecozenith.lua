@@ -33,7 +33,7 @@ local function absent(name)
     end
 end
 
-local function i255(overrides, setup)
+local function i255(overrides, setup, config)
     host.reset()
     local h = host._modbus_registers.holding
     -- 62000..62015 as one block, exactly as read.
@@ -59,7 +59,7 @@ local function i255(overrides, setup)
     for addr, v in pairs(overrides or {}) do h[addr] = v end
     if setup then setup() end
     dofile(ROOT .. "drivers/lua/ctc_ecozenith.lua")
-    driver_init({})
+    driver_init(config or {})
     return driver_poll()
 end
 
@@ -99,6 +99,48 @@ expect("hp_immersion_upper_w", 3200, "W")
 expect("hp_compressor_rps", 52.3)
 expect("hp_outdoor_temp_c", -8.5, "°C")
 absent("hp_flow_temp_c")
+
+-- With the owner's figures the driver estimates input and heat. The pump
+-- heats the lower tank (status 1) at 52.3 rps; 2640 W at 80 rps is the
+-- figure measured on the i255 with an EcoAir 610M.
+local RATED = { compressor_input_w = 2640, compressor_rps = 80, carnot_fraction = 0.45 }
+local comp = 52.3 / 80 * 2640
+local sink = 31.1 + 5 + 273.15
+local cop = 0.45 * sink / (sink - (4.0 + 273.15))
+i255({ [62193] = 523 }, nil, RATED)
+expect("hp_compressor_input_w", comp, "W")
+expect("hp_power_w", comp, "W")
+expect("hp_cop_estimate", cop)
+expect("space_heat_w", comp * cop, "W")
+expect("dhw_heat_w", 0, "W")
+absent("house_heat_w")
+
+-- Hot water (status 5): the same heat goes to the tank, none to the house,
+-- and an immersion heater not reported as additional heat counts as hot water.
+i255({ [62193] = 523, [62005] = 5, [62169] = 30 }, nil, RATED)
+expect("hp_power_w", comp + 3000, "W")
+expect("space_heat_w", 0, "W")
+expect("dhw_heat_w", comp * cop + 3000, "W")
+
+-- Defrost (62017 4): the compressor runs but gives no heat.
+i255({ [62193] = 523, [62017] = 4 }, nil, RATED)
+expect("space_heat_w", 0, "W")
+
+-- Half a rating estimates nothing.
+i255({ [62193] = 523 }, nil, { compressor_input_w = 2640 })
+absent("hp_power_w")
+absent("space_heat_w")
+
+-- Heat to the house's loops from the flow: 256 W/K above 20.5 °C, at 26.0 °C.
+i255(nil, nil, { house_heat_w_per_k = 256, house_ref_c = 20.5 })
+expect("house_heat_w", (26.0 - 20.5) * 256, "W")
+absent("hp_power_w")
+-- Flow below the reference gives 0, never negative heat.
+i255({ [62011] = 180 }, nil, { house_heat_w_per_k = 256, house_ref_c = 20.5 })
+expect("house_heat_w", 0, "W")
+-- Without both figures it is not emitted.
+i255(nil, nil, { house_heat_w_per_k = 256 })
+absent("house_heat_w")
 
 -- Outdoor 0.0 °C is a real reading and must not be dropped.
 i255({ [62000] = 0 })
