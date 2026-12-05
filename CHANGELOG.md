@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### schrack_ev 1.1.1: the charger and its model after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses, and the model block was read first in each poll. A
+charger, or its Modbus TCP to RTU gateway, that was off, restarting or held
+by another client at start-up used up every try while answering nothing.
+The driver then sent nothing and never set the model until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a charger that does answer is asked
+again every five minutes instead of never. The model is read last, once the
+charger has answered in that poll. The ev stream still goes out only when
+the order or the car state answered, and control is unchanged.
+
 ### victron 2.2.3: the GX after a silent start
 
 Every read went through a guard that left a register alone until restart
