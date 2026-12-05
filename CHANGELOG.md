@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### lk_arc 0.1.1
+
+A paired thermostat the gateway has not heard from since it started reads
+temperature 0 with battery 255 and signal 127. The driver emitted that as
+0.0 °C and a signal of 127 dBm; it now emits no temperature, humidity or
+signal for it, and a real 0.0 °C with a battery and signal is still a
+reading. Seen after gateway restarts on firmware 0.53.0 and 0.54.0.
+
 ### lk_arc 0.1.0
 
 New read-only driver for the LK Systems LK Arc underfloor heating gateway
