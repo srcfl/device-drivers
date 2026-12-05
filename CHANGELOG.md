@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### ctc_ecozenith 0.1.0
+
+New read-only driver for the CTC EcoZenith i250/i255 controller over Modbus
+TCP (CTC's BMS register list). It reports outdoor, flow, flow setpoint, return, radiator,
+heat-pump in/out and hot-water temperatures, compressor speed and status,
+immersion heater power, and the heat curve's room setting, inclination and
+adjustment. A room temperature is reported only when a room sensor is fitted.
+The controller has no register for the compressor's electrical input, so the
+driver reports no `hp_power_w`.
+
+The controller does not answer an address it lacks; the request just times
+out. The driver therefore reads only registers CTC lists for the i250. One
+that stops answering for three polls is retried less and less often, at most
+every 10 minutes, and never given up for good: the controller also refuses
+reads while another client holds its connection.
+
+It ran in FTW on one EcoZenith i255 (display software 2024-07-19) on 10 and
+11 November 2026. The back-off is tested in the harness only, and nothing has
+run on an i250, so the status stays `experimental`. It is read-only because
+FTW does not control this pump yet.
+
 ### sonnen 2.1.0
 
 The driver can set sonnenBatterie charge and discharge power. It needs FTW's

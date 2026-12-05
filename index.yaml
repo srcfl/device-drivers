@@ -137,6 +137,16 @@ drivers:
     control: false
     size_bytes: 4749
     sha256: "7ebfe010a41f380885b59976d1a4a6d27db4abec08844cd3c553d4cf754e6aa3"
+  - name: "ctc_ecozenith"
+    version: "0.1.0"
+    tier: community
+    protocol: modbus
+    connectivity: local
+    setup: [device_screen]
+    ders: [heatpump]
+    control: false
+    size_bytes: 14807
+    sha256: "7a48e6768d19761fe8777b036c87a4670ceb719719403a6173ae38aba9e8df14"
   - name: "ctek"
     version: "0.3.4"
     tier: core
