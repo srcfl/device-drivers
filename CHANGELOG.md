@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### wallbox 1.1.1: the charger after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. A charger off or restarting when FTW started, or held
+by another Modbus client, used up every try on its power register while
+answering nothing, and the driver then sent nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a charger that does answer is asked
+again every five minutes instead of never. The EV stream still goes out
+only when power answered, and session energy and maximum current are left
+out when they do not answer.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
