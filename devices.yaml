@@ -915,6 +915,19 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "SunSpec compliant, port 1502. From 2.2.0 the driver reports the battery's own maximum charge/discharge power limit (0x434/0x436) as available power; how often it refreshes is unconfirmed on hardware."
+  - name: "LK Systems"
+    model_families:
+      - name: "LK Arc"
+        variants: [LK Arc gateway]
+        regions: [SE]
+        protocols:
+          - protocol: modbus
+            driver: "lk_arc"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: false
+        firmware_versions: "gateway software 0.53.0"
+        notes: "Read-only underfloor heating telemetry over Modbus TCP: per-zone room temperature, humidity, setpoint, thermostat battery and signal, actuator state. Wire address is LK's listed register number minus one. Zones without a paired thermostat read all zeros and are skipped. Ran as a configured FTW driver for ten minutes on 2026-11-10, and in the owner's FTW heat shadow run on zone 1 from 2026-11-21 to 2026-12-02 (srcfl/ftw#2041)."
   - name: "Landis+Gyr"
     model_families:
       - name: "E350"
