@@ -1,5 +1,5 @@
 name: "atmoce"
-version: "1.1.1"
+version: "1.1.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -29,12 +29,12 @@ tested_devices:
     notes: "Standalone gateway module"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 6790
+size_bytes: 9480
 dkb_id: "atmoce"
-sha256: "b8ba3c35901c333c09903a97aeb7175afc763be1de87626b4b7f3d6810a6fabd"
+sha256: "19bcbbe1004d4d4d8aebc0aa6ce8c72a9b02e4df008a68288197f59279032ab9"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the gateway again after a silent start and leaves out fields whose register did not answer."
