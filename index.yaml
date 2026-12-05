@@ -833,6 +833,16 @@ drivers:
     control: false
     size_bytes: 4047
     sha256: "239ac3e22c0b0ed528fe813a10aee58dacf192d350e1ee5b942f53896fd6727f"
+  - name: "wiser_heat"
+    version: "0.1.0"
+    tier: community
+    protocol: http
+    connectivity: local
+    setup: [device_ui]
+    ders: [heatpump]
+    control: false
+    size_bytes: 18947
+    sha256: "cd3650cdbd43c1db6b60ee30287c07cacb05ba76627d241758a7b3c59eaffaa1"
   - name: "zap"
     version: "3.2.1"
     tier: core

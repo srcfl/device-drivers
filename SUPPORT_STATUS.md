@@ -182,6 +182,8 @@ Catalog source is not proof that a target can install or run a driver.
 | victron_mqtt | 1.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | wallbox | 1.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | wallbox | 1.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| wiser_heat | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| wiser_heat | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | zap | 3.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | zap | 3.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | zaptec_cloud | 0.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
