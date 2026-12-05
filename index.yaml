@@ -102,14 +102,14 @@ drivers:
     size_bytes: 7506
     sha256: "9ad0e7989fb17b82531b47885baa94fa3c130ef25d23d647fad472cea9b8bbcb"
   - name: "atmoce"
-    version: "1.1.1"
+    version: "1.1.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 6790
-    sha256: "b8ba3c35901c333c09903a97aeb7175afc763be1de87626b4b7f3d6810a6fabd"
+    size_bytes: 9480
+    sha256: "19bcbbe1004d4d4d8aebc0aa6ce8c72a9b02e4df008a68288197f59279032ab9"
   - name: "carlo_gavazzi"
     version: "1.0.5"
     tier: community
