@@ -474,7 +474,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius_smart_meter"
-            version: "2.1.3"
+            version: "2.1.4"
             ders: [meter]
             control: false
         firmware_versions: ""

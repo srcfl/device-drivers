@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### fronius_smart_meter 2.1.4: the meter after a silent start, no NaN as 0
+
+Every read went through a guard that left a register alone until restart
+after three misses. A Smart Meter that was off, restarting or held by
+another Modbus client at start-up used up every try while answering
+nothing, and the driver then sent nothing until FTW restarted it. A float
+that held NaN or infinity, the SunSpec "not implemented" value, went out as
+0, so a meter that did not implement total power reported a site in
+balance. The float decoder also built the 32-bit word, which decodes every
+float wrong where Lua integers are 32 bits; FTW was not affected.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a meter that does answer is asked
+again every five minutes instead of never. A field that holds NaN or
+infinity is left out, and the meter goes out only when its total power
+answered with a number. The decoder works on the 16-bit halves.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
