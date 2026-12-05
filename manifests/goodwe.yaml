@@ -1,5 +1,5 @@
 name: "goodwe"
-version: "2.3.1"
+version: "2.3.2"
 tier: community
 author: "frekes81 and Sourceful contributors"
 protocol: modbus
@@ -22,12 +22,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "1.10.0-beta.1"
-size_bytes: 18136
+size_bytes: 20433
 dkb_id: ""
-sha256: "57bd990473f9d061d344cc01862526ef832c89c8188e05905b113d66fc7ccb8f"
+sha256: "905c49b1802352e4ef344440ac1051b08803411f4297ed506303022546b110d0"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Read PV, battery and meter from the registers in GoodWe's own map (srcfl/device-drivers#264); send no battery when 35184 says none and no meter when the inverter does not hear one."
+changelog: "Reads the inverter and its grid meter again after a silent start."
