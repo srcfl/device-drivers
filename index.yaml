@@ -845,14 +845,14 @@ drivers:
     size_bytes: 3453
     sha256: "198a19deb76ee9ebc3b693922240ceafe61f32b7ce467bbc142a0b0f7b7f9e77"
   - name: "victron"
-    version: "2.2.2"
+    version: "2.2.3"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 9520
-    sha256: "c3c65384de9400e297710a8d9453c7205ea9b627865ff63bd9223213f7f672a8"
+    size_bytes: 11712
+    sha256: "fc9a55328f9282b22c97d5e6727f26f68e867f96496c6f78558fa372237cd232"
   - name: "victron_mqtt"
     version: "1.2.1"
     tier: community
