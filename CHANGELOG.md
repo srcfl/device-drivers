@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### sigenergy 1.2.1: the plant after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. A plant that was off, restarting or held by another
+Modbus client at start-up used up every try while answering nothing, and the
+driver then sent PV and grid as 0 W until FTW restarted it. It never asked
+the ESS again, so the battery stayed missing too. A PV or grid register that
+did not answer was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a plant that does answer is asked again
+every five minutes instead of never. A field whose register did not answer
+is left out. PV, battery and meter go out only when their power answered;
+the battery limits and cell temperature are read once the ESS power
+answers. Control is unchanged.
+
 ### solax 1.2.1: the inverter after a silent start, no invented zeros
 
 Every read went through a guard that left a register alone until restart

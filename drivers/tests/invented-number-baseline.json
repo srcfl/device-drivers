@@ -13,7 +13,6 @@
   "drivers": {
     "acuvim": 8,
     "hello": 3,
-    "sigenergy": 5,
     "sungrow": 20
   }
 }

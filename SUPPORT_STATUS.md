@@ -142,8 +142,8 @@ Catalog source is not proof that a target can install or run a driver.
 | shelly | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | siemens_pac | 1.0.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | siemens_pac | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| sigenergy | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| sigenergy | 1.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| sigenergy | 1.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| sigenergy | 1.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sma | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sma | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sma_pv | 1.1.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
