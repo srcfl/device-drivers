@@ -1346,7 +1346,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.2.0",
+      "catalog_version": "1.2.1",
       "driver_id": "sigenergy",
       "targets": {
         "blixt-l1": {
