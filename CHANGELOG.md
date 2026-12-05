@@ -18,6 +18,11 @@ that stops answering for three polls is retried less and less often, at most
 every 10 minutes, and never given up for good: the controller also refuses
 reads while another client holds its connection.
 
+It ran in FTW on one EcoZenith i255 (display software 2024-07-19) on 10 and
+11 November 2026. The back-off is tested in the harness only, and nothing has
+run on an i250, so the status stays `experimental`. It is read-only because
+FTW does not control this pump yet.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
