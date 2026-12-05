@@ -14,7 +14,7 @@ DRIVER = {
   id           = "fronius_smart_meter",
   name         = "Fronius Smart Meter",
   manufacturer = "Fronius",
-  version      = "2.1.3",
+  version      = "2.1.4",
   protocols    = { "modbus" },
   capabilities = { "meter" },
   read_only    = true,
@@ -55,20 +55,25 @@ PROTOCOL = "modbus"
 
 -- Decode IEEE 754 single-precision float from two u16 registers,
 -- big-endian word order: hi = first register, lo = second.
--- Returns 0 for NaN / ±Inf (SunSpec "not implemented" sentinel is 0x7FC00000).
+-- Returns nil for NaN / ±Inf (SunSpec "not implemented" sentinel is
+-- 0x7FC00000): the field is left out. Up to 2.1.3 they decoded as 0.
+--
+-- Works on the 16-bit halves (docs/WRITING-A-DRIVER.md, "Numbers"). Up to
+-- 2.1.3 it built the 32-bit word and compared it with 0x80000000, which is
+-- negative where Lua integers are 32 bits, so every float decoded wrong
+-- there. FTW uses wider numbers and was not affected.
 local function decode_f32_be(hi, lo)
     hi = hi % 0x10000
     lo = lo % 0x10000
-    local bits = hi * 0x10000 + lo
     local sign = 1
-    if bits >= 0x80000000 then
+    if hi >= 0x8000 then
         sign = -1
-        bits = bits - 0x80000000
+        hi = hi - 0x8000
     end
-    local exp = math.floor(bits / 0x800000)
-    local frac = bits % 0x800000
+    local exp = math.floor(hi / 0x80)
+    local frac = (hi % 0x80) * 0x10000 + lo
     if exp == 0xFF then
-        return 0  -- NaN or Inf → treat as not-present
+        return nil  -- NaN or Inf → not present
     end
     local value
     if exp == 0 then
@@ -84,35 +89,81 @@ end
 -- Bounded register probe
 ----------------------------------------------------------------------------
 
--- The host counts every failed host.modbus_read against the poll, even one
--- pcall caught here. A driver that keeps emitting while a register keeps
--- failing is marked offline by the stale-telemetry watchdog, and the site
--- then reports nothing at all. So: three tries, then leave the register
--- alone. Three rather than one because a single failure is not proof the
--- register is missing -- the link may just have been slow.
+-- The host counts every failed host.modbus_read against the poll whether or
+-- not Lua caught it, and a driver that keeps failing one read while it
+-- reports is marked offline. So a register that misses three times is asked
+-- again every five minutes rather than on every poll. Three, because one miss
+-- can be a slow link. Five minutes, because Core keeps a poll fresh when the
+-- meter refuses one read and others answer, and a register that answers
+-- again is back within minutes instead of after a restart.
+--
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is a meter that is off, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the meter up on the first poll it answers. Up to 2.1.3
+-- such a start used up every try and the driver sent nothing until restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if type(regs) ~= "table" then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Fronius Smart Meter: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Fronius Smart Meter: register %d did not answer %d times; " ..
-            "leaving it alone until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
 end
 
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Fronius Smart Meter: register %d did not answer %d " ..
+                    "times; asking again every %d minutes", addr,
+                    GIVE_UP_AFTER, math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
+end
+
 -- Helper: read a contiguous F32 BE pair at `addr` and return the decoded
--- float. On Modbus error / give-up, returns nil so callers can omit the
--- field or skip the emit rather than publishing a fabricated 0 W.
+-- float. On Modbus error, a register not asked this poll, NaN or infinity,
+-- returns nil so callers can omit the field or skip the emit rather than
+-- publishing a fabricated 0 W.
 local function read_f32(addr)
     local regs = probe_read(addr, 2, "holding")
     if regs then
@@ -135,10 +186,10 @@ end
 -- Telemetry polling
 ----------------------------------------------------------------------------
 
-function driver_poll()
+local function poll_once()
     -- Total AC power (W) — Fronius: positive = import, matches site convention.
     -- Without it there is no trustworthy site-meter reading; do not emit a
-    -- fabricated 0 W after the register has been given up.
+    -- fabricated 0 W while the meter does not answer.
     local total_w = read_f32(40098)
     if total_w == nil then
         return 5000
@@ -187,6 +238,14 @@ function driver_poll()
     return 5000
 end
 
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
+end
+
 ----------------------------------------------------------------------------
 -- Control (READ-ONLY — meter exposes no writable registers)
 ----------------------------------------------------------------------------
@@ -204,5 +263,6 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
-    -- No cached state to clear.
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

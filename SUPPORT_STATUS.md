@@ -62,8 +62,8 @@ Catalog source is not proof that a target can install or run a driver.
 | fronius | 2.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | fronius_api | 1.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | fronius_api | 1.0.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| fronius_smart_meter | 2.1.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| fronius_smart_meter | 2.1.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| fronius_smart_meter | 2.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| fronius_smart_meter | 2.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | goe | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | goe | 1.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | goe_http | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
