@@ -23,7 +23,7 @@ DRIVER = {
   id           = "kstar",
   name         = "KSTAR inverter",
   manufacturer = "KSTAR",
-  version      = "1.3.0",
+  version      = "1.3.1",
   protocols    = { "modbus" },
   capabilities = { "pv", "battery", "meter" },
   read_only    = true,
@@ -33,37 +33,78 @@ DRIVER = {
 PROTOCOL = "modbus"
 
 -- Reading a register the device does not have costs a failed read on every
--- poll forever, and the host counts those against the poll whether or not Lua
--- caught the error. Enough of them and the site is marked offline and reports
--- nothing at all, which is worse than reporting one field less. So stop asking
--- once a register has proved it is not there. Three tries, because one failure
--- proves nothing -- the link may just have been slow.
+-- poll, and the host counts those against the poll whether or not Lua caught
+-- the error. Enough of them and the site is marked offline and reports
+-- nothing at all, which is worse than reporting one field less. Three tries
+-- absorb a transient blip; after that a register is asked again every five
+-- minutes rather than never. Core keeps a poll fresh when the inverter
+-- refuses one read and others answer, so one refused read in sixty polls is
+-- cheap, and a register that answers again is back within minutes instead
+-- of after a restart.
 --
--- A short reply counts as a failure: every register asked for must be there,
--- or a decode further down would do arithmetic on nil.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
-    local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs then
-        for i = 1, count do
-            if regs[i] == nil then ok = false break end
-        end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
     end
-    if ok and regs then
+    last_try_ms[addr] = now_ms
+    local ok, regs = pcall(host.modbus_read, addr, count, kind)
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "KSTAR: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "KSTAR: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "KSTAR: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 local function plausible_temp(c)
@@ -75,7 +116,9 @@ end
 -- names are used; the rest are marked "reserve", and a reserved code gets no
 -- meter rather than a guess. The S and T phase meter registers (3101-3108)
 -- are "only for three phase model". The model does not change, so it is read
--- until it answers once.
+-- until it answers once, and only in a poll where PV or the battery block has
+-- answered. Up to 1.3.0 an inverter asleep at start-up used up the model
+-- read's three tries, and the meter was never read for the session.
 local MODEL_PHASES = {
     [0]  = "single",  -- KSE-2K-048S
     [1]  = "single",  -- KSE-3K-048S
@@ -103,7 +146,7 @@ local MODEL_PHASES = {
 local phases = nil
 
 local function detect_phases()
-    if phases ~= nil then return phases end
+    if phases ~= nil or not poll_answered then return phases end
     local regs = probe_read(3045, 1, "input")
     if not regs then return nil end
     phases = MODEL_PHASES[regs[1]] or "unknown"
@@ -119,7 +162,8 @@ function driver_init(config)
     host.set_make("KSTAR")
 end
 
-function driver_poll()
+-- A stream goes out only when its read answered; nothing is sent as zero.
+local function poll_once()
     -- ---- PV ----
     --
     -- 3000-3025 in one read:
@@ -203,7 +247,8 @@ function driver_poll()
     -- The map has no flag that says a meter or CT is fitted (3264 "CT Or
     -- Meter" only says which, and the alarm table has no meter fault). So
     -- with none fitted the driver sends whatever these registers hold, and
-    -- 0 W cannot be told from a balanced site.
+    -- 0 W cannot be told from a balanced site. The model is asked after PV
+    -- and battery, so a timeout there cannot cost them.
     local p = detect_phases()
     local m_regs = nil
     if p == "single" then
@@ -227,6 +272,14 @@ function driver_poll()
     return 5000
 end
 
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
+end
+
 function driver_command(action, power_w, cmd)
     host.log("KSTAR control not yet implemented: " .. action)
     return false
@@ -236,5 +289,7 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
-    -- nothing to clean up
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
+    phases = nil
 end

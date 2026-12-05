@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### kstar 1.3.1: the inverter and its grid meter after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The model code at 3045, which says
+how many meter phases to read, was one of those reads: once it had used up
+its tries the grid meter was never read for the session.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The model is asked only after PV
+or the battery block has answered in the same poll, so a silent poll uses
+up nothing, and a model read that keeps failing is asked again every five
+minutes until the meter can be read.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
