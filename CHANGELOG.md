@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### growatt 2.2.3: the inverter and its battery after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The battery registers were among
+them, so a hybrid inverter's battery would have looked absent, as on a
+PV-only inverter.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. Whether a battery is there is
+still decided on each poll from the values that answered, so a battery
+that answers later is picked up.
+
 ### ferroamp_modbus 2.2.3: the EnergyHub after a silent start
 
 Every read went through a guard that left a register alone until restart
