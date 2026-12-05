@@ -30,6 +30,15 @@ The driver then emits `heating_actuator_<id>_power_est_w`, the load times the
 room's demand: the average draw over the relay's cycle. It is a metric, not a
 power stream, so it never enters a measured site balance.
 
+It ran in FTW on one Wiser Hub R gen 2 (firmware 4.50.4) with three Renova
+CFMT floor thermostats, through `POST /api/drivers/test` on 10 and 11
+November 2026, and the owner reports FTW's heat shadow run reading those
+floors from 21 November (srcfl/ftw#2041). Radiator valves and room stats
+were not seen, so the status stays `experimental`. Schneider publishes no
+document for the local API. The setup text says what to do when the hub's
+certificate changes and the pin refuses it. It is read-only because FTW does
+not control Wiser rooms yet.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is

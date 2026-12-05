@@ -4,6 +4,12 @@
 -- conversion: the hub measures temperature and demand, not watts.
 -- Control: none. New drivers start read-only.
 --
+-- SOURCE
+--   Schneider publishes no document for the hub's local API. The fields
+--   below were read from the test hub's own /data/domain/ answer. The
+--   sensor-error value 2000 is from the community library aioWiserHeatAPI
+--   (github.com/msp1974/aioWiserHeatAPI, aioWiserHeatAPI/const.py).
+--
 -- WHAT IT READS
 --   One GET of https://<hub>/data/domain/ per poll, the hub's whole state as
 --   JSON. From it:
@@ -119,6 +125,15 @@
 --   the host pins it with tls_pin_sha256:
 --     openssl s_client -connect <hub>:443 </dev/null | \
 --       openssl x509 -noout -fingerprint -sha256
+--   Put the part after "=" in tls_pin_sha256; the colons may stay.
+--
+-- WHEN THE HUB'S CERTIFICATE CHANGES
+--   The pin then fails closed: FTW refuses the connection, the driver logs
+--   "hub did not answer" with "tls pin mismatch", wiser_poll_ok is 0 and no
+--   reading is shown. Run the openssl command above again from the home
+--   network, check that the address is the hub's, and replace
+--   tls_pin_sha256 with the new fingerprint. A 401 instead means the secret
+--   changed: fetch it again in setup mode.
 --
 -- Config example (config.yaml):
 --   drivers:
@@ -147,12 +162,12 @@ DRIVER = {
   protocols    = { "http" },
   capabilities = { "apicreds" },
   read_only    = true,
-  description  = "Schneider Electric / Drayton Wiser heating hub via its local HTTPS API. Read-only: room temperatures, setpoints and demand, floor thermostat floor temperature and limits, smoke alarm temperatures, heating channel demand.",
+  description  = "Schneider Electric / Drayton Wiser heating hub via its local HTTPS API. Read-only: room temperatures, setpoints and demand, floor thermostat floor temperature and limits, smoke alarm temperatures, heating channel demand. It is read-only because FTW does not control Wiser rooms yet.",
   homepage     = "https://www.se.com/ww/en/product-range/65635-wiser-heating/",
   authors      = { "hannesb90", "Claude (Anthropic)" },
   tested_models = { "Wiser Hub R gen 2 (WT704R1B30S4)", "Renova Connected Thermostat 16 A (WDE011680)" },
   verification_status = "experimental",
-  verification_notes  = "Checked against one Wiser Hub R gen 2 (WT704R1B30S4, firmware 4.50.4) with smoke alarms and three Renova CFMT 16 A floor thermostats (WDE011680) on electric floor heating under tiles, on 2026-11-10 and 2026-11-11, in both the floor-control (P8) and room-with-floor-limit (P6) presets. Their NTC_10K, NTC_12K and NTC_15K floor probes read within 0.7 °C of the measured floor surface, and one was seen held off by its floor limit (Output_Thermal_Limit). Radiator valves (iTRV) and room stats are decoded only as rooms; not seen.",
+  verification_notes  = "Checked against one Wiser Hub R gen 2 (WT704R1B30S4, firmware 4.50.4) with smoke alarms and three Renova CFMT 16 A floor thermostats (WDE011680) on electric floor heating under tiles, on 2026-11-10 and 2026-11-11, in both the floor-control (P8) and room-with-floor-limit (P6) presets. Their NTC_10K, NTC_12K and NTC_15K floor probes read within 0.7 °C of the measured floor surface, and one was seen held off by its floor limit (Output_Thermal_Limit). Radiator valves (iTRV) and room stats are decoded only as rooms; not seen. It ran in FTW through POST /api/drivers/test on 2026-11-10 and 2026-11-11 (v0.157.3-beta.1), and the owner reports FTW's heat shadow run reading three of these floors from 2026-11-21 (srcfl/ftw#2041).",
   config_secrets = { "secret" },
 }
 
