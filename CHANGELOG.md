@@ -22,6 +22,64 @@ reports, feeding zone 1 to FTW's heat shadow run for 11 days from 21
 November (srcfl/ftw#2041). The status stays `experimental`. It is read-only
 because FTW does not control underfloor zones yet.
 
+### wiser_heat 0.1.0
+
+New read-only driver for the Schneider Electric / Drayton Wiser heating hub
+over its local HTTPS API. It reports each room's temperature, setpoint,
+demand and output state, each floor thermostat's floor sensor temperature
+and floor limits, each smoke alarm's temperature, and each heating channel's
+demand and relay state, from one GET of `/data/domain/` per minute. The hub's secret is a
+masked config value, and its self-signed certificate is pinned with
+`tls_pin_sha256`. A floor thermostat's floor temperature is kept while its floor limit
+holds the output off (`Output_Thermal_Limit`), and
+`heating_actuator_<id>_floor_limit_active` says so.
+
+A room with nothing assigned reports -32768 and a setpoint of -20.0 °C, and
+neither is emitted. A device the hub shows as offline has its temperature
+left out, since the hub would keep serving the last value.
+
+A floor thermostat in a floor-control preset makes the room's temperature the
+floor's, so `room_<id>_temp_is_floor` says whether a room temperature is floor
+or air. Checked on a Renova CFMT 16 A in presets P8 and P6. The hub reports
+the configured floor sensor type but cannot see the probe: a 15 kOhm probe
+set as 10 kOhm read about 9 °C low. The driver logs the type when it changes.
+
+A floor thermostat measures no power, so the owner can state its load per
+actuator, as `rated_w` or as `area_m2` times `w_per_m2` (default 110 W/m²).
+The driver then emits `heating_actuator_<id>_power_est_w`, the load times the
+room's demand: the average draw over the relay's cycle. It is a metric, not a
+power stream, so it never enters a measured site balance.
+
+It ran in FTW on one Wiser Hub R gen 2 (firmware 4.50.4) with three Renova
+CFMT floor thermostats, through `POST /api/drivers/test` on 10 and 11
+November 2026, and the owner reports FTW's heat shadow run reading those
+floors from 21 November (srcfl/ftw#2041). Radiator valves and room stats
+were not seen, so the status stays `experimental`. Schneider publishes no
+document for the local API. The setup text says what to do when the hub's
+certificate changes and the pin refuses it. It is read-only because FTW does
+not control Wiser rooms yet.
+
+### ctc_ecozenith 0.1.0
+
+New read-only driver for the CTC EcoZenith i250/i255 controller over Modbus
+TCP (CTC's BMS register list). It reports outdoor, flow, flow setpoint, return, radiator,
+heat-pump in/out and hot-water temperatures, compressor speed and status,
+immersion heater power, and the heat curve's room setting, inclination and
+adjustment. A room temperature is reported only when a room sensor is fitted.
+The controller has no register for the compressor's electrical input, so the
+driver reports no `hp_power_w`.
+
+The controller does not answer an address it lacks; the request just times
+out. The driver therefore reads only registers CTC lists for the i250. One
+that stops answering for three polls is retried less and less often, at most
+every 10 minutes, and never given up for good: the controller also refuses
+reads while another client holds its connection.
+
+It ran in FTW on one EcoZenith i255 (display software 2024-07-19) on 10 and
+11 November 2026. The back-off is tested in the harness only, and nothing has
+run on an i250, so the status stays `experimental`. It is read-only because
+FTW does not control this pump yet.
+
 ### sonnen 2.1.0
 
 The driver can set sonnenBatterie charge and discharge power. It needs FTW's
