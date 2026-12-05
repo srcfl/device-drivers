@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### solax 1.2.1: the inverter after a silent start, no invented zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero, so a silent inverter looked like a site with no PV, an
+idle battery at 0 % and no grid flow.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when both strings (0 and 3) answered,
+the battery only when 22 answered, the meter only when 70 answered. A
+string the inverter refuses three times while other reads answer adds
+nothing to the PV total, as before.
+
 ### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
 
 The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
