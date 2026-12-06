@@ -440,6 +440,16 @@ drivers:
     control: true
     size_bytes: 24070
     sha256: "a85fe5a94dc64535a77ef9e68dceb36254bdff380b4524503791e8bc317ac0f6"
+  - name: "myenergi_zappi"
+    version: "0.1.0"
+    tier: community
+    protocol: http
+    connectivity: cloud
+    setup: [vendor_portal]
+    ders: [ev]
+    control: true
+    size_bytes: 29337
+    sha256: "7bc9b86bc126fde255bd44803f02128ad5d67ac7144504fa8a86a580f9d26920"
   - name: "myuplink"
     version: "1.2.4"
     tier: core

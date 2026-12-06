@@ -989,6 +989,27 @@
     },
     {
       "catalog_source": true,
+      "catalog_version": "0.1.0",
+      "driver_id": "myenergi_zappi",
+      "targets": {
+        "blixt-l1": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        },
+        "ftw-core": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        }
+      }
+    },
+    {
+      "catalog_source": true,
       "catalog_version": "1.2.4",
       "driver_id": "myuplink",
       "targets": {

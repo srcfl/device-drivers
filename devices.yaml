@@ -2204,6 +2204,19 @@ manufacturers:
             control: true
         firmware_versions: "55.6 and later"
         notes: "Control written from go-e's Modbus documentation for API v2 firmware (modbus-en.md); not yet confirmed on hardware. Turn on Modbus in the go-e app. Writes AMPERE_VOLATILE (299) and FORCE_STATE (337, firmware 55.6 and later) with function 16. Earlier releases read registers go-e does not document."
+  - name: "myenergi"
+    model_families:
+      - name: "zappi"
+        variants: [zappi Wi-Fi, zappi v2]
+        regions: []
+        protocols:
+          - protocol: http
+            driver: "myenergi_zappi"
+            version: "0.1.0"
+            ders: [ev]
+            control: true
+        firmware_versions: ""
+        notes: "Through myenergi's cloud API with the hub serial and an API key from myaccount.myenergi.com; a zappi has no local API. Reads power, cable, charging, session energy and voltage. myenergi's API sets a charge mode, not a current, so FTW starts the zappi in Fast at its full current (max_a) and stops it, and hands Eco or Eco+ back on release. Give the loadpoint the steps 0 and max_a x 240 V x phases. A hub on a server other than s18.myenergi.net needs host: in the config. Written from pymyenergi and myenergi's support pages and tested with the Lua harness; not yet run against a zappi."
   - name: "sonnen"
     model_families:
       - name: "sonnenBatterie"

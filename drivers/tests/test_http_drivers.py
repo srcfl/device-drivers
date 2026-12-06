@@ -84,7 +84,7 @@ class TestHttpPatterns:
         # Most HTTP drivers define a http_get_json helper or use pcall inline
         has_helper = bool(re.search(r'function\s+http_get_json\s*\(', clean))
         has_inline_pcall = bool(
-            re.search(r'pcall\s*\(\s*host\.http_get', clean)
+            re.search(r'pcall\s*\(\s*host\.http_(?:get|request)\b', clean)
         )
 
         assert has_helper or has_inline_pcall, (
