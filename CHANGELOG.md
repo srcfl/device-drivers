@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### myenergi_zappi 0.1.0
+
+New driver for the myenergi zappi through myenergi's cloud API, with the hub
+serial and an API key from myaccount.myenergi.com. A zappi has no local API.
+It reads power, cable, charging state, session energy and voltage every 15
+seconds. The paths and fields come from the MIT-licensed pymyenergi, which
+the Home Assistant integration uses.
+
+myenergi's API sets a charge mode, not a current. FTW therefore starts the
+zappi in Fast at its full current, `max_a`, only when Core's order is at
+least `max_a` x 230 V per phase and the fuse caps allow `max_a`, and sets
+Stopped otherwise. Give the loadpoint the steps 0 and `max_a` x 240 V x
+phases. A resume repeats an order at most 30 s old, and otherwise starts
+Fast only when the last cap allows it. Stand-down sets Stopped. Release acts
+only when FTW ordered the zappi in this run, and hands back Eco or Eco+ when
+the zappi was in one at the start, or `release_mode`.
+
+The host has no MD5, so the driver carries one for the Digest sign-in. Its
+arithmetic is checked against Python's hashlib on 32-bit Lua and on
+gopher-lua v1.1.2, and against RFC 2617 for the Digest response. The driver
+emits once the zappi's last report to myenergi has moved, and stops when it
+stays the same for five minutes; that rests on the zappi reporting every few
+minutes, which a field run must confirm. Control is on and `experimental`:
+it has not run against a zappi.
+
 ### lk_arc 0.1.0
 
 New read-only driver for the LK Systems LK Arc underfloor heating gateway
