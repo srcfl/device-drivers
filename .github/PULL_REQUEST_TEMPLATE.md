@@ -33,6 +33,6 @@ read-only change.
 
 ## Checks
 
-- [ ] Commits include `Signed-off-by`.
+- [ ] I have signed CLA.md, or I work at Sourceful.
 - [ ] `make test-driver ID=<id>`
 - [ ] `make check`
