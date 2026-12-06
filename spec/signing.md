@@ -16,8 +16,9 @@ it through the normal update path.
 every catalog driver under the rules in `ftw-channel.json`. From an exact
 reviewed commit, it signs an
 `ftw.manifest/v1` beta and uploads each content-addressed Lua file before the
-manifest. Stable promotion accepts only the exact commit already published to
-beta. FTW pins the public key and keeps install and activation explicit.
+manifest. The same run then starts the stable promotion, which accepts only
+the exact commit already published to beta, so both releases carry one
+channel. FTW pins the public key and keeps install and activation explicit.
 
 The FTW key signs distribution integrity. It does not certify a device, change
 the driver's tier or grant control rights.

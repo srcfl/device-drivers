@@ -145,7 +145,8 @@ make check
 The FTW release build turns each source file into a signed, read-only Lua
 artifact. The channel includes the full catalog and checks every generated
 artifact against the FTW v1 lifecycle and host API. A merged source change
-reaches beta only after the signed release workflow passes.
+reaches the channel only after the signed release workflow passes; the same
+run promotes it from `drivers-beta` to `drivers-stable`.
 
 ## Pull request evidence
 
