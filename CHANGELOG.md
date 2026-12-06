@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### home_assistant_charger 0.1.0
+
+New driver for any charger Home Assistant already reads and steers through
+its own integration, such as a myenergi zappi, Easee, go-e or Wallbox. One
+Home Assistant automation publishes the charger's power, cable, charging
+state, session energy and the current it is set to give; a second one turns
+FTW's order into the integration's own service calls. FTW holds no Home
+Assistant token. docs/home-assistant-charger.md has both automations, for a
+zappi and for a charger that takes a current.
+
+An order becomes whole amps per phase, rounded down, never above the
+charger's configured maximum or Core's caps, and a stop below 6 A. A charger
+that only starts and stops, such as a zappi in Fast and Stopped, runs with
+`on_off` and gets its full current only when the order is at least `max_a`
+x 230 V per phase and the fuse caps allow `max_a`. While Core keeps ordering,
+an order the charger has not taken is sent again after 30 s, three times at
+most, then reported as stalled. A resume repeats an order at most 30 s old,
+and otherwise starts at the least current the last cap allows. Stand-down
+stops the charger and returns true once it reads back 0 A; release hands it
+back only when FTW ordered it in this run. A reading Home Assistant took
+more than 180 s ago is dropped. Control is on and `experimental`: it is
+tested with the Lua harness and has not run against a charger.
+
 ### myenergi_zappi 0.1.0
 
 New driver for the myenergi zappi through myenergi's cloud API, with the hub

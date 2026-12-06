@@ -356,6 +356,16 @@ drivers:
     control: false
     size_bytes: 1362
     sha256: "4f273fa6aaff3bb462c3ac141f1773a2b6985421633d002578ce647726aa0ba9"
+  - name: "home_assistant_charger"
+    version: "0.1.0"
+    tier: community
+    protocol: mqtt
+    connectivity: local
+    setup: [bridge]
+    ders: [ev]
+    control: true
+    size_bytes: 26270
+    sha256: "d4fe7dfcc3c2d885f3ba09b4638b0851482efb50efd3c55462ed6e711e9688b3"
   - name: "home_assistant_vehicle"
     version: "0.1.1"
     tier: community
