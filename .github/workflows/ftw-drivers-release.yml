@@ -23,6 +23,8 @@ on:
 
 permissions:
   contents: write
+  # Lets a beta run start the stable promotion of the same commit.
+  actions: write
 
 concurrency:
   group: ftw-drivers-${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
@@ -208,3 +210,23 @@ jobs:
           gh release edit "${TAG}" \
             --repo "${GITHUB_REPOSITORY}" \
             --notes "Signed FTW ${CHANNEL} channel from ${GITHUB_SHA}. The signature proves source integrity, not hardware test status. Driver assets stay immutable so GitHub can retain per-version download counts."
+
+      # One channel: every box reads drivers-stable by default, so a commit
+      # that reached beta goes on to stable at once. The stable run keeps its
+      # own checks: the exact commit beta carries, then verify-stable-promotion.
+      # A newer commit on main starts its own runs, so this one steps aside.
+      - name: Promote the same commit to stable
+        if: steps.channel.outputs.name == 'beta'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if [ "$(git rev-parse origin/main)" != "${GITHUB_SHA}" ]; then
+            echo "main moved past ${GITHUB_SHA}; its own run promotes it."
+            exit 0
+          fi
+          gh workflow run ftw-drivers-release.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref main \
+            -f channel=stable
