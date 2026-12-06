@@ -80,6 +80,8 @@ Catalog source is not proof that a target can install or run a driver.
 | heishamon | 0.8.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | hello | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | hello | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| home_assistant_charger | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| home_assistant_charger | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | home_assistant_vehicle | 0.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | home_assistant_vehicle | 0.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | huawei | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
