@@ -610,6 +610,17 @@ manufacturers:
         notes: "Control written from the eCB1 REST API 1.3 (apidoc.ecb1.de) and the eCharge Salia REST API (docs.echarge.de); not yet confirmed on hardware. eCB1: sets manual mode, manualmodeamp, start and stop. Salia: sets grid_current_limit; firmware 2.3.81 and later needs api_key from the web UI, and power needs the station's meter. Earlier releases read /api/status, which neither controller documents."
   - name: "Home Assistant"
     model_families:
+      - name: "Charger (Home Assistant MQTT)"
+        variants: [myenergi zappi]
+        regions: []
+        protocols:
+          - protocol: mqtt
+            driver: "home_assistant_charger"
+            version: "0.1.0"
+            ders: [ev]
+            control: true
+        firmware_versions: ""
+        notes: "Any charger Home Assistant reads and steers through its own integration. One Home Assistant automation publishes power, cable, charging, session energy and the current the charger is set to give; a second one turns FTW's order (amps per phase, 0 to stop, or release) into the integration's own service calls. A charger that only starts and stops, such as a zappi in Fast and Stop, runs with on_off. Written from Home Assistant's MQTT and template documentation and tested with the Lua harness; not yet run against a charger. docs/home-assistant-charger.md has both automations."
       - name: "Vehicle (Home Assistant MQTT)"
         variants: [Model Y]
         regions: []
