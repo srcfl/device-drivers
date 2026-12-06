@@ -187,14 +187,14 @@ drivers:
     size_bytes: 22116
     sha256: "0a4ed8afa69223c7b751bafaae4e02876e836d2db7c4ad7a112b0b3a71a8eeb1"
   - name: "deye"
-    version: "2.2.0"
+    version: "2.2.2"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 29597
-    sha256: "13bfc38dcd636ea5fda9ce0453f92e614d24e2efbd0f5d0fe3d56ebb499880ff"
+    size_bytes: 30133
+    sha256: "4cbd0db9124308c1c1ca7026296a57505026cf5a6b0f040bb9828f37f29789fd"
   - name: "easee_cloud"
     version: "1.5.1"
     tier: core

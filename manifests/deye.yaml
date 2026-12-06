@@ -1,5 +1,5 @@
 name: "deye"
-version: "2.2.0"
+version: "2.2.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -45,9 +45,9 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 29597
+size_bytes: 30133
 dkb_id: "deye"
-sha256: "13bfc38dcd636ea5fda9ce0453f92e614d24e2efbd0f5d0fe3d56ebb499880ff"
+sha256: "4cbd0db9124308c1c1ca7026296a57505026cf5a6b0f040bb9828f37f29789fd"
 signature: ""
 
 bytecode_sha256: ""

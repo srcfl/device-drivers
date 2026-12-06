@@ -10,7 +10,7 @@ DRIVER = {
   id           = "deye",
   name         = "Deye hybrid inverter",
   manufacturer = "Deye",
-  version      = "2.2.0",
+  version      = "2.2.2",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   description  = "Deye SUN-SG series hybrid inverters via Modbus. Auto-detects LV vs HV battery at init.",
@@ -227,7 +227,16 @@ function driver_init(config)
         if soc_min > soc_max then
             host.log("warn", string.format(
                 "Deye: soc_min (%d) > soc_max (%d); swapping", soc_min, soc_max))
-            soc_min, soc_max = soc_max, soc_min
+            -- Swap through a temporary, not `soc_min, soc_max = soc_max,
+            -- soc_min`. FTW runs drivers in gopher-lua v1.1.2, which gives
+            -- both names one value (90, 10 became 10, 10) when they are
+            -- locals of the same function. These two are file-level locals
+            -- seen here as upvalues, which it swaps correctly, so the plain
+            -- swap worked. The temporary stays right if this code moves into
+            -- a function that declares them.
+            local t = soc_min
+            soc_min = soc_max
+            soc_max = t
         end
     end
 
