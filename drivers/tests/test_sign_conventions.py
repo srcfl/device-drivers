@@ -1,6 +1,6 @@
 """Test that sign conventions are followed across all drivers.
 
-Sourceful sign conventions (from CLAUDE.md and spec):
+Sourceful sign conventions (from AGENTS.md and spec):
   - PV W: always negative (generation produces negative power)
   - Battery W: positive = charging, negative = discharging
   - Meter W: positive = import from grid, negative = export to grid
