@@ -1,10 +1,9 @@
 # Lua Driver Development Guidelines
 
 Rules for writing a canonical driver: one driver per device, one source, running
-on the linux-edge hosts this repository targets — FTW (gopher-lua) and Blixt L1
-(luajit).
+in FTW (gopher-lua).
 
-Both run on Linux-class hardware, so a driver here is not written to a memory
+FTW runs on Linux-class hardware, so a driver here is not written to a memory
 budget. Write the driver the device needs.
 
 What a driver may call is set by `spec/host-api-profile.json` and checked by

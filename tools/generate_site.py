@@ -1080,7 +1080,7 @@ def render_html(catalog: dict) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Device driver catalog | Sourceful &amp; FTW</title>
-<meta name="description" content="Every device driver Sourceful publishes for FTW and Blixt: {totals['drivers']} drivers covering {totals['manufacturers']} manufacturers and {totals['model_families']} model families, with the protocol, tested models and support evidence behind each one.">
+<meta name="description" content="Every device driver Sourceful publishes for FTW: {totals['drivers']} drivers covering {totals['manufacturers']} manufacturers and {totals['model_families']} model families, with the protocol, tested models and support evidence behind each one.">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="canonical" href="https://srcfl.github.io/device-drivers/">
@@ -1122,7 +1122,7 @@ def render_html(catalog: dict) -> str:
   <div class="wrap">
     <p class="kicker"><span class="dot" aria-hidden="true"></span>AGPL-3.0-only &middot; One driver per device &middot; Built from the repository</p>
     <h1>Every driver, and what <em>stands behind it.</em></h1>
-    <p class="lede">These are the Lua drivers Sourceful publishes for FTW and Blixt L1 — solar inverters,
+    <p class="lede">These are the Lua drivers Sourceful publishes for FTW — solar inverters,
     batteries, meters, heat pumps and EV charging. Each entry is generated from the manifest and the driver
     source in <a href="{REPO_URL}">srcfl/device-drivers</a>, so what you read here is what a host installs.
     Being listed is not an install claim: the tier and the per-target status state the evidence behind a
