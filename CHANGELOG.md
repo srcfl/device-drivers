@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### deye 2.2.2: swap reversed SoC limits through a temporary
+
+When `soc_min` is set above `soc_max`, the driver swaps the two. It now does
+so through a temporary instead of `soc_min, soc_max = soc_max, soc_min`.
+gopher-lua v1.1.2, the Lua VM in FTW Core, gives both names one value for
+that form when they are locals of the same function: 90 and 10 become 10 and
+10. In this driver they are file-level locals, which gopher-lua swaps
+correctly, so no box ran with equal limits and this release changes no
+behaviour. It keeps the swap right if the code moves into a function that
+declares them. A harness test checks the SoC targets written for reversed,
+ordered, equal and default limits.
+
 ### home_assistant_charger 0.1.0
 
 New driver for any charger Home Assistant already reads and steers through
