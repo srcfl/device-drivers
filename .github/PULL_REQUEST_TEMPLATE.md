@@ -1,8 +1,7 @@
 <!-- External PRs are welcome, preferably based on an issue. Short Markdown
 proposals are welcome too. State what was tested and what remains unproven.
 For docs/proposals, mark hardware-only fields and checks as not applicable.
-See CONTRIBUTING.md. Before your first PR is merged, sign CLA.md by posting
-the sentence it gives as a comment on the PR. -->
+See CONTRIBUTING.md. -->
 
 ## Summary
 
@@ -34,6 +33,5 @@ read-only change.
 
 ## Checks
 
-- [ ] I have signed CLA.md with the comment it asks for, or I work at Sourceful.
 - [ ] `make test-driver ID=<id>`
 - [ ] `make check`

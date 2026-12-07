@@ -56,9 +56,7 @@ experimental until an owner reports it working on real hardware. Control needs
 a safe default mode, bounded writes and structured results. A driver that
 cannot command its device says so, and why, in its description.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Before
-your first one is merged, sign the [Contributor License Agreement](CLA.md)
-with the comment it asks for.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Scope
 
