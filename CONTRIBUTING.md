@@ -20,24 +20,20 @@ grant no release, signing or activation authority. Fredrik owns FTW's
 direction in [the shared vision](https://github.com/srcfl/ftw/blob/master/VISION.md);
 Sourceful reviews and maintains changes under the existing license.
 
-## License of contributions
+## Contributor License Agreement
 
-Contributions to this version use GNU AGPL v3 only with the Energyplan
-combination permission in LICENSE, including that permission. Preserve
-third-party licenses and notices. See [LICENSING.md](LICENSING.md).
-
-Before your first pull request is merged, read and sign the
-[Contributor License Agreement](CLA.md) by posting this comment on it:
+Before your first pull request is merged, read the
+[Contributor License Agreement](CLA.md) and sign it by posting this comment on
+the pull request:
 
     I have read CLA.md and I sign it.
 
-You sign once, for this repository and the other Sourceful repositories that
-use the agreement, such as [`srcfl/ftw`](https://github.com/srcfl/ftw). You
-keep your copyright. The agreement also lets Sourceful offer the drivers on
-other terms, for example to a partner, and Sourceful promises to keep your
-contribution available under an open source license. The `CLA` status on the
-pull request says whether it has your signature. Sourceful's own staff need
-none.
+That comment is your signature. You sign once, for this repository and the
+other Sourceful repositories that use the agreement, such as
+[`srcfl/ftw`](https://github.com/srcfl/ftw). You keep your copyright. The
+agreement also lets Sourceful offer the drivers on other terms, for example to
+a partner, and Sourceful promises to keep your contribution available under an
+open source license. Sourceful's own staff need not sign.
 
 If you contributed before the agreement, post the same comment on one of your
 own pull requests here, merged or not. Your signature then covers those
@@ -46,6 +42,12 @@ contributions too.
 The agreement replaces the Developer Certificate of Origin sign-off that this
 repository asked for until December 2026. Commits no longer need a
 `Signed-off-by` line.
+
+## License of contributions
+
+Contributions to this version use GNU AGPL v3 only with the Energyplan
+combination permission in LICENSE, including that permission. Preserve
+third-party licenses and notices. See [LICENSING.md](LICENSING.md).
 
 ## Start a driver
 
