@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### myuplink 1.2.5
+
+Omit unavailable NIBE temperatures, including the raw `-32768` marker and
+the converted `-3276.8` value. Skip missing or invalid readings without
+substituting zero. Keep measured zero and valid negative readings.
+
 ### home_assistant_charger 0.1.0
 
 New driver for any charger Home Assistant already reads and steers through
