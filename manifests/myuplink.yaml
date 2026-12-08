@@ -21,9 +21,9 @@ upstream_docs:
     kind: changelog
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 20762
+size_bytes: 20715
 dkb_id: "myuplink"
-sha256: "52648163ca658848f6eb8139a2aeeef4aa8e85d70c908dcbd64aaeaececf2b6b"
+sha256: "c249bae5b4157656042a95cf2522bef7b6801906163b2bf20bb64da9c1fa9c86"
 signature: ""
 
 bytecode_sha256: ""

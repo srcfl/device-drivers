@@ -432,8 +432,7 @@ local function read_and_emit()
         if pt.parameterId and not canonical[pid] then
             local unit = pt.parameterUnit or pt.unit or ""
             local value = point_number(pt)
-            -- Other signed readings, including degree minutes, are integers
-            -- with their own valid ranges.
+            -- Other units can legitimately carry the same signed values.
             if unit == "°C" then value = temperature_value(value) end
             if value ~= nil then
                 local name = sanitize_metric_name(pt.parameterName, pid)
