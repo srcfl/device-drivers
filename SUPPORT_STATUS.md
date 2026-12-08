@@ -102,8 +102,8 @@ Catalog source is not proof that a target can install or run a driver.
 | mennekes | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | myenergi_zappi | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | myenergi_zappi | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| myuplink | 1.2.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| myuplink | 1.2.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| myuplink | 1.2.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| myuplink | 1.2.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | nibe_local | 1.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | nibe_local | 1.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | opendtu | 1.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |

@@ -1006,7 +1006,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "myuplink"
-            version: "1.2.4"
+            version: "1.2.5"
             ders: [heatpump]
             control: false
         firmware_versions: ""
