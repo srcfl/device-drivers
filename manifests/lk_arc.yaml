@@ -1,5 +1,5 @@
 name: "lk_arc"
-version: "0.1.0"
+version: "0.1.1"
 tier: community
 author: "hannesb90 with the help of Claude Code"
 protocol: modbus
@@ -20,11 +20,11 @@ upstream_docs:
     kind: register_map
     url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 15414
+size_bytes: 15733
 dkb_id: "lk_arc"
-sha256: "318fd144291f6522d1ecb98179fadfa80a65fda8c5afd35010eacd3266c6b819"
+sha256: "aa8d402d24e2643c0cad2b7f6423168ccd746b967ab995d890d293262893c26d"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "First version: read-only LK Arc underfloor heating telemetry over Modbus TCP."
+changelog: "A thermostat not heard from since the gateway started gives no temperature, humidity or signal, rather than 0 °C."
