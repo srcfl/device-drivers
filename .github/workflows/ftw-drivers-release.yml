@@ -8,6 +8,7 @@ on:
       - "manifests/**"
       - "ftw-channel.json"
       - "tools/ftw_repository.py"
+      - "tools/ftw_version_releases.py"
       - "tools/manifest_parser.py"
       - "pyproject.toml"
       - "uv.lock"
@@ -82,8 +83,16 @@ jobs:
           mkdir -p "${beta_dir}"
           gh release download drivers-beta \
             --repo "${GITHUB_REPOSITORY}" \
+            --pattern manifest.json \
             --dir "${beta_dir}" \
             --clobber
+          # Fetch the current beta artifacts from the URLs the signed beta
+          # manifest names (per-version or channel release), checking each
+          # against its signed SHA-256 and size, the way FTW does.
+          uv run --no-sync python tools/ftw_version_releases.py verify-remote \
+            --manifest "${beta_dir}/manifest.json" \
+            --artifacts "${beta_dir}" \
+            --key-id "${FTW_DRIVER_KEY_ID}"
           beta_commit="$(uv run --no-sync python tools/ftw_repository.py manifest-commit \
             --manifest "${beta_dir}/manifest.json" \
             --key-id "${FTW_DRIVER_KEY_ID}")"
@@ -109,6 +118,24 @@ jobs:
             echo "FTW_DRIVER_PREVIOUS_MANIFEST=${previous_dir}/manifest.json" >> "${GITHUB_ENV}"
           fi
 
+      # Each driver version has its own release, tagged <id>-<version>. A
+      # history entry moves to its per-version URL once the artifact is there
+      # (tools/ftw_version_releases.py migrate copies them); until then it
+      # keeps its channel-release URL, which stays valid.
+      - name: Find artifacts already in per-version releases
+        run: |
+          set -euo pipefail
+          existing="${RUNNER_TEMP}/ftw-driver-version-urls.json"
+          if [ -n "${FTW_DRIVER_PREVIOUS_MANIFEST:-}" ]; then
+            uv run --no-sync python tools/ftw_version_releases.py probe \
+              --manifest "${FTW_DRIVER_PREVIOUS_MANIFEST}" \
+              --output "${existing}" \
+              --key-id "${FTW_DRIVER_KEY_ID}"
+          else
+            echo '[]' > "${existing}"
+          fi
+          echo "FTW_DRIVER_EXISTING_VERSION_URLS=${existing}" >> "${GITHUB_ENV}"
+
       - name: Build signed publication
         env:
           FTW_DRIVER_SIGNING_KEY: ${{ secrets.FTW_DRIVER_SIGNING_KEY }}
@@ -127,6 +154,8 @@ jobs:
             --channel "${{ steps.channel.outputs.name }}" \
             --key-id "${FTW_DRIVER_KEY_ID}" \
             --source-date-epoch "$(git show -s --format=%ct "${GITHUB_SHA}")" \
+            --version-releases \
+            --existing-version-urls "${FTW_DRIVER_EXISTING_VERSION_URLS}" \
             "${previous[@]}"
 
       - name: Verify signature and current artifacts
@@ -178,6 +207,12 @@ jobs:
           TAG: ${{ steps.channel.outputs.tag }}
         run: |
           set -euo pipefail
+          # The manifest names each artifact in its own per-version release,
+          # so that upload is required and comes first.
+          uv run --no-sync python tools/ftw_version_releases.py ensure \
+            --manifest "${FTW_DRIVER_CANDIDATE_DIR}/manifest.json" \
+            --artifacts "${FTW_DRIVER_CANDIDATE_DIR}" \
+            --key-id "${FTW_DRIVER_KEY_ID}"
           artifacts=("${FTW_DRIVER_CANDIDATE_DIR}"/driver-*.lua)
           test -e "${artifacts[0]}"
           # Keep notices immutable alongside the artifacts. A notice is named
@@ -190,13 +225,30 @@ jobs:
             cp "${notice}" "${FTW_DRIVER_CANDIDATE_DIR}/${notice}-${digest}.txt"
             artifacts+=("${FTW_DRIVER_CANDIDATE_DIR}/${notice}-${digest}.txt")
           done
+          # The channel release keeps a copy of each artifact too, so it still
+          # holds everything it did for anything that reads it directly. Its
+          # copy is no longer what the manifest names, so when the release
+          # nears GitHub's 1000-asset limit the copy is skipped, not fatal.
           existing="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
+          count="$(grep -c . <<<"${existing}" || true)"
           for artifact in "${artifacts[@]}"; do
             name="$(basename "${artifact}")"
             if ! grep -Fxq "${name}" <<<"${existing}"; then
+              if [ "${count}" -ge 990 ]; then
+                echo "::warning::${TAG} holds ${count} assets; ${name} is only in its per-version release."
+                continue
+              fi
               gh release upload "${TAG}" "${artifact}" --repo "${GITHUB_REPOSITORY}"
+              count=$((count + 1))
             fi
           done
+          # Every URL the new manifest names, current and history, must serve
+          # the signed bytes before the manifest goes live.
+          uv run --no-sync python tools/ftw_version_releases.py verify-remote \
+            --manifest "${FTW_DRIVER_CANDIDATE_DIR}/manifest.json" \
+            --include-history \
+            --require-version-urls \
+            --key-id "${FTW_DRIVER_KEY_ID}"
           gh release upload "${TAG}" "${FTW_DRIVER_CANDIDATE_DIR}/manifest.payload.json" --repo "${GITHUB_REPOSITORY}" --clobber
           gh release upload "${TAG}" "${FTW_DRIVER_CANDIDATE_DIR}/manifest.json" --repo "${GITHUB_REPOSITORY}" --clobber
 
