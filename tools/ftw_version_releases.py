@@ -226,7 +226,7 @@ class GitHub:
         )
         request = {
             "tag_name": tag,
-            "target_commitish": driver["source_commit"],
+            "target_commitish": release_target(driver),
             "name": f"{driver['id']} {driver['version']}",
             "body": body,
             "draft": False,
@@ -270,6 +270,22 @@ class GitHub:
         if status == 422 and "already_exists" in json.dumps(payload):
             return
         raise RepositoryError(f"{name}: upload failed with {status}: {payload}")
+
+
+def release_target(driver: dict[str, Any]) -> str:
+    """The commit a new per-version tag points at.
+
+    GitHub refuses the Actions token a tag on a commit whose workflow files
+    differ from today's ("Resource not accessible by integration"), so an
+    older artifact's tag points at the commit doing the copy (GITHUB_SHA,
+    always on main). The tag is only where the file lives: what FTW trusts is
+    the signed manifest, and both it and the release notes name the
+    artifact's real source_commit.
+    """
+    current = os.environ.get("GITHUB_SHA", "")
+    if not current or driver["source_commit"] == current:
+        return driver["source_commit"]
+    return current
 
 
 class RateLimited(RepositoryError):
