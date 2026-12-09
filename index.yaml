@@ -178,14 +178,14 @@ drivers:
     size_bytes: 12188
     sha256: "9c3bad039dcf4fbfb0bc0d67e7f0d9e9aae6c4040898b9c8450ee0f8fe8276cd"
   - name: "deye-svk"
-    version: "0.2.3"
+    version: "0.2.4"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 22116
-    sha256: "0a4ed8afa69223c7b751bafaae4e02876e836d2db7c4ad7a112b0b3a71a8eeb1"
+    size_bytes: 23181
+    sha256: "fa150497dd56065c6bb5a52f5d7ed9221e919fbf3accd932b5c65d6bb7c678d3"
   - name: "deye"
     version: "2.2.0"
     tier: core

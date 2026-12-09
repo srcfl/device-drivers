@@ -314,7 +314,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye-svk"
-            version: "0.2.3"
+            version: "0.2.4"
             ders: [battery]
             control: true
         firmware_versions: ""

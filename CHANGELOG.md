@@ -24,6 +24,24 @@ battery power matched too. The H2 values in the driver comment (451.7 V,
 -1.29 A, 10.2 %, -528 W) are from a second live site. Read-only; no control
 changes.
 
+### deye-svk 0.2.4
+
+A Modbus read that fails returns `(nil, err)` without raising, so `pcall`
+reports success with a nil table. `detect_hv`, `read_rated_w` and the serial
+number read in `driver_init` indexed that table. `read_rated_w` also runs from
+`driver_poll` while the rated power is unknown, so a site whose registers 20-21
+did not answer raised a Lua error in every poll and never reported its
+battery. All three reads now treat a nil table as a failed read: the model
+stays LV, a missing serial number makes `driver_init` return false as
+intended, and the rated power stays 0 and is asked for again with a growing
+gap (1, 2, 4 ... polls, at most 720) rather than on every poll, so the failed
+read does not count against each poll. Registers and
+fields are unchanged.
+
+Seen on one installation running this driver outside FTW (48 errors in 48
+hours, every poll); fixed there by the same change and running since
+2026-11-12. Covered by a harness test that fails on 0.2.3.
+
 ### heishamon 0.8.2
 
 Add an optional `control: false` to the driver config. The driver then stays
