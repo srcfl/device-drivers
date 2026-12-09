@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### ctc_ecozenith 0.2.0
+
+Optional estimates from the owner's own figures, all off without them. With
+`compressor_input_w` at `compressor_rps` the driver reports `hp_power_w`
+(compressor scaled by speed plus the immersion heaters it reads),
+`hp_cop_estimate` from FTW's planner model, and `space_heat_w` and
+`dhw_heat_w` split by the controller's status, with nothing emitted in a
+state whose heat it cannot place. With `house_heat_w_per_k` and
+`house_ref_c` it reports `house_heat_w` from the heating system's flow
+temperature, the steadier signal for a house whose tank sits between the
+compressor and the loops. Still read-only.
+
 ### lk_arc 0.1.1
 
 A paired thermostat the gateway has not heard from since it started reads

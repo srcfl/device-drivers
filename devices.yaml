@@ -183,11 +183,11 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctc_ecozenith"
-            version: "0.1.0"
+            version: "0.2.0"
             ders: [heatpump]
             control: false
         firmware_versions: "display 2024-07-19"
-        notes: "Read-only heat-pump telemetry over Modbus TCP (BMS), function code 3, register numbers as listed by CTC. The controller does not answer an address it lacks, so only documented i250 registers are read. Reports no compressor electrical power. Ran in FTW on one i255 on 2026-11-10 and 2026-11-11; not run on an i250."
+        notes: "Read-only heat-pump telemetry over Modbus TCP (BMS), function code 3, register numbers as listed by CTC. The controller does not answer an address it lacks, so only documented i250 registers are read. Reports no compressor electrical power; with the owner's rating the driver estimates it, and the heat to the house and hot water. Ran in FTW on one i255 on 2026-11-10 and 2026-11-11; not run on an i250."
   - name: "CTEK"
     model_families:
       - name: "CTEK Chargestorm (API v1)"
