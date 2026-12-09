@@ -137,6 +137,16 @@ drivers:
     control: false
     size_bytes: 4749
     sha256: "7ebfe010a41f380885b59976d1a4a6d27db4abec08844cd3c553d4cf754e6aa3"
+  - name: "ctc_ecozenith"
+    version: "0.2.0"
+    tier: community
+    protocol: modbus
+    connectivity: local
+    setup: [device_screen]
+    ders: [heatpump]
+    control: false
+    size_bytes: 21107
+    sha256: "ca916b7f44a92e4dac87002a6a60ad51464ec51fcf41159c354c4f423a39fa73"
   - name: "ctek"
     version: "0.3.4"
     tier: core
@@ -168,14 +178,14 @@ drivers:
     size_bytes: 12188
     sha256: "9c3bad039dcf4fbfb0bc0d67e7f0d9e9aae6c4040898b9c8450ee0f8fe8276cd"
   - name: "deye-svk"
-    version: "0.2.3"
+    version: "0.2.4"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 22116
-    sha256: "0a4ed8afa69223c7b751bafaae4e02876e836d2db7c4ad7a112b0b3a71a8eeb1"
+    size_bytes: 23181
+    sha256: "fa150497dd56065c6bb5a52f5d7ed9221e919fbf3accd932b5c65d6bb7c678d3"
   - name: "deye"
     version: "2.2.0"
     tier: core
@@ -216,14 +226,14 @@ drivers:
     size_bytes: 21631
     sha256: "3c8584894e432b016743d9133fb901fbd2b7368c87ff6d89e1c9a203ad92d6cb"
   - name: "ferroamp"
-    version: "2.1.2"
+    version: "2.2.0"
     tier: core
     protocol: mqtt
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 55329
-    sha256: "81de3c2f78618f4a30994b0397f4b6b4b56273a33946ae2d23f75a27698bc399"
+    size_bytes: 63500
+    sha256: "1d5d15f7867874364efff98016ae2c4d9a29dcef93a9651d09c2597837dc60e9"
   - name: "ferroamp_dc2_v2x"
     version: "2.1.1"
     tier: core
@@ -328,15 +338,15 @@ drivers:
     size_bytes: 24108
     sha256: "0a38adcf7f827f84f6c5ac14ebd2407d4ea2a81a0e8beaccdf601ad6cf388374"
   - name: "heishamon"
-    version: "0.8.1"
+    version: "0.8.2"
     tier: core
     protocol: mqtt
     connectivity: local
     setup: [bridge]
     ders: [heatpump]
     control: true
-    size_bytes: 10923
-    sha256: "1bae5c3d4caa0adc8b42cb5d470b7faff66b1e1c3b456182cdd66728a48b9800"
+    size_bytes: 12033
+    sha256: "0e9dd2a1458953f5ac700daf59ec62bad6274620abef460a28eca42a03e20f98"
   - name: "hello"
     version: "1.1.2"
     tier: community
@@ -346,6 +356,16 @@ drivers:
     control: false
     size_bytes: 1362
     sha256: "4f273fa6aaff3bb462c3ac141f1773a2b6985421633d002578ce647726aa0ba9"
+  - name: "home_assistant_charger"
+    version: "0.1.0"
+    tier: community
+    protocol: mqtt
+    connectivity: local
+    setup: [bridge]
+    ders: [ev]
+    control: true
+    size_bytes: 26270
+    sha256: "d4fe7dfcc3c2d885f3ba09b4638b0851482efb50efd3c55462ed6e711e9688b3"
   - name: "home_assistant_vehicle"
     version: "0.1.1"
     tier: community
@@ -411,6 +431,15 @@ drivers:
     control: false
     size_bytes: 9159
     sha256: "b13d4a0e1d8a7a41e0f3fd175c60159b1324273c066167cf7903fc0a73c521d0"
+  - name: "lk_arc"
+    version: "0.1.1"
+    tier: community
+    protocol: modbus
+    connectivity: local
+    ders: [heatpump]
+    control: false
+    size_bytes: 15733
+    sha256: "aa8d402d24e2643c0cad2b7f6423168ccd746b967ab995d890d293262893c26d"
   - name: "mennekes"
     version: "1.1.2"
     tier: community
@@ -421,16 +450,26 @@ drivers:
     control: true
     size_bytes: 24070
     sha256: "a85fe5a94dc64535a77ef9e68dceb36254bdff380b4524503791e8bc317ac0f6"
+  - name: "myenergi_zappi"
+    version: "0.1.0"
+    tier: community
+    protocol: http
+    connectivity: cloud
+    setup: [vendor_portal]
+    ders: [ev]
+    control: true
+    size_bytes: 29337
+    sha256: "7bc9b86bc126fde255bd44803f02128ad5d67ac7144504fa8a86a580f9d26920"
   - name: "myuplink"
-    version: "1.2.4"
+    version: "1.2.5"
     tier: core
     protocol: http
     connectivity: cloud
     setup: [vendor_portal]
     ders: [heatpump]
     control: false
-    size_bytes: 20684
-    sha256: "bd28dbb35a9f5c811b7f1e76f3ee3be1df6f67ab0b84d47b062febb10c844828"
+    size_bytes: 20715
+    sha256: "c249bae5b4157656042a95cf2522bef7b6801906163b2bf20bb64da9c1fa9c86"
   - name: "nibe_local"
     version: "1.2.2"
     tier: core
@@ -545,15 +584,15 @@ drivers:
     size_bytes: 24245
     sha256: "db7692001df4fcd19130c1a7e5b0f61f425f519bf2ba92be4ae1371c345da792"
   - name: "saj"
-    version: "1.3.0"
+    version: "1.4.0"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 19078
-    sha256: "d55036eebece4d004085b0fbcf11ab1f477914e04efd8efabfa13815b4ad0d2a"
+    size_bytes: 22669
+    sha256: "5b66598c3b5a19621a7e6fb980042cc69d3e2057a8fa75cc264a0befc46777dc"
   - name: "schneider_meter"
     version: "1.0.5"
     tier: community
@@ -656,23 +695,23 @@ drivers:
     size_bytes: 21555
     sha256: "94b5f18fb42c1413540d7321bca47ed755c8a0a9b069f8d51dbac4384910c496"
   - name: "solaredge_legacy"
-    version: "0.3.3"
+    version: "0.3.4"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 18246
-    sha256: "c3a06fad328d6135abd6fdaf7c08fed0ba7e4905f18c0f2f2a624fda12750c06"
+    size_bytes: 19667
+    sha256: "9b6c52a1e37c227f150e8ffaa0539ab2143c5e88bb9246c469801599401500b7"
   - name: "solaredge_pv"
-    version: "1.2.2"
+    version: "1.2.3"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 12121
-    sha256: "50d0d07dd92d14f93d3a4ba123fa7e036762437eee450e2caea6556d3b770582"
+    size_bytes: 13636
+    sha256: "859a8e2777b5437682eda1d47c6ca341622efe00e16364039ff394fc2f078ec9"
   - name: "solax"
     version: "1.2.0"
     tier: community
@@ -707,18 +746,18 @@ drivers:
     connectivity: local
     ders: [pv]
     control: false
-    size_bytes: 7453
-    sha256: "edef0b77350ae727be2ddf0f7f8a5fa6609d5d12d91b5387ce6760089d6b87b7"
+    size_bytes: 7364
+    sha256: "a55c6b07629ead58976a4e0a0efd5499c1bfa55925bc1d7e0782474a174273c0"
   - name: "sonnen"
-    version: "2.0.4"
+    version: "2.1.0"
     tier: community
     protocol: http
     connectivity: local
     setup: [device_ui]
     ders: [battery, meter]
-    control: false
-    size_bytes: 6734
-    sha256: "aee7b5ecf3b7666561084d434664f2df1019425f085ce36c4c4488baebfd1f76"
+    control: true
+    size_bytes: 21186
+    sha256: "c12c86b342e0a7f1dcc52c62835aea1ed9522566af1c80806727d3456da12819"
   - name: "sungrow"
     version: "1.7.1"
     tier: core
@@ -823,6 +862,26 @@ drivers:
     control: false
     size_bytes: 4047
     sha256: "239ac3e22c0b0ed528fe813a10aee58dacf192d350e1ee5b942f53896fd6727f"
+  - name: "wiser_heat"
+    version: "0.1.0"
+    tier: community
+    protocol: http
+    connectivity: local
+    setup: [device_ui]
+    ders: [heatpump]
+    control: false
+    size_bytes: 18947
+    sha256: "cd3650cdbd43c1db6b60ee30287c07cacb05ba76627d241758a7b3c59eaffaa1"
+  - name: "wiser_room"
+    version: "0.1.0"
+    tier: community
+    protocol: http
+    connectivity: local
+    setup: [device_ui]
+    ders: [heatpump]
+    control: false
+    size_bytes: 9345
+    sha256: "8d4c9e30b3a186eade3ae6577c6037f2a8e62f3f644abb11a89e762783dbb171"
   - name: "zap"
     version: "3.2.1"
     tier: core

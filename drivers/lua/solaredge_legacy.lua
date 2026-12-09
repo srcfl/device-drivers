@@ -33,7 +33,7 @@ DRIVER = {
   id           = "solaredge_legacy",
   name         = "SolarEdge legacy (K-series with display)",
   manufacturer = "SolarEdge",
-  version      = "0.3.3",
+  version      = "0.3.4",
   protocols    = { "modbus" },
   capabilities = { "pv", "pv-curtail" },
   description  = "SolarEdge K-series (SE7K / SE10K / SE17K / SE25K) PV inverter via Modbus TCP — reads use FC 0x03 holding; curtail writes use FC 0x10 multi-holding on the same Advanced Power Control registers (0xF000/0xF001) as HD-Wave.",
@@ -124,22 +124,48 @@ local REG_APC_LIMIT  = 61441  -- 0xF001
 -- This guard is for reads the driver survives. It is deliberately NOT used
 -- for the SunSpec probe at 40000 or the Model 103 block at 40069 — see the
 -- comments at those call sites.
+--
+-- The serial number is not left alone until restart. FTW Core keys the
+-- device on it, so a serial lost to three bad reads left the device known
+-- only by its address for the life of the process. After three misses it is
+-- asked again on a timer, and read_serial asks only in a poll whose Model 103
+-- read answered.
 local GIVE_UP_AFTER = 3
 local read_failures = {}
 
+local REG_SN = 40052
+-- Five minutes: a serial the inverter keeps refusing costs one failed read
+-- in sixty polls, and one that answers again reaches Core within minutes.
+local RETRY_EVERY_MS = { [REG_SN] = 5 * 60 * 1000 }
+local last_try_ms = {}
+
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local every = RETRY_EVERY_MS[addr]
+    if failures >= GIVE_UP_AFTER then
+        if every == nil or host.millis() - last_try_ms[addr] < every then
+            return nil
+        end
+    end
+    if every ~= nil then last_try_ms[addr] = host.millis() end
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
     if ok and regs and regs[1] ~= nil then
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "SolarEdge legacy: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
+    failures = failures + 1
     read_failures[addr] = failures
     if failures == GIVE_UP_AFTER then
         host.log("info", string.format(
-            "SolarEdge legacy: register %d did not answer %d times; leaving " ..
-            "it alone until restart", addr, GIVE_UP_AFTER))
+            "SolarEdge legacy: register %d did not answer %d times; %s",
+            addr, GIVE_UP_AFTER,
+            every and string.format("asking again every %d minutes",
+                                    math.floor(every / 60000))
+                or "leaving it alone until restart"))
     end
     return nil
 end
@@ -199,6 +225,24 @@ local function decode_ascii(regs, n)
         if lo > 32 and lo < 127 then s = s .. string.char(lo) end
     end
     return s
+end
+
+-- Serial number (SunSpec common block, 40052-40067). Bounded through
+-- probe_read: the driver emits PV happily without a serial number, so a
+-- firmware that leaves this block empty must not cost a failed read on every
+-- poll forever. Called only after the Model 103 block has answered in this
+-- poll, so an inverter that is asleep or held by another Modbus client does
+-- not use up the serial's three chances.
+local function read_serial()
+    if sn_read then return end
+    local sn_regs = probe_read(REG_SN, 16, "holding")
+    if sn_regs then
+        local sn = decode_ascii(sn_regs, 16)
+        if #sn > 0 then
+            host.set_sn(sn)
+            sn_read = true
+        end
+    end
 end
 
 ----------------------------------------------------------------------------
@@ -265,21 +309,6 @@ function driver_poll()
         return 30000  -- back off; SunSpec probe re-runs on next poll
     end
 
-    -- ---- Serial number (SunSpec common block, one-shot) ----
-    -- Bounded: the driver emits PV happily without a serial number, so a
-    -- firmware that leaves this block empty must not cost a failed read on
-    -- every poll forever.
-    if not sn_read then
-        local sn_regs = probe_read(40052, 16, "holding")
-        if sn_regs then
-            local sn = decode_ascii(sn_regs, 16)
-            if #sn > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
-        end
-    end
-
     -- ---- Inverter Model 103 in one shot — value + SF are atomic ----
     local regs = read_inverter_block()
     if regs == nil then
@@ -338,6 +367,10 @@ function driver_poll()
                 "this firmware; emitting Model 103 metrics only. Re-probed on restart.")
         end
     end
+
+    -- Read last: a serial read that times out starts the host's reconnect
+    -- backoff, which would skip any read after it.
+    read_serial()
 
     -- Site convention: generation is negative W.
     host.emit("pv", {

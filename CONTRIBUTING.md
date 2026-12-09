@@ -20,20 +20,15 @@ grant no release, signing or activation authority. Fredrik owns FTW's
 direction in [the shared vision](https://github.com/srcfl/ftw/blob/master/VISION.md);
 Sourceful reviews and maintains changes under the existing license.
 
-## Legal sign-off
+## License of contributions
 
 Contributions to this version use GNU AGPL v3 only with the Energyplan
 combination permission in LICENSE, including that permission. Preserve
-third-party licenses and notices. Use the Developer Certificate of Origin
-1.1 and sign every commit with your real name and email:
+third-party licenses and notices. See [LICENSING.md](LICENSING.md).
 
-```bash
-git commit -s -m "feat(driver): add example meter"
-```
-
-The sign-off confirms that you wrote the contribution or have the right to
-submit it under these terms. A sign-off does not assign copyright or grant
-commercial relicensing rights. See [LICENSING.md](LICENSING.md).
+You keep your copyright. Opening a pull request confirms that you have the
+right to contribute its content on these terms. There is no agreement to
+sign, and commits need no `Signed-off-by` line.
 
 ## Start a driver
 
@@ -145,7 +140,8 @@ make check
 The FTW release build turns each source file into a signed, read-only Lua
 artifact. The channel includes the full catalog and checks every generated
 artifact against the FTW v1 lifecycle and host API. A merged source change
-reaches beta only after the signed release workflow passes.
+reaches the channel only after the signed release workflow passes; the same
+run promotes it from `drivers-beta` to `drivers-stable`.
 
 ## Pull request evidence
 

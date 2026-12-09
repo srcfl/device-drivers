@@ -107,18 +107,24 @@ source commit and artifact bytes; it does not claim hardware test coverage.
 
 ```text
 public PR -> public CI -> reviewed commit on main -> signed drivers-beta
-          -> FTW pins the commit and ships it in an FTW beta
-          -> FTW stable -> drivers-stable promoted
+          -> the same commit promoted to signed drivers-stable
+FTW pins a commit and ships its drivers in each FTW release
 ```
 
-Drivers reach FTW users with the FTW release: FTW bundles the commit pinned in
-its `drivers/BUNDLED_SOURCE.json`, and `ftw update` and `ftw rollback` move
-those drivers with FTW. Every commit on `main` is published to the signed
-`drivers-beta` channel, where an owner can pick one driver's newer version
-from FTW's Versions list. After a stable FTW release, `drivers-stable` is
-promoted with `gh workflow run ftw-drivers-release.yml --ref main -f
-channel=stable`; it accepts only the exact commit `drivers-beta` carries, and
-serves installs that read the stable channel.
+There is one driver channel. Every commit on `main` is published to the
+signed `drivers-beta` release, and the same run then starts the promotion of
+that commit to `drivers-stable`. FTW reads `drivers-stable` by default and
+refreshes it once a day, so a new driver or version reaches every box within
+a day, with no FTW update. How far a driver has been tested is stated on the
+driver itself (`verification_status`), not by the channel. Promotion accepts
+only the exact commit `drivers-beta` carries and checks that every current
+entry matches beta before it writes anything. To promote by hand, run
+`gh workflow run ftw-drivers-release.yml --ref main -f channel=stable`.
+
+FTW also bundles the drivers of the commit pinned in its
+`drivers/BUNDLED_SOURCE.json`, and `ftw update` and `ftw rollback` move those
+with FTW. A box never installs or swaps a driver from the channel by itself;
+the owner adds a driver or picks a newer version from FTW's Versions list.
 
 The channel contains every catalog driver as its own signed Lua asset. A
 driver that can command its device ships with control: its `driver_command`

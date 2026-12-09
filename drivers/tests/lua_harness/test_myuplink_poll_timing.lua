@@ -37,6 +37,7 @@ local function start(opts)
     if driver_cleanup then driver_cleanup() end
     host.reset()
     fake = {
+        points = POINTS,
         points_fail = 0,
         token_fail = 0,
         refreshes = 0,
@@ -50,7 +51,7 @@ local function start(opts)
             fake.points_fail = fake.points_fail - 1
             return nil, "Get \"" .. url .. "\": " .. TIMEOUT
         end
-        return POINTS
+        return fake.points
     end
     function host.http_post(url, body, headers)
         assert(url == TOKEN_URL, "unexpected POST " .. tostring(url))
@@ -302,6 +303,60 @@ local stored_before = #fake.persisted
 expect(stored_before == 0, "token unsaved before cleanup")
 driver_cleanup()
 expect(#fake.persisted == stored_before, "cleanup does not store the unsaved token")
+
+---------------------------------------------------------------------------
+-- Invalid temperature markers and missing measurements produce no sample.
+-- Numeric zero and negative measurements still pass through the full poll.
+---------------------------------------------------------------------------
+
+local function expect_metric(name, value, unit)
+    local metric = host._metrics[name]
+    expect(metric and metric.value == value and metric.unit == unit,
+        name .. " should emit " .. tostring(value) .. " " .. unit)
+end
+
+start({ points = [[
+[
+  {"parameterId":10012,"value":"unavailable","parameterUnit":"kW"},
+  {"parameterId":40013,"value":null,"parameterUnit":"°C"},
+  {"parameterId":40033,"value":-32768,"parameterUnit":"°C"},
+  {"parameterId":40004,"value":"-3276.8","parameterUnit":"°C"},
+  {"parameterId":40101,"value":"-32768","parameterUnit":"°C","parameterName":"Supply"},
+  {"parameterId":40102,"value":-3276.8,"unit":"°C","parameterName":"Average outdoors"},
+  {"parameterId":40103,"value":"1e309","parameterUnit":"W","parameterName":"Auxiliary power"},
+  {"parameterId":43005,"value":-32768,"parameterUnit":"DM","parameterName":"Degree minutes"}
+]
+]] })
+expect(poll() == 30000, "a partial points reply keeps the normal poll interval")
+for _, metric in ipairs({
+    "hp_power_w", "hp_hw_top_temp_c", "hp_indoor_temp_c", "hp_outdoor_temp_c",
+    "hp_supply", "hp_average_outdoors", "hp_auxiliary_power",
+}) do
+    expect(host._metrics[metric] == nil, metric .. " should omit an invalid or missing value")
+end
+expect_metric("hp_degree_minutes", -32768, "DM")
+
+start({ points = [[
+[
+  {"parameterId":10012,"value":0,"parameterUnit":"kW"},
+  {"parameterId":40013,"value":482,"parameterUnit":"°C"},
+  {"parameterId":40033,"value":"0","parameterUnit":"°C"},
+  {"parameterId":40004,"value":-245,"parameterUnit":"°C"},
+  {"parameterId":40101,"value":"-0.8","parameterUnit":"°C","parameterName":"Supply"},
+  {"parameterId":40102,"value":0,"unit":"°C","parameterName":"Average outdoors"},
+  {"parameterId":40103,"value":0.5,"parameterUnit":"kW","parameterName":"Auxiliary power"},
+  {"parameterId":43005,"value":-3276.8,"parameterUnit":"DM","parameterName":"Degree minutes"}
+]
+]] })
+expect(poll() == 30000, "a valid points reply keeps the normal poll interval")
+expect_metric("hp_power_w", 0, "W")
+expect_metric("hp_hw_top_temp_c", 48.2, "°C")
+expect_metric("hp_indoor_temp_c", 0, "°C")
+expect_metric("hp_outdoor_temp_c", -24.5, "°C")
+expect_metric("hp_supply", -0.8, "°C")
+expect_metric("hp_average_outdoors", 0, "°C")
+expect_metric("hp_auxiliary_power", 500, "W")
+expect_metric("hp_degree_minutes", -3276.8, "DM")
 
 if failed > 0 then
     io.stderr:write(failed .. " checks failed\n")

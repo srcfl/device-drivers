@@ -175,6 +175,19 @@ manufacturers:
             control: true
         firmware_versions: ""
         notes: ""
+  - name: "CTC"
+    model_families:
+      - name: "EcoZenith i250/i255"
+        variants: [EcoZenith i255]
+        regions: [SE]
+        protocols:
+          - protocol: modbus
+            driver: "ctc_ecozenith"
+            version: "0.2.0"
+            ders: [heatpump]
+            control: false
+        firmware_versions: "display 2024-07-19"
+        notes: "Read-only heat-pump telemetry over Modbus TCP (BMS), function code 3, register numbers as listed by CTC. The controller does not answer an address it lacks, so only documented i250 registers are read. Reports no compressor electrical power; with the owner's rating the driver estimates it, and the heat to the house and hot water. Ran in FTW on one i255 on 2026-11-10 and 2026-11-11; not run on an i250."
   - name: "CTEK"
     model_families:
       - name: "CTEK Chargestorm (API v1)"
@@ -301,7 +314,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye-svk"
-            version: "0.2.3"
+            version: "0.2.4"
             ders: [battery]
             control: true
         firmware_versions: ""
@@ -377,7 +390,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "ferroamp"
-            version: "2.1.2"
+            version: "2.2.0"
             ders: [battery, meter, pv]
             control: true
           - protocol: modbus
@@ -597,6 +610,17 @@ manufacturers:
         notes: "Control written from the eCB1 REST API 1.3 (apidoc.ecb1.de) and the eCharge Salia REST API (docs.echarge.de); not yet confirmed on hardware. eCB1: sets manual mode, manualmodeamp, start and stop. Salia: sets grid_current_limit; firmware 2.3.81 and later needs api_key from the web UI, and power needs the station's meter. Earlier releases read /api/status, which neither controller documents."
   - name: "Home Assistant"
     model_families:
+      - name: "Charger (Home Assistant MQTT)"
+        variants: [myenergi zappi]
+        regions: []
+        protocols:
+          - protocol: mqtt
+            driver: "home_assistant_charger"
+            version: "0.1.0"
+            ders: [ev]
+            control: true
+        firmware_versions: ""
+        notes: "Any charger Home Assistant reads and steers through its own integration. One Home Assistant automation publishes power, cable, charging, session energy and the current the charger is set to give; a second one turns FTW's order (amps per phase, 0 to stop, or release) into the integration's own service calls. A charger that only starts and stops, such as a zappi in Fast and Stop, runs with on_off. Written from Home Assistant's MQTT and template documentation and tested with the Lua harness; not yet run against a charger. docs/home-assistant-charger.md has both automations."
       - name: "Vehicle (Home Assistant MQTT)"
         variants: [Model Y]
         regions: []
@@ -902,6 +926,19 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "SunSpec compliant, port 1502. From 2.2.0 the driver reports the battery's own maximum charge/discharge power limit (0x434/0x436) as available power; how often it refreshes is unconfirmed on hardware."
+  - name: "LK Systems"
+    model_families:
+      - name: "LK Arc"
+        variants: [LK Arc gateway]
+        regions: [SE]
+        protocols:
+          - protocol: modbus
+            driver: "lk_arc"
+            version: "0.1.1"
+            ders: [heatpump]
+            control: false
+        firmware_versions: "gateway software 0.53.0"
+        notes: "Read-only underfloor heating telemetry over Modbus TCP: per-zone room temperature, humidity, setpoint, thermostat battery and signal, actuator state. Wire address is LK's listed register number minus one. Zones without a paired thermostat read all zeros and are skipped. Ran as a configured FTW driver for ten minutes on 2026-11-10, and in the owner's FTW heat shadow run on zone 1 from 2026-11-21 to 2026-12-02 (srcfl/ftw#2041)."
   - name: "Landis+Gyr"
     model_families:
       - name: "E350"
@@ -969,7 +1006,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "myuplink"
-            version: "1.2.4"
+            version: "1.2.5"
             ders: [heatpump]
             control: false
         firmware_versions: ""
@@ -1021,7 +1058,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "heishamon"
-            version: "0.8.1"
+            version: "0.8.2"
             ders: [heatpump]
             control: true
         firmware_versions: ""
@@ -1071,7 +1108,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.3.0"
+            version: "1.4.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1082,7 +1119,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.3.0"
+            version: "1.4.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1093,7 +1130,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.3.0"
+            version: "1.4.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1238,6 +1275,33 @@ manufacturers:
         notes: "115200 baud, 8N1, DSMR v5.0.2 (SE) or EON payload (HU)"
   - name: "Schneider Electric"
     model_families:
+      - name: "Renova Connected Thermostat 16 A"
+        variants: [WDE011680]
+        regions: [SE]
+        protocols:
+          - protocol: http
+            driver: "wiser_heat"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: false
+        firmware_versions: "1.0.59"
+        notes: "Read through the Wiser hub, on electric floor heating under tiles, in presets P8 (floor control) and P6 (room control with floor limit), on three thermostats with 10, 12 and 15 kOhm floor sensors. Room air temperature matched the thermostat display, and each floor sensor, set to its own type, read within 0.7 °C of an IR reading of the floor surface; one was seen held off by its floor limit (Output_Thermal_Limit) while its probe still read; room demand and output state followed the relay through a heat and cool-down cycle. The floor lower limit is decoded but was not configured. The thermostat measures no power; the power estimate is the owner's stated load times the room demand."
+      - name: "Wiser Hub R gen 2"
+        variants: [WT704R1B30S4]
+        regions: [SE]
+        protocols:
+          - protocol: http
+            driver: "wiser_heat"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: false
+          - protocol: http
+            driver: "wiser_room"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: false
+        firmware_versions: "4.50.4"
+        notes: "Read-only over the hub's local HTTPS API (SECRET header, self-signed certificate pinned via tls_pin_sha256). Tested with smoke alarms and three Renova CFMT 16 A floor thermostats; radiator valves (iTRV) and room stats are not seen on hardware. Schneider publishes no document for this local API, so there is no upstream_docs entry to watch; the driver names the community library it follows. Ran in FTW through POST /api/drivers/test, and in the owner's FTW heat shadow run from 2026-11-21 (srcfl/ftw#2041)."
       - name: "iEM3xxx/PM5xxx"
         variants: [PM5100, PM5110, PM5300, PM5310, PM5330, PM5340, PM710, iEM3150, iEM3155, iEM3250, iEM3255, iEM3350, iEM3355]
         regions: []
@@ -1590,7 +1654,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_pv"
-            version: "1.2.2"
+            version: "1.2.3"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1601,7 +1665,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_legacy"
-            version: "0.3.3"
+            version: "0.3.4"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -2156,6 +2220,19 @@ manufacturers:
             control: true
         firmware_versions: "55.6 and later"
         notes: "Control written from go-e's Modbus documentation for API v2 firmware (modbus-en.md); not yet confirmed on hardware. Turn on Modbus in the go-e app. Writes AMPERE_VOLATILE (299) and FORCE_STATE (337, firmware 55.6 and later) with function 16. Earlier releases read registers go-e does not document."
+  - name: "myenergi"
+    model_families:
+      - name: "zappi"
+        variants: [zappi Wi-Fi, zappi v2]
+        regions: []
+        protocols:
+          - protocol: http
+            driver: "myenergi_zappi"
+            version: "0.1.0"
+            ders: [ev]
+            control: true
+        firmware_versions: ""
+        notes: "Through myenergi's cloud API with the hub serial and an API key from myaccount.myenergi.com; a zappi has no local API. Reads power, cable, charging, session energy and voltage. myenergi's API sets a charge mode, not a current, so FTW starts the zappi in Fast at its full current (max_a) and stops it, and hands Eco or Eco+ back on release. Give the loadpoint the steps 0 and max_a x 240 V x phases. A hub on a server other than s18.myenergi.net needs host: in the config. Written from pymyenergi and myenergi's support pages and tested with the Lua harness; not yet run against a zappi."
   - name: "sonnen"
     model_families:
       - name: "sonnenBatterie"
@@ -2164,8 +2241,8 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "sonnen"
-            version: "2.0.4"
+            version: "2.1.0"
             ders: [battery, meter]
-            control: false
-        firmware_versions: ""
-        notes: "Community driver, untested"
+            control: true
+        firmware_versions: "1.40.5"
+        notes: "Battery sign and manual-mode setpoints measured on one unit (software 1.40.5). Control is not yet HIL-accepted."

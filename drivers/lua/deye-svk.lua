@@ -64,7 +64,7 @@ DRIVER = {
     id = "deye-svk",
     name = "Deye SUN hybrid — lean SvK fast-poll variant",
     manufacturer = "Deye",
-    version = "0.2.3",
+    version = "0.2.4",
     protocols = { "modbus" },
     capabilities = { "battery" },
     read_only = false,
@@ -190,18 +190,29 @@ end
 
 -- Device-type detection (reg 0). 0x0600 / 0x06xx = HV three-phase
 -- storage per V105.3 page 5.
+-- host.modbus_read returns (nil, err) without raising when the read
+-- fails, so pcall reports success with a nil table. Indexing that table
+-- raised a Lua error in driver_poll on every poll until the rated power
+-- was known.
+local function read_block(addr, count, kind)
+    local ok, regs = pcall(host.modbus_read, addr, count, kind)
+    if not ok or type(regs) ~= "table" then return nil end
+    return regs
+end
+
 local function detect_hv()
-    local ok, regs = pcall(host.modbus_read, 0, 1, "holding")
-    if ok then
-        local v = regs[1]
-        is_hv = (v == 6) or (math.floor(v / 256) == 6)
-    end
+    local regs = read_block(0, 1, "holding")
+    local v = regs and regs[1]
+    if type(v) ~= "number" then return end
+    is_hv = (v == 6) or (math.floor(v / 256) == 6)
 end
 
 -- Rated inverter power from regs 20-21 (U32 LE × 0.1 W → W).
 local function read_rated_w()
-    local ok, regs = pcall(host.modbus_read, 20, 2, "holding")
-    if not ok then return 0 end
+    local regs = read_block(20, 2, "holding")
+    if regs == nil or type(regs[1]) ~= "number" or type(regs[2]) ~= "number" then
+        return 0
+    end
     return host.decode_u32_le(regs[1], regs[2]) * 0.1
 end
 
@@ -235,8 +246,8 @@ function driver_init(config)
     -- serial link may need to stabilise after inverter boot.
     local sn = nil
     for attempt = 1, 3 do
-        local ok_sn, sn_regs = pcall(host.modbus_read, 3, 8, "holding")
-        if ok_sn then
+        local sn_regs = read_block(3, 8, "holding")
+        if sn_regs then
             sn = host.decode_string(sn_regs, 1, 8)
             if sn and #sn > 0 then break end
         end
@@ -313,8 +324,28 @@ end
 -- driver_poll — FAST: battery power (590) + SoC (588) only.
 -- ---------------------------------------------------------------------
 
+-- Rated power that did not answer is asked for again with a growing gap
+-- (1, 2, 4 ... polls, at most RATED_RETRY_MAX_GAP), not on every poll: the
+-- host counts each failed read against the poll.
+local RATED_RETRY_MAX_GAP = 720
+local rated_retry_gap = 1
+local rated_retry_in = 0
+
+local function retry_rated_w()
+    if rated_w ~= 0 then return end
+    if rated_retry_in > 0 then
+        rated_retry_in = rated_retry_in - 1
+        return
+    end
+    rated_w = read_rated_w()
+    if rated_w == 0 then
+        rated_retry_gap = math.min(rated_retry_gap * 2, RATED_RETRY_MAX_GAP)
+        rated_retry_in = rated_retry_gap - 1
+    end
+end
+
 function driver_poll()
-    if rated_w == 0 then rated_w = read_rated_w() end
+    retry_rated_w()
 
     -- One small FC03 read: 587..590 (4 regs) covers SoC (588) and
     -- battery output power (590) with the V/hole regs in between. A

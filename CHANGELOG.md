@@ -18,6 +18,297 @@ field whose register did not answer is left out, never sent as 0, so the
 driver leaves `invented-number-baseline.json`. Field names, scales and
 registers are unchanged.
 
+### saj 1.4.0: the pack when the BMS block reads zero, and HS3
+
+Some H2-family firmware leaves the whole BMS block at zero (BatNum =
+BatOnline = Bat1SOC = 0) while a pack is fitted and running, so the driver
+reported no battery at all. When the BMS block says "no pack" or does not
+answer, the driver now asks the inverter's own DC side: a battery voltage at
+0x4069 of at least 40 V counts as a pack (48 V is the lowest nominal pack on
+this family; PV-only and AS2 read 0 V). Battery power still comes from
+0x40A6, SoC from BatEnergyPercent (0x406F, 0.01 %), current from 0x406A and
+temperature from 0x406E. The BMS current limits live in the block that reads
+zero, so this path reports no available charge or discharge. A new metric
+`saj_battery_from_inverter` says which path found the pack. With a working
+BMS block nothing changes and 0x4069 is never read.
+
+HS3 joins `tested_models`: it speaks the same map. Reading was checked on a
+live HS3 on 2026-12-05 with this Lua under another host (EnergyWizard), not
+on an FTW site: BMS block 0xA000..0xA00C all zero, inverter side 449.0 V,
+0.02 A, BatEnergyPercent 77.80 % against 77.83 % in Home Assistant; PV and
+battery power matched too. The H2 values in the driver comment (451.7 V,
+-1.29 A, 10.2 %, -528 W) are from a second live site. Read-only; no control
+changes.
+
+### deye-svk 0.2.4
+
+A Modbus read that fails returns `(nil, err)` without raising, so `pcall`
+reports success with a nil table. `detect_hv`, `read_rated_w` and the serial
+number read in `driver_init` indexed that table. `read_rated_w` also runs from
+`driver_poll` while the rated power is unknown, so a site whose registers 20-21
+did not answer raised a Lua error in every poll and never reported its
+battery. All three reads now treat a nil table as a failed read: the model
+stays LV, a missing serial number makes `driver_init` return false as
+intended, and the rated power stays 0 and is asked for again with a growing
+gap (1, 2, 4 ... polls, at most 720) rather than on every poll, so the failed
+read does not count against each poll. Registers and
+fields are unchanged.
+
+Seen on one installation running this driver outside FTW (48 errors in 48
+hours, every poll); fixed there by the same change and running since
+2026-11-12. Covered by a harness test that fails on 0.2.3.
+
+### heishamon 0.8.2
+
+Add an optional `control: false` to the driver config. The driver then stays
+read-only: the metrics still arrive, `DRIVER.controls` is empty, and
+`driver_command` never publishes `Z1_Heat_Request_Temp`, so Home Assistant or
+the pump's own controller keeps the heat curve offset. Without the option
+nothing changes. `control` also accepts `0`, `"false"`, `"no"` and `"off"` for
+configs that arrive as strings. Registers and fields are unchanged. Covered by
+a harness test only; not yet checked on hardware.
+
+### wiser_room 0.1.0
+
+New read-only driver for one room of a Schneider Electric / Drayton Wiser
+heating hub over its local HTTPS API, one instance per room, so FTW's
+thermal twin gets each room's own heat input rather than one shared
+figure. It reports air and floor temperature (both declared as
+space-heat sensors), setpoint, demand, relay state, whether the
+thermostat regulates on the floor, and, with the owner's `power_w`, an
+estimated heat input that is 0 while the floor limit holds the output
+off. The hub-wide view stays in `wiser_heat`.
+
+### ctc_ecozenith 0.2.0
+
+Optional estimates from the owner's own figures, all off without them. With
+`compressor_input_w` at `compressor_rps` the driver reports `hp_power_w`
+(compressor scaled by speed plus the immersion heaters it reads),
+`hp_cop_estimate` from FTW's planner model, and `space_heat_w` and
+`dhw_heat_w` split by the controller's status, with nothing emitted in a
+state whose heat it cannot place. With `house_heat_w_per_k` and
+`house_ref_c` it reports `house_heat_w` from the heating system's flow
+temperature, the steadier signal for a house whose tank sits between the
+compressor and the loops. Still read-only.
+
+### lk_arc 0.1.1
+
+A paired thermostat the gateway has not heard from since it started reads
+temperature 0 with battery 255 and signal 127. The driver emitted that as
+0.0 °C and a signal of 127 dBm; it now emits no temperature, humidity or
+signal for it, and a real 0.0 °C with a battery and signal is still a
+reading. Seen after gateway restarts on firmware 0.53.0 and 0.54.0.
+
+### myuplink 1.2.5
+
+Omit unavailable NIBE temperatures, including the raw `-32768` marker and
+the converted `-3276.8` value. Skip missing or invalid readings without
+substituting zero. Keep measured zero and valid negative readings.
+
+### home_assistant_charger 0.1.0
+
+New driver for any charger Home Assistant already reads and steers through
+its own integration, such as a myenergi zappi, Easee, go-e or Wallbox. One
+Home Assistant automation publishes the charger's power, cable, charging
+state, session energy and the current it is set to give; a second one turns
+FTW's order into the integration's own service calls. FTW holds no Home
+Assistant token. docs/home-assistant-charger.md has both automations, for a
+zappi and for a charger that takes a current.
+
+An order becomes whole amps per phase, rounded down, never above the
+charger's configured maximum or Core's caps, and a stop below 6 A. A charger
+that only starts and stops, such as a zappi in Fast and Stopped, runs with
+`on_off` and gets its full current only when the order is at least `max_a`
+x 230 V per phase and the fuse caps allow `max_a`. While Core keeps ordering,
+an order the charger has not taken is sent again after 30 s, three times at
+most, then reported as stalled. A resume repeats an order at most 30 s old,
+and otherwise starts at the least current the last cap allows. Stand-down
+stops the charger and returns true once it reads back 0 A; release hands it
+back only when FTW ordered it in this run. A reading Home Assistant took
+more than 180 s ago is dropped. Control is on and `experimental`: it is
+tested with the Lua harness and has not run against a charger.
+
+### myenergi_zappi 0.1.0
+
+New driver for the myenergi zappi through myenergi's cloud API, with the hub
+serial and an API key from myaccount.myenergi.com. A zappi has no local API.
+It reads power, cable, charging state, session energy and voltage every 15
+seconds. The paths and fields come from the MIT-licensed pymyenergi, which
+the Home Assistant integration uses.
+
+myenergi's API sets a charge mode, not a current. FTW therefore starts the
+zappi in Fast at its full current, `max_a`, only when Core's order is at
+least `max_a` x 230 V per phase and the fuse caps allow `max_a`, and sets
+Stopped otherwise. Give the loadpoint the steps 0 and `max_a` x 240 V x
+phases. A resume repeats an order at most 30 s old, and otherwise starts
+Fast only when the last cap allows it. Stand-down sets Stopped. Release acts
+only when FTW ordered the zappi in this run, and hands back Eco or Eco+ when
+the zappi was in one at the start, or `release_mode`.
+
+The host has no MD5, so the driver carries one for the Digest sign-in. Its
+arithmetic is checked against Python's hashlib on 32-bit Lua and on
+gopher-lua v1.1.2, and against RFC 2617 for the Digest response. The driver
+emits once the zappi's last report to myenergi has moved, and stops when it
+stays the same for five minutes; that rests on the zappi reporting every few
+minutes, which a field run must confirm. Control is on and `experimental`:
+it has not run against a zappi.
+
+### lk_arc 0.1.0
+
+New read-only driver for the LK Systems LK Arc underfloor heating gateway
+over Modbus TCP, from LK's published register list. Per zone it reports
+room temperature, humidity, setpoint, override state, thermostat battery
+and signal strength, and how many of the zone's actuators are open. Zones
+are found from their thermostat address and re-checked every half hour;
+the addresses themselves are never emitted.
+
+A register that fails three polls in a row waits for that half-hourly scan.
+A poll in which nothing answered, as when another client holds the
+gateway's one connection, brings the scan forward to five polls, so the
+readings come back within about five minutes.
+
+It ran on one LK Arc gateway (software 0.53.0) with three zones: as a
+configured FTW driver for ten minutes on 10 November 2026, and, the owner
+reports, feeding zone 1 to FTW's heat shadow run for 11 days from 21
+November (srcfl/ftw#2041). The status stays `experimental`. It is read-only
+because FTW does not control underfloor zones yet.
+
+### wiser_heat 0.1.0
+
+New read-only driver for the Schneider Electric / Drayton Wiser heating hub
+over its local HTTPS API. It reports each room's temperature, setpoint,
+demand and output state, each floor thermostat's floor sensor temperature
+and floor limits, each smoke alarm's temperature, and each heating channel's
+demand and relay state, from one GET of `/data/domain/` per minute. The hub's secret is a
+masked config value, and its self-signed certificate is pinned with
+`tls_pin_sha256`. A floor thermostat's floor temperature is kept while its floor limit
+holds the output off (`Output_Thermal_Limit`), and
+`heating_actuator_<id>_floor_limit_active` says so.
+
+A room with nothing assigned reports -32768 and a setpoint of -20.0 °C, and
+neither is emitted. A device the hub shows as offline has its temperature
+left out, since the hub would keep serving the last value.
+
+A floor thermostat in a floor-control preset makes the room's temperature the
+floor's, so `room_<id>_temp_is_floor` says whether a room temperature is floor
+or air. Checked on a Renova CFMT 16 A in presets P8 and P6. The hub reports
+the configured floor sensor type but cannot see the probe: a 15 kOhm probe
+set as 10 kOhm read about 9 °C low. The driver logs the type when it changes.
+
+A floor thermostat measures no power, so the owner can state its load per
+actuator, as `rated_w` or as `area_m2` times `w_per_m2` (default 110 W/m²).
+The driver then emits `heating_actuator_<id>_power_est_w`, the load times the
+room's demand: the average draw over the relay's cycle. It is a metric, not a
+power stream, so it never enters a measured site balance.
+
+It ran in FTW on one Wiser Hub R gen 2 (firmware 4.50.4) with three Renova
+CFMT floor thermostats, through `POST /api/drivers/test` on 10 and 11
+November 2026, and the owner reports FTW's heat shadow run reading those
+floors from 21 November (srcfl/ftw#2041). Radiator valves and room stats
+were not seen, so the status stays `experimental`. Schneider publishes no
+document for the local API. The setup text says what to do when the hub's
+certificate changes and the pin refuses it. It is read-only because FTW does
+not control Wiser rooms yet.
+
+### ctc_ecozenith 0.1.0
+
+New read-only driver for the CTC EcoZenith i250/i255 controller over Modbus
+TCP (CTC's BMS register list). It reports outdoor, flow, flow setpoint, return, radiator,
+heat-pump in/out and hot-water temperatures, compressor speed and status,
+immersion heater power, and the heat curve's room setting, inclination and
+adjustment. A room temperature is reported only when a room sensor is fitted.
+The controller has no register for the compressor's electrical input, so the
+driver reports no `hp_power_w`.
+
+The controller does not answer an address it lacks; the request just times
+out. The driver therefore reads only registers CTC lists for the i250. One
+that stops answering for three polls is retried less and less often, at most
+every 10 minutes, and never given up for good: the controller also refuses
+reads while another client holds its connection.
+
+It ran in FTW on one EcoZenith i255 (display software 2024-07-19) on 10 and
+11 November 2026. The back-off is tested in the harness only, and nothing has
+run on an i250, so the status stays `experimental`. It is read-only because
+FTW does not control this pump yet.
+
+### sonnen 2.1.0
+
+The driver can set sonnenBatterie charge and discharge power. It needs FTW's
+`host.http_put`: sonnen changes its operating mode only through
+`PUT /api/v2/configurations`, and answers PATCH and POST there with 404.
+Without that function, or without `capabilities.http.allow_write`, the
+driver refuses commands and keeps reporting telemetry. On an FTW without
+`host.http_put` it says so at start and writes nothing on any path.
+
+- A battery command puts the unit in manual mode (`EM_OperatingMode` 1) and
+  posts `/setpoint/charge/<W>` or `/discharge/<W>`, limited to the unit's
+  `IC_InverterMaxPower_w` and an optional `max_power_w` set by the owner. If the
+  unit has left manual mode, the driver enters it again once and retries.
+- A manual setpoint holds until it is replaced. Without a battery command for
+  60 s, the driver clears the setpoint and returns the unit to the automatic
+  mode it ran before. That mode is self-consumption (2) or time-of-use (10).
+  Default mode and `deinit` do the same and read the mode back. At start, the
+  driver clears a manual setpoint other than 0 that a stopped FTW left
+  behind. It leaves a manual mode with setpoint 0 alone, because that may be
+  the owner's idle and moves no power. After three handovers the unit
+  refuses, the unprompted paths stop writing; an unreachable unit does not
+  count toward the three. A setpoint the unit takes afterwards re-arms them.
+- Every control session starts with a confirmed `PUT`. `host.http_post` is
+  not gated by `allow_write`, so without write access the driver posts
+  nothing, even when the unit already reports manual mode.
+- `{"error": ...}` replies, such as a wrong token's `Unauthorized`, are failed
+  reads, not `w = 0`.
+- Emits `control_power_w` and `control_power_observed_at` from
+  `/latestdata` for control feedback. It emits `setpoint_w` only after the
+  driver's own setpoint `POST` was confirmed in this session and a fresh read
+  confirms manual mode. In the automatic modes `SetPoint_W` is the unit's
+  own load-following target (1255 W was seen in self-consumption), not a
+  command. In a manual mode the driver has not yet written, it is what the
+  unit held before; the first poll after start reported -1622 and -942 W. A
+  `/configurations` reply without `EM_OperatingMode` is a failed read, so no
+  decision rests on a mode from an earlier read.
+
+None of these safeguards runs when FTW itself is gone. The HIL gate for host
+loss while the unit holds a manual setpoint is still open.
+
+### ferroamp 2.2.0: the EnergyHub limit, measured delivery, power per ESO
+
+The EnergyHub refuses a setpoint above its limit ("Max allowed power level is
+18000.0 W.") and keeps its old one. On a three-ESO site an up-scaled 24 kW
+charge was refused 972 times in a week and held the pack near 8.9 kW for half
+an hour. The driver now learns the limit from the refusal, or takes it from
+config `ehub_max_w`, and never sends more.
+
+The same site showed that N_eso / N_active is a guess. With one ESO at its
+limit (faultcode 520) the other two gave half the on-wire setpoint, not two
+thirds, so the pack reached about 75% of target; a tapering unit still counted
+as active left it at 82%. Core anchors its slew on measured battery power, so
+the shortfall became a fixed gap. The driver now measures delivery: three
+seconds after a command it moves the scale halfway towards on-wire /
+delivered, and straight down on over-delivery. It starts from the
+N_eso / N_active estimate, stays within [1, min(2.0, estimate x 1.5)], starts
+only on a shortfall above 5% and forgets on a refused command, a direction
+flip, idle or stale data. Multi-ESO sites also report `eso_<id>_w`,
+`eso_<id>_soc` and `eso_<id>_faultcode`. The pplim commands are unchanged.
+
+### solaredge_pv 1.2.3, solaredge_legacy 0.3.4: the serial number after a late start
+
+FTW Core keys a device on its serial number, and its saved forecast receipt
+holds it. Both drivers read the serial before the Model 103 block and, after
+three misses, never again until restart. An inverter asleep at start-up, or
+held by another Modbus client, used up those three chances while answering
+nothing, so the device stayed known only by its address and Core's forecast
+identity check stayed pending. In the field this held back a site's load
+forecast for 12 hours and its load model for a week.
+
+The serial is now read last in a poll, and only in one whose Model 103 block
+answered, so a sleeping inverter costs it nothing. After three misses on a
+device that does answer, the serial is asked again every five minutes rather
+than never: one failed read in sixty polls while it keeps refusing. The first
+answer reports it and clears the count. Reading it last means a timeout there
+cannot make the host skip the poll's other reads during its reconnect
+backoff. No other register's read changed.
+
 ### deye-svk 0.2.3
 
 A poll where the SoC read fails left `bat_soc` nil, and the energy headroom

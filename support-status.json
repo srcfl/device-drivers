@@ -317,6 +317,27 @@
     },
     {
       "catalog_source": true,
+      "catalog_version": "0.2.0",
+      "driver_id": "ctc_ecozenith",
+      "targets": {
+        "blixt-l1": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        },
+        "ftw-core": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        }
+      }
+    },
+    {
+      "catalog_source": true,
       "catalog_version": "0.3.4",
       "driver_id": "ctek",
       "targets": {
@@ -380,7 +401,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.3",
+      "catalog_version": "0.2.4",
       "driver_id": "deye-svk",
       "targets": {
         "blixt-l1": {
@@ -485,7 +506,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.1.2",
+      "catalog_version": "2.2.0",
       "driver_id": "ferroamp",
       "targets": {
         "blixt-l1": {
@@ -737,7 +758,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.8.1",
+      "catalog_version": "0.8.2",
       "driver_id": "heishamon",
       "targets": {
         "blixt-l1": {
@@ -760,6 +781,27 @@
       "catalog_source": true,
       "catalog_version": "1.1.2",
       "driver_id": "hello",
+      "targets": {
+        "blixt-l1": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        },
+        "ftw-core": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        }
+      }
+    },
+    {
+      "catalog_source": true,
+      "catalog_version": "0.1.0",
+      "driver_id": "home_assistant_charger",
       "targets": {
         "blixt-l1": {
           "hil": "not_recorded",
@@ -926,6 +968,27 @@
     },
     {
       "catalog_source": true,
+      "catalog_version": "0.1.1",
+      "driver_id": "lk_arc",
+      "targets": {
+        "blixt-l1": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        },
+        "ftw-core": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        }
+      }
+    },
+    {
+      "catalog_source": true,
       "catalog_version": "1.1.2",
       "driver_id": "mennekes",
       "targets": {
@@ -947,7 +1010,28 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.2.4",
+      "catalog_version": "0.1.0",
+      "driver_id": "myenergi_zappi",
+      "targets": {
+        "blixt-l1": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        },
+        "ftw-core": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        }
+      }
+    },
+    {
+      "catalog_source": true,
+      "catalog_version": "1.2.5",
       "driver_id": "myuplink",
       "targets": {
         "blixt-l1": {
@@ -1220,7 +1304,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.3.0",
+      "catalog_version": "1.4.0",
       "driver_id": "saj",
       "targets": {
         "blixt-l1": {
@@ -1472,7 +1556,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.3.3",
+      "catalog_version": "0.3.4",
       "driver_id": "solaredge_legacy",
       "targets": {
         "blixt-l1": {
@@ -1493,7 +1577,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.2.2",
+      "catalog_version": "1.2.3",
       "driver_id": "solaredge_pv",
       "targets": {
         "blixt-l1": {
@@ -1598,7 +1682,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.0.4",
+      "catalog_version": "2.1.0",
       "driver_id": "sonnen",
       "targets": {
         "blixt-l1": {
@@ -1831,6 +1915,48 @@
       "catalog_source": true,
       "catalog_version": "1.1.0",
       "driver_id": "wallbox",
+      "targets": {
+        "blixt-l1": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        },
+        "ftw-core": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        }
+      }
+    },
+    {
+      "catalog_source": true,
+      "catalog_version": "0.1.0",
+      "driver_id": "wiser_heat",
+      "targets": {
+        "blixt-l1": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        },
+        "ftw-core": {
+          "hil": "not_recorded",
+          "historical_signed_beta_version": null,
+          "legacy_parity": "not_assessed",
+          "note": "",
+          "target_conformance": "not_assessed"
+        }
+      }
+    },
+    {
+      "catalog_source": true,
+      "catalog_version": "0.1.0",
+      "driver_id": "wiser_room",
       "targets": {
         "blixt-l1": {
           "hil": "not_recorded",

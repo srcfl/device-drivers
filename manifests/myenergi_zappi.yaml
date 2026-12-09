@@ -1,0 +1,33 @@
+name: "myenergi_zappi"
+version: "0.1.0"
+tier: community
+author: "Sourceful Labs AB"
+protocol: http
+connectivity: cloud
+setup: [vendor_portal]
+ders: [ev]
+control: true
+tested_devices:
+  - manufacturer: "myenergi"
+    model_family: "zappi"
+    variants: [zappi v2, zappi Wi-Fi]
+    regions: []
+    firmware_versions: ""
+    notes: "Through myenergi's cloud API with the hub serial and an API key from myaccount.myenergi.com; a zappi has no local API. Reads power, cable, charging, session energy and voltage. myenergi's API sets a charge mode, not a current, so FTW starts the zappi in Fast at its full current (max_a) and stops it, and hands Eco or Eco+ back on release. Give the loadpoint the steps 0 and max_a x 240 V x phases. A hub on a server other than s18.myenergi.net needs host: in the config. Written from pymyenergi and myenergi's support pages and tested with the Lua harness; not yet run against a zappi."
+    min_driver_version: "0.1.0"
+upstream_docs:
+  - url: "https://raw.githubusercontent.com/CJNE/pymyenergi/master/pymyenergi/zappi.py"
+    title: "pymyenergi zappi status fields and mode endpoint (community, MIT)"
+    kind: api_docs
+    url_stability: stable
+  - url: "https://raw.githubusercontent.com/CJNE/pymyenergi/master/pymyenergi/connection.py"
+    title: "pymyenergi Digest sign-in and server discovery (community, MIT)"
+    kind: api_docs
+    url_stability: stable
+min_host_version: "2.0.0"
+size_bytes: 29337
+dkb_id: "myenergi_zappi"
+sha256: "7bc9b86bc126fde255bd44803f02128ad5d67ac7144504fa8a86a580f9d26920"
+signature: ""
+
+bytecode_sha256: ""

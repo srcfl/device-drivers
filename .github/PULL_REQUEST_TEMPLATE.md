@@ -33,6 +33,5 @@ read-only change.
 
 ## Checks
 
-- [ ] Commits include `Signed-off-by`.
 - [ ] `make test-driver ID=<id>`
 - [ ] `make check`

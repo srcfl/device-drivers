@@ -85,9 +85,11 @@ class TestHttpErrorHandling:
         )
 
     def test_uses_host_http_get(self, driver_name):
-        """HTTP drivers must use host.http_get for data access."""
+        """HTTP drivers must use host.http_get for data access, or
+        host.http_request where they need the reply's status and headers,
+        as for a Digest sign-in."""
         code = read_driver(driver_name)
-        assert 'host.http_get' in code, \
+        assert 'host.http_get' in code or 'host.http_request' in code, \
             f"{driver_name}: http driver does not call host.http_get"
 
 

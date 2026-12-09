@@ -51,8 +51,7 @@ on its own; someone moves the pin and runs FTW's `scripts/sync-bundled-drivers.s
 
 **A promoted driver drops its exemption the moment it is edited.**
 `drivers/tests/conftest.py` decides byte-identity by content, so a fixed driver
-rejoins every catalog convention at once. See `AGENTS.md` for what to do when
-that fails a check.
+rejoins every catalog convention at once.
 
 Some promoted drivers call host functions the contract does not cover, listed
 under `pending` in `spec/host-api-profile.json` — the `ws_*` and `tcp_*`
