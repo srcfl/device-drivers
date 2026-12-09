@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### saj 1.4.0: the pack when the BMS block reads zero, and HS3
+
+Some H2-family firmware leaves the whole BMS block at zero (BatNum =
+BatOnline = Bat1SOC = 0) while a pack is fitted and running, so the driver
+reported no battery at all. When the BMS block says "no pack" or does not
+answer, the driver now asks the inverter's own DC side: a battery voltage at
+0x4069 of at least 40 V counts as a pack (48 V is the lowest nominal pack on
+this family; PV-only and AS2 read 0 V). Battery power still comes from
+0x40A6, SoC from BatEnergyPercent (0x406F, 0.01 %), current from 0x406A and
+temperature from 0x406E. The BMS current limits live in the block that reads
+zero, so this path reports no available charge or discharge. A new metric
+`saj_battery_from_inverter` says which path found the pack. With a working
+BMS block nothing changes and 0x4069 is never read.
+
+HS3 joins `tested_models`: it speaks the same map. Reading was checked on a
+live HS3 on 2026-12-05 with this Lua under another host (EnergyWizard), not
+on an FTW site: BMS block 0xA000..0xA00C all zero, inverter side 449.0 V,
+0.02 A, BatEnergyPercent 77.80 % against 77.83 % in Home Assistant; PV and
+battery power matched too. The H2 values in the driver comment (451.7 V,
+-1.29 A, 10.2 %, -528 W) are from a second live site. Read-only; no control
+changes.
+
 ### deye-svk 0.2.4
 
 A Modbus read that fails returns `(nil, err)` without raising, so `pcall`
