@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### solis_string 1.1.4
+
+1.1.3 gave up on its power block (3004-3009) after three misses, like an
+optional block, then sent 0 W until the driver restarted. An inverter that
+went quiet for three polls, at night or while the link was down, would read
+0 W from then on. An owner on an S5-GC20K found it in the code after two
+outages, both right after an FTW restart.
+
+The power block is now asked on every poll. While it is silent the driver
+sends nothing, so FTW sees no reading rather than a false 0 W. The detail
+blocks (3021, 3033, 3040) keep the three-try rule, are not asked while the
+power block is silent, and get three fresh tries when it answers again. A
+field whose register did not answer is left out, never sent as 0, so the
+driver leaves `invented-number-baseline.json`. Field names, scales and
+registers are unchanged.
+
 ### saj 1.4.0: the pack when the BMS block reads zero, and HS3
 
 Some H2-family firmware leaves the whole BMS block at zero (BatNum =
