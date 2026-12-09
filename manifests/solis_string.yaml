@@ -15,9 +15,9 @@ tested_devices:
     notes: "Solis non-hybrid PV inverters via Modbus TCP."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 7453
+size_bytes: 7364
 dkb_id: "solis_string"
-sha256: "edef0b77350ae727be2ddf0f7f8a5fa6609d5d12d91b5387ce6760089d6b87b7"
+sha256: "a55c6b07629ead58976a4e0a0efd5499c1bfa55925bc1d7e0782474a174273c0"
 signature: ""
 
 bytecode_sha256: ""

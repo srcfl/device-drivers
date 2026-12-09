@@ -57,14 +57,13 @@ local POWER_BLOCK = 3004
 -- be a slow link, then leave the block alone.
 --
 -- The power block is asked on every poll. When it does not answer, the
--- inverter is down -- a string inverter sleeps when the sun is gone -- and
--- the driver sends nothing, which is the truth. Version 1.1.3 gave up on it
--- after three misses like a detail block and then sent 0 W until a restart,
--- so an inverter that slept through the night read 0 W all the next day.
+-- inverter or the link is down, and the driver sends nothing, which is the
+-- truth. Version 1.1.3 gave up on it after three misses like a detail block
+-- and then sent 0 W until the driver restarted.
 --
 -- While the power block is down, the detail blocks are not asked, and their
--- misses are forgotten: a sleeping inverter says nothing about which blocks
--- it has. They get three fresh tries once it answers again.
+-- misses are forgotten: an inverter that does not answer says nothing about
+-- which blocks it has. They get three fresh tries once it answers again.
 local GIVE_UP_AFTER = 3
 local read_failures = {}
 local power_down = false

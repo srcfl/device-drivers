@@ -4,11 +4,11 @@
 
 ### solis_string 1.1.4
 
-A Solis string inverter that slept through the night read 0 W all the next
-day. The inverter stops answering Modbus when the sun is gone, and 1.1.3
-gave up on its power block (3004-3009) after three misses, like an optional
-block, then sent 0 W until the driver restarted. An owner reported it on an
-S5-GC20K.
+1.1.3 gave up on its power block (3004-3009) after three misses, like an
+optional block, then sent 0 W until the driver restarted. An inverter that
+went quiet for three polls, at night or while the link was down, would read
+0 W from then on. An owner on an S5-GC20K found it in the code after two
+outages, both right after an FTW restart.
 
 The power block is now asked on every poll. While it is silent the driver
 sends nothing, so FTW sees no reading rather than a false 0 W. The detail

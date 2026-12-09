@@ -1,10 +1,10 @@
-"""solis_string: a sleeping inverter comes back, and a failed read is never 0.
+"""solis_string: a silent inverter comes back, and a failed read is never 0.
 
-A Solis string inverter stops answering Modbus when the sun is gone. Up to
-1.1.3 the driver treated its power block 3004-3009 like any optional block:
-three misses and it stopped asking until a restart, then sent 0 W. So an
-inverter that slept through the night read 0 W all the next day. An owner
-reported it on an S5-GC20K.
+Up to 1.1.3 the driver treated its power block 3004-3009 like any optional
+block: three misses and it stopped asking until a restart, then sent 0 W.
+An inverter that went quiet for three polls, at night or while the link was
+down, would read 0 W from then on. An owner on an S5-GC20K found it in the
+code after two outages, both right after an FTW restart.
 
 Now the power block is asked on every poll and the driver sends nothing while
 it is silent. The detail blocks (3021, 3033, 3040) keep the three-try rule
@@ -110,14 +110,14 @@ end
     return polls
 
 
-def test_inverter_that_slept_reports_again_in_the_morning() -> None:
-    night, day = ALL_BLOCKS, ()
-    polls = run([night] * 6 + [day] * 2)
+def test_inverter_that_went_quiet_reports_again() -> None:
+    silent, day = ALL_BLOCKS, ()
+    polls = run([silent] * 6 + [day] * 2)
 
     for p in polls[:6]:
         assert p["emits"] == 0, "a silent inverter must not read as 0 W"
         assert p["metrics"] == {}
-        assert p["reads"] == [POWER], "detail blocks are not asked at night"
+        assert p["reads"] == [POWER], "detail blocks are not asked while it is silent"
 
     for p in polls[6:]:
         assert p["emits"] == 1
