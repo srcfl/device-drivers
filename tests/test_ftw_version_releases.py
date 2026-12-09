@@ -19,7 +19,7 @@ from ftw_repository import (  # noqa: E402
     version_release_tag,
     version_release_url,
 )
-from ftw_version_releases import _entries  # noqa: E402
+from ftw_version_releases import _entries, release_target  # noqa: E402
 from test_ftw_repository import (  # noqa: E402,F401
     KEY_ID,
     build,
@@ -157,3 +157,13 @@ def test_publish_uploads_version_releases_before_the_manifest() -> None:
         assert "release delete" not in text
         assert "delete-asset" not in text
         assert "--method DELETE" not in text
+
+
+def test_older_artifacts_tag_the_commit_doing_the_copy(monkeypatch) -> None:
+    driver = {"source_commit": "a" * 40}
+    monkeypatch.setenv("GITHUB_SHA", "b" * 40)
+    assert release_target(driver) == "b" * 40
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+    assert release_target(driver) == "a" * 40
+    monkeypatch.delenv("GITHUB_SHA")
+    assert release_target(driver) == "a" * 40
