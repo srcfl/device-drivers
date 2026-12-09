@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### easee_cloud 1.5.2
+
+A mid-session 1Φ↔3Φ flip no longer resumes the charger in the command that
+paused it. Easee applies a new `phaseMode` only when the session restarts,
+and the cloud queues commands, so the resume reached the charger before its
+contactor opened and the session kept its phase count. On an Easee Home with
+a Tesla, `phaseMode=3` was written mid-session and the car drew 15 A on one
+phase for hours until the owner paused and resumed in the Easee app.
+erikarenhill found this and wrote the fix in #159; this ports it to the
+SignalR and REST data path.
+
+After a flip pause, a later `ev_set_current` resumes once a poll the driver
+accepts shows the charger not charging, with an op_mode that arrived after
+the pause and that Easee recorded after every op_mode and power reading the
+driver held at the pause. A charger that was not charging at the pause needs
+only one such reading after it. op_mode 0, a failed or rejected poll, a stale
+REST reply and a late stream message do not count. Without that proof the
+wait ends after 90 s: the driver resumes as before and warns that the new
+phase count may not take effect. `ev_start`, `ev_pause`, `ev_resume` and the
+stand-down end the wait, and a second flip restarts it. While the resume
+waits, a 6 A start boost waits too, and a streaming driver reads REST on the
+next poll. Without a phase flip the auto-resume is unchanged. Covered by
+harness tests only; not yet verified on hardware.
+
 ### heishamon 0.8.2
 
 Add an optional `control: false` to the driver config. The driver then stays

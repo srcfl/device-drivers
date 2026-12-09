@@ -29,7 +29,7 @@ DRIVER = {
   id           = "easee_cloud",
   name         = "Easee Cloud",
   manufacturer = "Easee",
-  version      = "1.5.1",
+  version      = "1.5.2",
   protocols    = { "http" },
   capabilities = { "ev" },
   description  = "Easee Home/Charge via Cloud REST API. No local protocol needed.",
@@ -78,17 +78,8 @@ local last_amps_set = nil
 -- because we never sent resume_charging. We saw this in the field as
 -- "easee_a=6, easee_chg=false, ev_w=0, reason=100/52" stuck states.
 local paused_state = false
-
--- A mid-session phase flip only takes effect when the charger restarts
--- the session. resume_charging in the same driver_command continues that
--- session, so the new phaseMode never latches. Field case, Easee Home +
--- Tesla: phaseMode=3 was written mid-session and the car drew 15 A on one
--- phase for hours until a pause/resume in the Easee app. Hold the
--- auto-resume until a later poll shows charging has stopped.
-local phase_flip_awaiting_stop = false
-local phase_flip_pause_ms = nil
-local last_poll_ms = nil
-local last_poll_charging = nil
+-- After a mid-session phase flip the auto-resume also waits for the charger
+-- to stop; see "Phase flip hold" below.
 
 -- command_stalled_since_ms tracks when we last wrote a non-zero amps
 -- offer that did NOT translate into actual charging. Used to surface
@@ -1036,6 +1027,88 @@ local function clear_start_boost(hold_a)
     boost_spent = false
 end
 
+-- ---- Phase flip hold ----
+-- Easee applies a new phaseMode only when the session restarts. The driver
+-- used to pause, write phaseMode and resume in one ev_set_current. The cloud
+-- queues commands, so the resume reached the charger before the contactor
+-- opened and the session kept its phase count: on an Easee Home with a
+-- Tesla, phaseMode=3 was written mid-session and the car drew 15 A on one
+-- phase for hours until the owner paused and resumed in the Easee app
+-- (srcfl/device-drivers#159). Now the auto-resume after a flip pause waits
+-- for a later poll that proves the charger stopped (flip_stop_proved).
+--
+-- The wait is bounded so it cannot leave the car paused for good. A pause
+-- that reaches the charger opens the contactor within Easee's ~5-10 s round
+-- trip (see pick_phases), and while streaming a REST read confirms an
+-- unchanged state within REST_CONFIRM_MS; REST_FRESH_MS covers both. After
+-- that the auto-resume runs as it did before the hold, with a warning that
+-- the new phase count may not take effect.
+local FLIP_STOP_WAIT_MS = REST_FRESH_MS
+local flip_pause_ms = nil         -- host.millis() of the flip pause; nil while no resume waits
+local flip_mode_key = nil         -- source time of the op_mode the driver held at the pause
+local flip_newest_key = nil       -- newest source time of op_mode and power held at the pause
+local flip_pause_stopped = false  -- that op_mode, and the last accepted poll, were not charging
+local flip_stop_seen = false      -- the latest poll proved the stop
+local flip_last_state = nil       -- what the latest poll showed, for the timeout warning
+local flip_timeout_warned = false
+
+-- flip_stop_proved says whether this poll proves the charger stopped after
+-- the flip pause. The caller passes only a poll whose state was accepted:
+-- readable, the cloud hears the charger (state_problem refuses op_mode 0)
+-- and no REST read in it failed. Its op_mode must
+--   * not be 3 (charging) or 0 (the cloud lost the charger);
+--   * have arrived after the pause, by REST or the stream;
+--   * carry a source time no older than the op_mode held at the pause, so a
+--     stale REST reply or a late stream message cannot count.
+-- A charger known not to be charging at the pause has nothing to stop: its
+-- first such reading after the pause is enough. Otherwise the stop must be
+-- newer, on Easee's clock, than every op_mode and power reading the driver
+-- held at the pause: Easee's clock had passed those by then. The box's wall
+-- clock is not used. Its offset from Easee's is unknown, and a host with
+-- 32-bit numbers cannot compare Unix milliseconds to the second.
+local function flip_stop_proved(op_mode)
+    if type(op_mode) ~= "number" or op_mode == 0 or op_mode == 3 then return false end
+    local confirmed = observation_confirmed_ms[OBS_OP_MODE]
+    if not confirmed or confirmed <= flip_pause_ms then return false end
+    local key = source_time_key(latest_at[OBS_OP_MODE])
+    if not key or (flip_mode_key and key < flip_mode_key) then return false end
+    if flip_pause_stopped then return true end
+    return flip_newest_key == nil or key > flip_newest_key
+end
+
+-- arm_flip_hold starts the wait at a flip pause. A second flip restarts it:
+-- the stop must then come after the newer pause.
+local function arm_flip_hold()
+    local held = latest[OBS_OP_MODE]
+    flip_pause_ms = host.millis()
+    flip_mode_key = source_time_key(latest_at[OBS_OP_MODE])
+    flip_newest_key = flip_mode_key
+    if power_key and (flip_newest_key == nil or power_key > flip_newest_key) then
+        flip_newest_key = power_key
+    end
+    flip_pause_stopped = flip_mode_key ~= nil and type(held) == "number" and held ~= 0 and held ~= 3 and
+        last_op_mode ~= nil and last_op_mode ~= 3
+    flip_stop_seen, flip_last_state, flip_timeout_warned = false, nil, false
+    -- While streaming, REST confirms an unchanged state once a minute. Read
+    -- it on the next poll, so a charger that was not charging resumes soon.
+    rest_next_ms = 0
+end
+
+local function clear_flip_hold()
+    flip_pause_ms, flip_mode_key, flip_newest_key = nil, nil, nil
+    flip_pause_stopped, flip_stop_seen, flip_last_state, flip_timeout_warned = false, false, nil, false
+end
+
+-- flip_hold says whether the auto-resume may run: "none" without a flip
+-- pause, "stopped" once the latest poll proved the stop, "expired" after
+-- FLIP_STOP_WAIT_MS without that proof, otherwise "holding".
+local function flip_hold(now)
+    if flip_pause_ms == nil then return "none" end
+    if flip_stop_seen then return "stopped" end
+    if now - flip_pause_ms >= FLIP_STOP_WAIT_MS then return "expired" end
+    return "holding"
+end
+
 function driver_init(config)
     host.set_make("Easee")
 
@@ -1134,10 +1207,11 @@ function driver_init(config)
 end
 
 function driver_poll()
-    -- A failed poll leaves the charger state unknown. A prior stop
-    -- observation must not allow a phase-flip resume through that gap.
-    last_poll_ms = nil
-    last_poll_charging = nil
+    -- A phase flip's stop proof comes from the latest poll only. A poll that
+    -- fails or is not accepted leaves the charger state unknown, so an
+    -- earlier proof must not carry a resume through that gap.
+    flip_stop_seen = false
+    if flip_pause_ms ~= nil then flip_last_state = "no readable state" end
     if not charger_serial or not email then
         return 10000
     end
@@ -1161,7 +1235,7 @@ function driver_poll()
     local values, err, stamps
     if rest_due then values, err, stamps = get_observations(charger_serial) end
     local now = host.millis()
-    local rest_read = false
+    local rest_read, rest_failed = false, false
     if rest_due then
         local problem = err or state_problem(values)
         if not problem then
@@ -1197,6 +1271,7 @@ function driver_poll()
         end
         rest_next_ms = now + (problem and 10000 or REST_CONFIRM_MS)
         if problem then
+            rest_failed = true
             host.log("warn", "Easee: observations poll failed: " .. (err and redact_http_err(err) or problem))
             if not err then heard_ms = nil end
         end
@@ -1224,8 +1299,19 @@ function driver_poll()
     local session_wh = (obs[OBS_SESSION_ENERGY] or 0) * 1000  -- kWh → Wh
     local connected = (op_mode >= 2 and op_mode <= 6)
     local charging = (op_mode == 3)
-    last_poll_ms = host.millis()
-    last_poll_charging = charging
+    if flip_pause_ms ~= nil then
+        -- Streamed state stays accepted through a failed REST read; a stop
+        -- proof does not.
+        flip_stop_seen = not rest_failed and flip_stop_proved(op_mode)
+        if rest_failed then
+            flip_last_state = "a failed REST read"
+        elseif charging then
+            flip_last_state = "charging"
+        else
+            flip_last_state = (OP_MODE_LABELS[op_mode] or "unknown") ..
+                (flip_stop_seen and "" or ", not recorded after the pause")
+        end
+    end
     -- op_mode 0 is the sentinel Easee emits when the cloud hasn't heard
     -- from the unit recently. Anything else means the charger itself is
     -- responsive even when no car is plugged in.
@@ -1532,8 +1618,7 @@ function driver_command(action, power_w, cmd)
         local ok = post_command("/commands/start_charging")
         if ok then
             paused_state = false
-            phase_flip_awaiting_stop = false
-            phase_flip_pause_ms = nil
+            clear_flip_hold()
             resend_after_resume()
         end
         return ok
@@ -1541,8 +1626,7 @@ function driver_command(action, power_w, cmd)
         local ok = post_command("/commands/pause_charging")
         if ok then
             paused_state = true
-            phase_flip_awaiting_stop = false
-            phase_flip_pause_ms = nil
+            clear_flip_hold()
             -- Keep the 6 A order, not 0 A: Core's contactor cycle sends
             -- ev_resume after ev_pause with no new order in between.
             clear_start_boost(EASEE_MIN_A)
@@ -1552,8 +1636,7 @@ function driver_command(action, power_w, cmd)
         local ok = post_command("/commands/resume_charging")
         if ok then
             paused_state = false
-            phase_flip_awaiting_stop = false
-            phase_flip_pause_ms = nil
+            clear_flip_hold()
             resend_after_resume()
         end
         return ok
@@ -1581,20 +1664,29 @@ function driver_command(action, power_w, cmd)
             -- contactor while a session is charging: the phase count is only
             -- latched when a session (re)starts. So on a real mid-session flip
             -- pause first; the phaseMode write reconfigures, and the auto-
-            -- resume below re-closes the contactor only after a later poll
-            -- shows charging has stopped. resume_charging in this same call
-            -- would continue the session, so 1Φ→3Φ would never latch.
+            -- resume re-closes the contactor on the new phase count once a
+            -- later poll proves the charger stopped (see "Phase flip hold").
+            -- A resume in this same call would continue the session.
             -- Operator-confirmed: a manual pause+resume was the only thing
             -- that flipped 1Φ→3Φ. Skip on the first command of a session
             -- (last_sent_phases == nil) — there's no live contactor to
             -- recycle. 2026-05-30.
             if last_sent_phases ~= nil then
+                local flip = tostring(last_sent_phases) .. "→" .. tostring(requested_phases)
                 if post_command("/commands/pause_charging") then
                     paused_state = true
-                    phase_flip_awaiting_stop = true
-                    phase_flip_pause_ms = now_ms
-                    host.log("info", "Easee: pause to flip phaseMode " ..
-                        tostring(last_sent_phases) .. "→" .. tostring(requested_phases))
+                    arm_flip_hold()
+                    host.log("info", "Easee: pause to flip phaseMode " .. flip ..
+                        "; resume waits for a poll that shows the charger stopped")
+                elseif flip_pause_ms ~= nil then
+                    -- An earlier flip still waits. The charger may not have
+                    -- stopped yet, so the stop must come after this phaseMode.
+                    arm_flip_hold()
+                    host.log("warn", "Easee: pause to flip phaseMode " .. flip ..
+                        " failed; resume still waits for a poll that shows the charger stopped")
+                else
+                    host.log("warn", "Easee: pause to flip phaseMode " .. flip ..
+                        " failed; the new phase count may not take effect until the charger stops")
                 end
             end
             local pm_err = write_setting(charger_serial, {phaseMode = requested_phases})
@@ -1617,6 +1709,7 @@ function driver_command(action, power_w, cmd)
         end
 
         local amps = per_phase_amps(power_w, voltage, phases, max_a)
+        local hold = paused_state and flip_hold(now_ms) or "none"
         local write_a = amps
         local boosting = false
         local boost_end = nil
@@ -1635,9 +1728,11 @@ function driver_command(action, power_w, cmd)
                     write_a, boosting = START_BOOST_A, true
                 end
             elseif start_boost_enabled and not boost_spent and start_boost_fits(cmd, max_a) and
-                last_op_mode ~= nil and last_op_mode ~= 3 then
+                last_op_mode ~= nil and last_op_mode ~= 3 and hold ~= "holding" then
                 -- An unknown op_mode may be charging: after a driver reload
                 -- the car can already charge at 6 A before the first poll.
+                -- A held resume keeps the car from starting, so the boost
+                -- waits for the order that resumes.
                 write_a, boosting = START_BOOST_A, true
             end
         end
@@ -1678,19 +1773,21 @@ function driver_command(action, power_w, cmd)
             -- the new offer is > 0. Idempotent on the Easee side;
             -- a failure here doesn't fail the command (the offer
             -- itself succeeded, controller will retry next tick).
-            local flip_stopped = phase_flip_awaiting_stop
-                and last_poll_ms ~= nil
-                and phase_flip_pause_ms ~= nil
-                and last_poll_ms > phase_flip_pause_ms
-                and last_poll_charging == false
-            if amps > 0 and paused_state and (not phase_flip_awaiting_stop or flip_stopped) then
+            -- After a phase flip it waits for the charger to stop.
+            if amps > 0 and paused_state and hold ~= "holding" then
+                if hold == "expired" and not flip_timeout_warned then
+                    flip_timeout_warned = true
+                    host.log("warn", string.format(
+                        "Easee: no poll showed the charger stopped within %d s of the phase flip pause " ..
+                        "(latest: %s); resuming anyway, the new phase count may not take effect",
+                        math.floor(FLIP_STOP_WAIT_MS / 1000), flip_last_state or "no poll"))
+                end
                 if post_command("/commands/resume_charging") then
                     paused_state = false
-                    phase_flip_awaiting_stop = false
-                    phase_flip_pause_ms = nil
+                    clear_flip_hold()
                     resend_after_resume()
-                    host.log("info", "Easee: auto-resumed after pause (offer=" ..
-                        tostring(amps) .. " A)")
+                    host.log("info", "Easee: auto-resumed after pause (offer=" .. tostring(amps) .. " A" ..
+                        (hold == "stopped" and ", charger stopped after the phase flip" or "") .. ")")
                 end
             end
         elseif last_amps_set ~= nil and write_a < last_amps_set then
@@ -1716,6 +1813,9 @@ function driver_default_mode()
     end
     if post_command("/commands/pause_charging") then
         paused_state = true
+        -- The stand-down's own pause replaces a phase flip's; when Core
+        -- steers again, its order resumes as after any pause.
+        clear_flip_hold()
     end
     clear_start_boost(0)
     local err = write_setting(charger_serial, {dynamicChargerCurrent = 0})
