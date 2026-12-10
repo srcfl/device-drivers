@@ -321,6 +321,35 @@ answer reports it and clears the count. Reading it last means a timeout there
 cannot make the host skip the poll's other reads during its reconnect
 backoff. No other register's read changed.
 
+### foxess_h3_smart 0.12.2
+
+0.12.1 released remote control only for hold-at-zero. On the same
+1K5-HI-10-V1, after the 0.12.1 overlay restarted at 13:57, core was in
+self-consumption and asked for discharge, target −740 to −2889 W, never
+0. `foxess_hold_released` stayed 0, remote control stayed on, SoC was
+99%, and PV sat at 143–190 W and slid down while several kW of sun were
+available. Discharge used the same curtailed reading:
+`AC = last_pv_w × 0.977 + |target|`, so the PV term never came back.
+
+While the pack cannot take surplus (the 98% / 96% latch, or PV sitting
+on the last PV cap):
+
+- Hold still releases to self-use.
+- A discharge no larger than house load releases too. Self-use covers
+  the house and exports from a full pack, which is the same result, and
+  it takes the AC cap off the array.
+- A larger discharge (export / arbitrage) stays in remote control. Its
+  PV term is an upward-only probe: the greater of 800 W and half the
+  current reference, each poll the reading falls, sits on the offered
+  cap, or rises into that cap. A curtailed sample never pulls the
+  reference down. The probe stops at nameplate. Nameplate is not itself
+  the term — that would make the battery fill a 10 kW gap.
+- Charge is refused for the whole latch, not only at 99%, so a charge
+  command does not write a setpoint from curtailed PV.
+- An explicit curtail cap from core is still applied on top, unchanged.
+
+`foxess_pv_ref_w` is the PV term in use.
+
 ### foxess_h3_smart 0.12.1
 
 Hold-at-zero no longer curtails PV when the battery cannot store the
