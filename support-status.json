@@ -1304,7 +1304,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.1.2",
+      "catalog_version": "0.1.3",
       "driver_id": "saj-emanager",
       "targets": {
         "blixt-l1": {
