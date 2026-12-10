@@ -1,5 +1,5 @@
 name: "sofar"
-version: "2.2.0"
+version: "2.2.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -38,12 +38,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 10623
+size_bytes: 13123
 dkb_id: ""
-sha256: "3d46ca3533216cf1b5a2bda2992a9ea22d0923935234299b122e5233c72a111e"
+sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the inverter again after a silent start and leaves out fields whose register did not answer."

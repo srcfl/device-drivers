@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### sofar 2.2.1: the inverter after a silent start, no invented zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero, so a silent inverter looked like a site with no PV, an
+idle battery at 0 % and no grid flow.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when 1414 answered, the battery only
+when 1542 answered, the meter only when 530 answered.
+
 ### varta 1.1.3: the storage after a silent start, no zeros for missing values
 
 Every read went through a guard that left a register alone until restart
