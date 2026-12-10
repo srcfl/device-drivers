@@ -1,5 +1,5 @@
 name: "victron"
-version: "2.2.2"
+version: "2.2.3"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -43,15 +43,15 @@ tested_devices:
     notes: "Requires Venus OS with Modbus TCP enabled on GX device"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 9520
+size_bytes: 11712
 dkb_id: ""
-sha256: "c3c65384de9400e297710a8d9453c7205ea9b627865ff63bd9223213f7f672a8"
+sha256: "fc9a55328f9282b22c97d5e6727f26f68e867f96496c6f78558fa372237cd232"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the GX again after a silent start instead of waiting for a restart."
 
 upstream_docs:
   - url: "https://raw.githubusercontent.com/victronenergy/dbus_modbustcp/master/attributes.csv"

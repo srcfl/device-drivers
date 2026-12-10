@@ -1892,7 +1892,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.2.2",
+      "catalog_version": "2.2.3",
       "driver_id": "victron",
       "targets": {
         "blixt-l1": {

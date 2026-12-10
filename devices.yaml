@@ -2083,7 +2083,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2099,7 +2099,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2115,7 +2115,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2131,7 +2131,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2147,7 +2147,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
