@@ -328,14 +328,14 @@ drivers:
     size_bytes: 20433
     sha256: "905c49b1802352e4ef344440ac1051b08803411f4297ed506303022546b110d0"
   - name: "growatt"
-    version: "2.2.2"
+    version: "2.2.3"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 11978
-    sha256: "6e9bee48e0d1e851922b3d9fc6b29dcd3649f5cf4da5f5a4050c05969a7c06e8"
+    size_bytes: 13972
+    sha256: "a8effb939eec3070f5a898664c6f999d2d5c75c7b56f2ee2b9f1ab1e80337d51"
   - name: "hardybarth"
     version: "1.1.1"
     tier: community
