@@ -122,6 +122,14 @@ for _, c in ipairs(host._calls) do
   end
 end
 print("WRITES " .. writes)
+local first = "nil"
+for _, c in ipairs(host._calls) do
+  if c.func == "write" or c.func == "modbus_write" then
+    first = tostring(c.args[1]) .. "=" .. tostring(c.args[2])
+    break
+  end
+end
+print("FIRST " .. first)
 print("EPS_READS " .. eps_reads)
 print("EPS_COUNT " .. eps_count)
 print("EPS_KIND " .. eps_kind)
@@ -166,7 +174,8 @@ def test_eps_decodes_high_word_first_and_leaves_the_meter_alone():
 
     assert out["EPS_COUNT"] == "18"
     assert out["EPS_KIND"] == "holding"
-    assert out["WRITES"] == "0"
+    assert out["WRITES"] == "1"
+    assert out["FIRST"] == "46001=0"
     assert out["INV_EMITS"] == "1"
     assert out["GRID_STATE"] == "on_grid"
 

@@ -101,7 +101,7 @@ driver_command("battery", 0)
 driver_command("battery", 0)
 """)
     assert out["V1"] == "true"
-    assert out["RC"] == "nil"
+    assert out["RC"] == "0"
     assert out["SP"] == "nil"
     assert out["WRITES"] == "0"
     assert out["HELD"] == "1"
@@ -166,12 +166,15 @@ driver_command("battery", 0)
 driver_command("battery", 0)
 print("RC97 " .. tostring(host._modbus_registers.holding[46001]))
 """
+        + """
+host._millis_counter = host._millis_counter + 120000
+"""
         + state(3000, 96)
         + """
 driver_command("battery", 0)
 """
     )
-    assert out["RC97"] == "nil"
+    assert out["RC97"] == "0"
     assert out["RC"] == "1"
     assert out["SP"] == str(ac_of(3000))
     assert out["WRITES"] == "1"
@@ -244,5 +247,5 @@ print("STATE " .. tostring(r.device_state))
     assert out["STATUS"] == "accepted"
     assert out["CODE"] == "hold_released_self_use"
     assert out["STATE"] == "default"
-    assert out["RC"] == "nil"
+    assert out["RC"] == "0"
     assert out["WRITES"] == "0"

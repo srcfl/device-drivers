@@ -132,9 +132,17 @@
 -- surplus. A discharge does too, but only after it has been at least
 -- 200 W inside house load for 3 polls, and it stays released until
 -- the discharge has been at least 200 W outside house load for 12
--- polls (about a minute). That is what stopped the release/remote
--- flap when house load cycled through 0.7-2.2 kW around the target.
--- An explicit curtail cap is still applied on top.
+-- polls (about a minute). A discharge larger than 500 W that is
+-- already that far inside house load releases on the next poll.
+-- Near a full pack (SoC >= 96%), targets inside ±500 W are one mode.
+-- The driver keeps that mode for 120 s, so a core target flipping
+-- between 0 and +300–450 W, or a house load swinging 1.2–2.1 kW,
+-- does not toggle remote control, hold and release. On startup the
+-- driver writes remote control off before it reads, so a setpoint
+-- left by the previous process cannot discharge the battery. pv_ref
+-- is refreshed only from a measurement that is not sitting on the
+-- cap while the pack is near full, and otherwise decays. An explicit
+-- curtail cap is still applied on top.
 --
 -- ========================= PV CURTAILMENT ==========================
 -- `curtail` / `curtail_disable` ride the same remote-control block:
@@ -163,7 +171,7 @@ DRIVER = {
   id = "foxess_h3_smart",
   name = "FoxESS H3-Smart / 1K5",
   manufacturer = "Fox ESS",
-  version = "0.12.3",
+  version = "0.12.4",
   host_api_min = 1,
   host_api_max = 2,
   protocols = { "modbus" },
@@ -338,6 +346,13 @@ local BAT_OVERSHOOT_W = 200
 local DISCHARGE_RELEASE_MARGIN_W = 200
 local DISCHARGE_RELEASE_POLLS = 3
 local DISCHARGE_REENTER_POLLS = 12
+-- Near-full small-signal dwell. SoC 96% is already close enough for
+-- the 12:40 flap (target 0 vs +300–450 W, load 1.2–2.1 kW). A target
+-- inside ±500 W does not change mode for two minutes. A larger
+-- discharge is not held back by that timer.
+local NEAR_FULL_PCT = 96
+local SMALL_TARGET_W = 500
+local MODE_DWELL_MS = 120000
 -- The driver-side lease: without a fresh battery command inside this
 -- window, release remote control rather than keep refreshing a stale
 -- setpoint forever.
@@ -401,12 +416,18 @@ local pv_ref_w = nil
 local pv_prev_seen_w = nil
 local prev_pv_limit_w = nil
 local pending_pv_limit_w = nil
+local pv_offer_w = nil
 local last_load_w = nil
 -- Discharge stand-down dwell. release_armed keeps remote control off
 -- until export has been clearly needed for DISCHARGE_REENTER_POLLS.
 local release_armed = false
 local release_streak = 0
 local remote_streak = 0
+-- "released", "small" (near-full target inside ±500 W) or "active".
+local control_mode = nil
+local mode_since_ms = 0
+local mode_changes = 0
+local startup_cleared = false
 
 -- Sanity bound on the computed setpoint: the translation subtracts two
 -- live values, and one bad sample should not ask this hardware for
@@ -692,17 +713,62 @@ end
 -- reference above the measurement is snapped down before it can be
 -- written: on this inverter that gap is battery discharge.
 function pv_reference_w()
-  if last_pv_w == nil then
-    return nil
-  end
-  update_hold_block()
-  if pv_ref_w == nil or last_pv_w < pv_ref_w or not (hold_full_latched or ratchet_floor_w ~= nil) then
-    pv_ref_w = last_pv_w
-  elseif last_pv_w > pv_ref_w then
-    pv_ref_w = last_pv_w
-  end
-  pv_prev_seen_w = last_pv_w
+  -- The setpoint uses the measurement. pv_ref_w is a separate,
+  -- decaying record of unthrottled PV and is not written into AC.
   return last_pv_w
+end
+
+local function set_control_mode(mode)
+  if control_mode == mode then
+    return
+  end
+  if control_mode ~= nil then
+    mode_changes = mode_changes + 1
+  end
+  control_mode = mode
+  mode_since_ms = host.millis()
+  host.emit_metric("foxess_mode_changes", mode_changes)
+end
+
+local function near_full_band()
+  -- SoC only. A curtailment floor at a half-full pack must still be
+  -- allowed to clear when PV climbs back; that is not the 12:40 flap.
+  local pct = soc_percent()
+  if pct ~= nil and pct >= NEAR_FULL_PCT then
+    return true
+  end
+  return hold_full_latched
+end
+
+local function small_target(site_w)
+  return site_w >= -SMALL_TARGET_W and site_w <= SMALL_TARGET_W
+end
+
+-- A reading at or under the AC cap we last wrote, while the pack is
+-- near full, is the curtailed value. It must not become pv_ref.
+local function pv_sample_is_curtailed()
+  if last_pv_w == nil or not near_full_band() then
+    return false
+  end
+  local limit = pv_offer_w or prev_pv_limit_w
+  return limit ~= nil and limit > 0 and last_pv_w <= limit
+end
+
+local function refresh_pv_ref()
+  if last_pv_w ~= nil and not pv_sample_is_curtailed() then
+    pv_ref_w = last_pv_w
+    return
+  end
+  if pv_ref_w == nil then
+    return
+  end
+  pv_ref_w = math.floor(pv_ref_w * 0.8)
+  if pv_ref_w < HOLD_PV_MIN_W then
+    pv_ref_w = nil
+  elseif last_pv_w ~= nil and pv_ref_w <= last_pv_w then
+    -- Do not settle on the curtailed sample.
+    pv_ref_w = nil
+  end
 end
 
 -- For target 0: "release", a whole-watt AC setpoint, or nil + reason.
@@ -758,6 +824,9 @@ local function commit_vendor(vendor, why, pending)
   prev_vendor_w = vendor
   if pending_pv_limit_w ~= nil then
     prev_pv_limit_w = pending_pv_limit_w
+    -- Kept across a release so a sample sitting on this cap is still
+    -- recognised as curtailed. A higher reading clears it.
+    pv_offer_w = pending_pv_limit_w
   end
   pending_pv_limit_w = nil
   hold_release_logged = false
@@ -840,6 +909,15 @@ local function update_discharge_hysteresis()
     return
   end
   local export_w = -rc_target_w
+  -- A real export-sized discharge that the house already covers
+  -- releases on this poll. The ±500 W band is the oscillation, not this.
+  if export_w > SMALL_TARGET_W
+     and export_w <= last_load_w - DISCHARGE_RELEASE_MARGIN_W then
+    release_armed = true
+    release_streak = DISCHARGE_RELEASE_POLLS
+    remote_streak = 0
+    return
+  end
   if export_w <= last_load_w - DISCHARGE_RELEASE_MARGIN_W then
     remote_streak = 0
     release_streak = release_streak + 1
@@ -883,6 +961,23 @@ local function self_use_covers_discharge(site_w)
 end
 
 local function apply_remote_control(site_w)
+  -- Near full, a target inside ±500 W does not leave the mode we are
+  -- already in until the dwell expires. 0 and +300–450 W are the same
+  -- mode, so they do not count as a change either.
+  if near_full_band() and small_target(site_w) and control_mode == "small" then
+    -- 0 and a few hundred watts of charge are the same mode.
+    site_w = 0
+  elseif near_full_band() and small_target(site_w) and control_mode ~= nil
+     and host.millis() - mode_since_ms < MODE_DWELL_MS then
+    if control_mode == "released" or control_mode == "active" then
+      if control_mode == "released" and rc_enabled then
+        pause_remote_control()
+      end
+      if control_mode == "released" then
+        return true, "mode dwell", false, true
+      end
+    end
+  end
   if site_w == 0 then
     local decision, why = decide_hold()
     if decision == "release" then
@@ -894,6 +989,7 @@ local function apply_remote_control(site_w)
           tostring(soc_percent()), tostring(last_pv_w), tostring(last_bat_w)))
         hold_release_logged = true
       end
+      set_control_mode("released")
       return true, "released to self-use", false, true
     end
     if decision == nil then
@@ -903,6 +999,7 @@ local function apply_remote_control(site_w)
       return false, "remote control enable failed"
     end
     pending_pv_limit_w = decision
+    set_control_mode(near_full_band() and "small" or "hold")
     return commit_vendor(decision, why, false)
   end
   if site_w < 0 and self_use_covers_discharge(site_w) then
@@ -914,12 +1011,19 @@ local function apply_remote_control(site_w)
         -site_w, tostring(last_load_w), DISCHARGE_RELEASE_POLLS, tostring(soc_percent())))
       hold_release_logged = true
     end
+    set_control_mode("released")
     return true, "released to self-use", false, true
   end
   if not ensure_remote_control() then
     return false, "remote control enable failed"
   end
-  return write_setpoint(site_w)
+  local ok, why, pending, released = write_setpoint(site_w)
+  if ok and not (control_mode == "active" and near_full_band()
+      and small_target(site_w)
+      and host.millis() - mode_since_ms < MODE_DWELL_MS) then
+    set_control_mode(near_full_band() and small_target(site_w) and "small" or "active")
+  end
+  return ok, why, pending, released
 end
 
 function release_remote_control()
@@ -957,6 +1061,13 @@ local function release_all()
 end
 
 function driver_poll()
+  -- Before any read. A process restart leaves 46003 holding the last
+  -- export. The inverter keeps acting on it until this write lands.
+  if not startup_cleared then
+    startup_cleared = true
+    checked_write(RC_ENABLE_ADDR, 0)
+    rc_enabled = false
+  end
   if not identity_reported then
     report_identity()
   end
@@ -1227,6 +1338,11 @@ function driver_poll()
   -- Keep an active setpoint alive: the vendor timeout needs a
   -- refresh every poll, and the lease releases control when the EMS
   -- stops commanding instead of holding a stale target forever.
+  -- SoC is known by now, so a curtailed sample is not copied into pv_ref.
+  if last_pv_w ~= nil and pv_offer_w ~= nil and last_pv_w > pv_offer_w then
+    pv_offer_w = nil
+  end
+  refresh_pv_ref()
   -- The dwell is counted here, once per poll, before that refresh.
   update_discharge_hysteresis()
   local refresh_target = session_target()
@@ -1282,9 +1398,10 @@ function driver_poll()
   host.emit_metric("foxess_hold_released",
     (hold_full_latched or ratchet_floor_w ~= nil) and 1 or 0)
   host.emit_metric("foxess_discharge_released", release_armed and 1 or 0)
-  if pv_ref_w ~= nil then
-    host.emit_metric("foxess_pv_ref_w", pv_ref_w)
-  end
+  host.emit_metric("foxess_mode_changes", mode_changes)
+  -- Always publish, including a cleared reference, so a stale value
+  -- does not sit in the metric after the sample was rejected.
+  host.emit_metric("foxess_pv_ref_w", pv_ref_w or 0)
 
   return 5000
 end

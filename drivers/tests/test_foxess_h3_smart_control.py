@@ -87,7 +87,7 @@ show(driver_command_v2({ command = "battery",
     assert out["STATUS"] == "rejected"
     assert out["CODE"] == "battery_full"
     assert out["STATE"] == "unchanged"
-    assert out["RC_ENABLE"] == "nil"  # never engaged
+    assert out["RC_ENABLE"] == "0"  # startup cleared RC; charge was not engaged
 
 
 def test_v2_undeclared_command_is_rejected():

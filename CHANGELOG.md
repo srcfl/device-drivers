@@ -321,6 +321,29 @@ answer reports it and clears the count. Reading it last means a timeout there
 cannot make the host skip the poll's other reads during its reconnect
 backoff. No other register's read changed.
 
+### foxess_h3_smart 0.12.4
+
+0.12.3 held discharge inside |target| + 200 W until 12:33 on
+Dragonsreach. At 12:40 the monitor rolled it back: four mode changes in
+180 s, the shortest dwell 20 s, as SoC reached 96%. Core's target
+flipped between 0 and +300–450 W while house load swung 1.2–2.1 kW
+every 20–40 s, and the driver followed every swing. The restart also
+discharged 1.2–2.3 kW for half a minute at target 0, on a setpoint the
+previous process had left in the inverter. `pv_ref` could stick.
+
+- Near a full pack (SoC ≥ 96%, or the 98/96 latch), a target inside
+  ±500 W stays in the mode already chosen for 120 s. 0 and a small
+  charge are that same mode, so they do not toggle remote control,
+  hold and release. A discharge larger than 500 W that sits at least
+  200 W inside house load still releases on the next poll.
+- The first act of every poll after start or reload is to write remote
+  control off, before any register read, so a stale 46003 cannot run.
+- `pv_ref` is replaced only by a measurement that is not sitting on the
+  last AC cap while the pack is near full. Otherwise it decays by a
+  fifth each poll and is dropped rather than set to the curtailed
+  sample. The AC setpoint still uses the measured PV, so it stays at
+  most measured PV × 0.977 + |target| + 200 W.
+
 ### foxess_h3_smart 0.12.3
 
 0.12.2's PV probe is not safe on this inverter. At 14:33 on the
