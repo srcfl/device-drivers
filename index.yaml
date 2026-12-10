@@ -649,14 +649,14 @@ drivers:
     size_bytes: 6468
     sha256: "a30777764a96c0afd1fc308963881ce17b38a708736ba69f1f25894bbcb8af76"
   - name: "sigenergy"
-    version: "1.2.0"
+    version: "1.2.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 8937
-    sha256: "486f6ba044758729e70832762a12373ec4e446bac087047f21418b599f595fef"
+    size_bytes: 11368
+    sha256: "7b90d35dbded2558859e2f0ac4b88598cebc1fb373c3ccaae34dcca09fc0de14"
   - name: "sma"
     version: "2.2.2"
     tier: core
