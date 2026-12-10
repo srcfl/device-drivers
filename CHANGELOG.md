@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### solinteg 1.2.1: the inverter after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent only zeros until FTW restarted it. A register that did not answer
+was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when its power answered, the battery
+only when its power block answered, the meter only when its power block
+answered. Control is unchanged.
+
 ### schrack_ev 1.1.1: the charger and its model after a silent start
 
 Every read went through a guard that left a register alone until restart

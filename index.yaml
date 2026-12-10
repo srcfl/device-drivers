@@ -731,14 +731,14 @@ drivers:
     size_bytes: 9231
     sha256: "ab50de993d2f28d286d0a565b1d891f25242a896ac56ee43bdb4f9fbedecc76a"
   - name: "solinteg"
-    version: "1.2.0"
+    version: "1.2.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 10729
-    sha256: "ffa7d8654ea8ecd6e990bcc5ac76f8926632541a78ff697b8f9cba1d29ea77da"
+    size_bytes: 13484
+    sha256: "87273f51f2f5c1fbe3c317e4132d0d8226ee839633da8b43ae87d07f85385435"
   - name: "solis"
     version: "2.2.1"
     tier: core
