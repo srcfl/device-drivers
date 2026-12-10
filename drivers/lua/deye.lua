@@ -10,10 +10,10 @@ DRIVER = {
   id           = "deye",
   name         = "Deye hybrid inverter",
   manufacturer = "Deye",
-  version      = "2.2.0",
+  version      = "2.2.1",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
-  description  = "Deye SUN-SG series hybrid inverters via Modbus. Auto-detects LV vs HV battery at init.",
+  description  = "Deye SUN-SG series hybrid inverters via Modbus. Detects LV vs HV battery from register 0.",
   homepage     = "https://www.deyeinverter.com",
   authors      = { "FTW contributors" },
   tested_models = { "SUN-SG03LP1", "SUN-SG04LP3" },
@@ -57,11 +57,15 @@ PROTOCOL = "modbus"
 
 -- Cached across polls
 local is_hv = false
--- Register 0 as read at init; nil when that read failed.
+-- Register 0; nil until it answers.
 local device_type = nil
+-- Logged once when register 0 is given up and LV is assumed.
+local lv_assumed = false
 local sn_read = false
 local control_initialized = false
 local rated_power_w = 0
+-- True once config.rated_w or registers 20-21 set rated_power_w.
+local rated_power_read = false
 -- Grid → battery charge current cap (reg 128). Sized to the install's main
 -- fuse / grid subscription, not the battery's max charge rate. Overridable
 -- via config.max_grid_charge_a; default 31 A matches Zap's init profile.
@@ -76,14 +80,77 @@ local soc_min = 20
 --
 -- The host counts every failed host.modbus_read against the poll whether or
 -- not this driver caught the error — "driver_poll: N of M modbus reads
--- failed". So a register retried on every poll costs a failed poll on every
--- poll, and the stale-telemetry watchdog takes the driver offline. The site
--- then reports nothing at all, which is worse than reporting one field less.
+-- failed". So a register retried on every poll costs a failed read on every
+-- poll. Three tries absorb a transient blip; after that a register is asked
+-- again every five minutes rather than never. Core keeps a poll fresh when
+-- the device refuses one read and others answer, so one refused read in
+-- sixty polls is cheap, and a register that answers again is back within
+-- minutes instead of after a restart.
 --
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
+
+local function probe_read(addr, count, kind)
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
+    local ok, regs = pcall(host.modbus_read, addr, count, kind)
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Deye: register %d answers again", addr))
+        end
+        read_failures[addr] = nil
+        return regs
+    end
+    poll_missed[#poll_missed + 1] = addr
+    return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Deye: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
+end
 
 ----------------------------------------------------------------------------
 -- What the battery can do now (docs/WRITING-A-DRIVER.md)
@@ -155,21 +222,33 @@ local function limit_watts(amps, volts)
     return w
 end
 
-local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
-    local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
-        read_failures[addr] = nil
-        return regs
-    end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Deye: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
-    return nil
+-- Register 0 sets the scale of PV power, battery voltage and battery power,
+-- and of the power registers control writes. Strict HV detect: raw value 6
+-- is the HV variant per Deye protocol docs. Earlier ports also accepted the
+-- value in the high byte, but the Zap reference on real hardware uses
+-- strict equality and we match that to avoid false HV positives on LV units.
+local function set_device_type(val)
+    device_type = val
+    is_hv = (val == 6)
+    host.log("info", string.format("Deye: device type 0x%04x (%s battery)",
+        val, is_hv and "HV" or "LV"))
+end
+
+-- Whether the scale is known. A unit that never answers register 0 is taken
+-- as LV once that register has missed three times on an inverter that
+-- answers otherwise, as releases before 2.2.1 did straight away.
+local function scale_known()
+    return device_type ~= nil or (read_failures[0] or 0) >= GIVE_UP_AFTER
+end
+
+local function metric(name, value)
+    if value ~= nil then host.emit_metric(name, value) end
+end
+
+-- U32 LE in tenths of a kilo-unit (0.1 kWh, 0.1 kW), as Wh or W.
+local function tenths_kilo(regs)
+    if regs == nil then return nil end
+    return host.decode_u32_le(regs[1], regs[2]) * 0.1 * 1000
 end
 
 ----------------------------------------------------------------------------
@@ -179,19 +258,12 @@ end
 function driver_init(config)
     host.set_make("Deye")
 
-    -- Strict HV detect (reg 0 raw value == 6 is the HV variant per Deye
-    -- protocol docs). Earlier ports also accepted the value in the high
-    -- byte, but the Zap reference on real hardware uses strict equality
-    -- and we match that to avoid false HV positives on LV units.
     local mode_regs = probe_read(0, 1, "holding")
     if mode_regs then
-        local val = mode_regs[1]
-        device_type = val
-        is_hv = (val == 6)
-        host.log("info", string.format("Deye: device type 0x%04x (%s battery)",
-            val, is_hv and "HV" or "LV"))
+        set_device_type(mode_regs[1])
     else
-        host.log("warn", "Deye: device type read failed; assuming LV")
+        host.log("warn", "Deye: device type did not answer; asking on each " ..
+            "poll, PV and battery wait for it")
     end
 
     -- Rated power drives curtailment ceiling and the init profile's max-sell
@@ -199,11 +271,13 @@ function driver_init(config)
     -- device-reported rating from regs 20-21 (U32 LE × 0.1 kW), else default.
     if config and type(config) == "table" and tonumber(config.rated_w) then
         rated_power_w = math.floor(tonumber(config.rated_w))
+        rated_power_read = true
     else
         local rated_regs = probe_read(20, 2, "holding")
         if rated_regs then
             rated_power_w = math.floor(
                 host.decode_u32_le(rated_regs[1], rated_regs[2]) * 0.1 * 1000)
+            rated_power_read = rated_power_w > 0
         end
     end
     if rated_power_w <= 0 then rated_power_w = 5000 end
@@ -240,66 +314,69 @@ end
 -- Telemetry polling
 ----------------------------------------------------------------------------
 
-function driver_poll()
-    -- Read serial number once.  Registers 3..7 hold 10 ASCII bytes
-    -- (2 chars per register, big-endian within each word).
-    if not sn_read then
-        local sn_regs = probe_read(3, 5, "holding")
-        if sn_regs then
-            local sn = ""
-            for i = 1, 5 do
-                local hi = math.floor(sn_regs[i] / 256)
-                local lo = sn_regs[i] % 256
-                if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
-                if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
-            end
-            if #sn > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
-        end
+local function read_serial()
+    -- Registers 3..7 hold 10 ASCII bytes (2 chars per register, big-endian
+    -- within each word).
+    local sn_regs = probe_read(3, 5, "holding")
+    if not sn_regs then return end
+    local sn = ""
+    for i = 1, 5 do
+        local hi = math.floor(sn_regs[i] / 256)
+        local lo = sn_regs[i] % 256
+        if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
+        if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
+    end
+    if #sn > 0 then
+        host.set_sn(sn)
+        sn_read = true
+    end
+end
+
+-- A field whose register did not answer is left out, never sent as zero.
+-- PV, battery and meter go out only when their power register answered, and
+-- PV and battery only once register 0 says how to scale them.
+local function poll_once()
+    if device_type == nil then
+        local regs = probe_read(0, 1, "holding")
+        if regs then set_device_type(regs[1]) end
+    end
+    local scaled = scale_known()
+    if scaled and device_type == nil and not lv_assumed then
+        host.log("warn", "Deye: device type does not answer; assuming LV")
+        lv_assumed = true
     end
 
     -- ---- PV ----
 
     -- PV1-PV4 power: 672-675, U16 each (×1 LV, ×10 HV)
     local pvw_regs = probe_read(672, 4, "holding")
-    local pv_total_w = 0
-    if pvw_regs then
+    local pv_total_w = nil
+    if pvw_regs and scaled then
         local pv_scale = is_hv and 10 or 1
+        pv_total_w = 0
         for i = 1, 4 do
             pv_total_w = pv_total_w + pvw_regs[i] * pv_scale
         end
     end
 
-    -- MPPT1 V/A: 676-677, U16 × 0.1 each
+    -- MPPT1 V/A: 676-677, MPPT2 V/A: 678-679, U16 × 0.1 each
     local m1_regs = probe_read(676, 2, "holding")
-    local mppt1_v, mppt1_a = 0, 0
-    if m1_regs then
-        mppt1_v = m1_regs[1] * 0.1
-        mppt1_a = m1_regs[2] * 0.1
-    end
-
-    -- MPPT2 V/A: 678-679, U16 × 0.1 each
+    local mppt1_v = m1_regs and m1_regs[1] * 0.1 or nil
+    local mppt1_a = m1_regs and m1_regs[2] * 0.1 or nil
     local m2_regs = probe_read(678, 2, "holding")
-    local mppt2_v, mppt2_a = 0, 0
-    if m2_regs then
-        mppt2_v = m2_regs[1] * 0.1
-        mppt2_a = m2_regs[2] * 0.1
-    end
+    local mppt2_v = m2_regs and m2_regs[1] * 0.1 or nil
+    local mppt2_a = m2_regs and m2_regs[2] * 0.1 or nil
 
     -- Total generation: 534-535, U32 LE × 0.1 kWh
-    local gen_regs = probe_read(534, 2, "holding")
-    local pv_gen_wh = 0
-    if gen_regs then
-        pv_gen_wh = host.decode_u32_le(gen_regs[1], gen_regs[2]) * 0.1 * 1000
-    end
+    local pv_gen_wh = tenths_kilo(probe_read(534, 2, "holding"))
 
-    -- Rated power: 20-21, U32 LE × 0.1 kW
-    local rated_regs = probe_read(20, 2, "holding")
-    local rated_w = 0
-    if rated_regs then
-        rated_w = host.decode_u32_le(rated_regs[1], rated_regs[2]) * 0.1 * 1000
+    -- Rated power: 20-21, U32 LE × 0.1 kW. Also feeds control when neither
+    -- config nor the read at init gave it.
+    local rated_w = tenths_kilo(probe_read(20, 2, "holding"))
+    if rated_w ~= nil and rated_w > 0 and not rated_power_read then
+        rated_power_w = math.floor(rated_w)
+        rated_power_read = true
+        host.log("info", string.format("Deye: rated power %dW", rated_power_w))
     end
 
     -- Heatsink temperature: 541, U16 offset-encoded like 217. Releases
@@ -311,60 +388,54 @@ function driver_poll()
         heatsink_c = offset_temp(temp_regs[1])
     end
 
-    host.emit("pv", {
-        w           = -pv_total_w,  -- negate: PV generation is negative in site convention
-        mppt1_v     = mppt1_v,
-        mppt1_a     = mppt1_a,
-        mppt2_v     = mppt2_v,
-        mppt2_a     = mppt2_a,
-        lifetime_wh = pv_gen_wh,
-        rated_w     = rated_w,
-        temp_c      = heatsink_c,
-    })
-    host.emit_metric("pv_mppt1_v",      mppt1_v)
-    host.emit_metric("pv_mppt1_a",      mppt1_a)
-    host.emit_metric("pv_mppt2_v",      mppt2_v)
-    host.emit_metric("pv_mppt2_a",      mppt2_a)
-    if heatsink_c ~= nil then
-        host.emit_metric("inverter_temp_c", heatsink_c)
+    if pv_total_w ~= nil then
+        host.emit("pv", {
+            w           = -pv_total_w,  -- negate: PV generation is negative in site convention
+            mppt1_v     = mppt1_v,
+            mppt1_a     = mppt1_a,
+            mppt2_v     = mppt2_v,
+            mppt2_a     = mppt2_a,
+            lifetime_wh = pv_gen_wh,
+            rated_w     = rated_w,
+            temp_c      = heatsink_c,
+        })
     end
+    metric("pv_mppt1_v",      mppt1_v)
+    metric("pv_mppt1_a",      mppt1_a)
+    metric("pv_mppt2_v",      mppt2_v)
+    metric("pv_mppt2_a",      mppt2_a)
+    metric("inverter_temp_c", heatsink_c)
 
     -- ---- Battery ----
 
     -- Battery voltage: 587, U16 (×0.01 LV, ×0.1 HV)
     local bv_regs = probe_read(587, 1, "holding")
-    local bat_v = 0
-    if bv_regs then
+    local bat_v = nil
+    if bv_regs and scaled then
         bat_v = bv_regs[1] * (is_hv and 0.1 or 0.01)
     end
 
     -- Battery SoC: 588, U16 percent → 0..1 fraction
     local bsoc_regs = probe_read(588, 1, "holding")
-    local bat_soc = 0
-    if bsoc_regs then
-        bat_soc = bsoc_regs[1] / 100
-    end
+    local bat_soc = bsoc_regs and bsoc_regs[1] / 100 or nil
 
     -- Battery power: 590, I16 (×1 LV, ×10 HV).  Deye native: positive = charging.
     local bw_regs = probe_read(590, 1, "holding")
-    local bat_w = 0
-    if bw_regs then
-        local bat_scale = is_hv and 10 or 1
-        bat_w = host.decode_i16(bw_regs[1]) * bat_scale
+    local bat_w = nil
+    if bw_regs and scaled then
+        bat_w = host.decode_i16(bw_regs[1]) * (is_hv and 10 or 1)
     end
 
     -- Battery current: 591, I16 × 0.01 A
     local ba_regs = probe_read(591, 1, "holding")
-    local bat_a = 0
-    if ba_regs then
-        bat_a = host.decode_i16(ba_regs[1]) * 0.01
-    end
+    local bat_a = ba_regs and host.decode_i16(ba_regs[1]) * 0.01 or nil
 
-    -- Battery operation mode, three-phase hybrids only. A failed read keeps
-    -- the last answer: it is a setting, not a measurement. A miss is tried
-    -- again on the next poll; after three in a row, every
-    -- BATTERY_MODE_RETRY_POLLS polls until it answers.
-    if three_phase_hybrid() then
+    -- Battery operation mode, three-phase hybrids only, and only in a poll
+    -- where the inverter has answered. A failed read keeps the last answer:
+    -- it is a setting, not a measurement. A miss is tried again on the next
+    -- poll; after three in a row, every BATTERY_MODE_RETRY_POLLS polls until
+    -- it answers.
+    if three_phase_hybrid() and poll_answered then
         if polls_until_mode_read <= 0 then
             local mode = read_battery_mode()
             if mode ~= nil then
@@ -404,59 +475,40 @@ function driver_poll()
             discharge_limit_a = limit_amps(lim_regs[2])
         end
     end
-    local fresh_v = bv_regs and bat_v or nil
-    local avail_charge_w    = limit_watts(charge_limit_a, fresh_v)
-    local avail_discharge_w = limit_watts(discharge_limit_a, fresh_v)
+    local avail_charge_w    = limit_watts(charge_limit_a, bat_v)
+    local avail_discharge_w = limit_watts(discharge_limit_a, bat_v)
 
-    -- Battery charge energy: 516-517, U32 LE × 0.1 kWh
-    local bchg_regs = probe_read(516, 2, "holding")
-    local bat_charge_wh = 0
-    if bchg_regs then
-        bat_charge_wh = host.decode_u32_le(bchg_regs[1], bchg_regs[2]) * 0.1 * 1000
-    end
-
-    -- Battery discharge energy: 518-519, U32 LE × 0.1 kWh
-    local bdis_regs = probe_read(518, 2, "holding")
-    local bat_discharge_wh = 0
-    if bdis_regs then
-        bat_discharge_wh = host.decode_u32_le(bdis_regs[1], bdis_regs[2]) * 0.1 * 1000
-    end
+    -- Battery charge / discharge energy: 516-517 / 518-519, U32 LE × 0.1 kWh
+    local bat_charge_wh    = tenths_kilo(probe_read(516, 2, "holding"))
+    local bat_discharge_wh = tenths_kilo(probe_read(518, 2, "holding"))
 
     -- Deye reports positive = charging already, which matches site convention.
-    host.emit("battery", {
-        w            = bat_w,
-        v            = bat_v,
-        a            = bat_a,
-        soc          = bat_soc,
-        temp_c       = bat_temp,
-        charge_wh    = bat_charge_wh,
-        discharge_wh = bat_discharge_wh,
-        available_charge_W    = avail_charge_w,
-        available_discharge_W = avail_discharge_w,
-    })
-    host.emit_metric("battery_dc_v",   bat_v)
-    host.emit_metric("battery_dc_a",   bat_a)
-    if bat_temp ~= nil then
-        host.emit_metric("battery_temp_c", bat_temp)
+    if bat_w ~= nil then
+        host.emit("battery", {
+            w            = bat_w,
+            v            = bat_v,
+            a            = bat_a,
+            soc          = bat_soc,
+            temp_c       = bat_temp,
+            charge_wh    = bat_charge_wh,
+            discharge_wh = bat_discharge_wh,
+            available_charge_W    = avail_charge_w,
+            available_discharge_W = avail_discharge_w,
+        })
     end
-    if charge_limit_a ~= nil then
-        host.emit_metric("battery_charge_limit_a", charge_limit_a)
-    end
-    if discharge_limit_a ~= nil then
-        host.emit_metric("battery_discharge_limit_a", discharge_limit_a)
-    end
-    if avail_charge_w ~= nil then
-        host.emit_metric("battery_available_charge_w", avail_charge_w)
-    end
-    if avail_discharge_w ~= nil then
-        host.emit_metric("battery_available_discharge_w", avail_discharge_w)
-    end
+    metric("battery_dc_v",                  bat_v)
+    metric("battery_dc_a",                  bat_a)
+    metric("battery_temp_c",                bat_temp)
+    metric("battery_charge_limit_a",        charge_limit_a)
+    metric("battery_discharge_limit_a",     discharge_limit_a)
+    metric("battery_available_charge_w",    avail_charge_w)
+    metric("battery_available_discharge_w", avail_discharge_w)
 
     -- ---- Meter ----
 
     -- Per-phase voltage: 598-600, U16 × 0.1 V
     local lv_regs = probe_read(598, 3, "holding")
-    local l1_v, l2_v, l3_v = 0, 0, 0
+    local l1_v, l2_v, l3_v = nil, nil, nil
     if lv_regs then
         l1_v = lv_regs[1] * 0.1
         l2_v = lv_regs[2] * 0.1
@@ -465,14 +517,11 @@ function driver_poll()
 
     -- Grid frequency: 609, U16 × 0.01 Hz
     local hz_regs = probe_read(609, 1, "holding")
-    local hz = 0
-    if hz_regs then
-        hz = hz_regs[1] * 0.01
-    end
+    local hz = hz_regs and hz_regs[1] * 0.01 or nil
 
     -- Per-phase current: 610-612, I16 × 0.01 A
     local la_regs = probe_read(610, 3, "holding")
-    local l1_a, l2_a, l3_a = 0, 0, 0
+    local l1_a, l2_a, l3_a = nil, nil, nil
     if la_regs then
         l1_a = host.decode_i16(la_regs[1]) * 0.01
         l2_a = host.decode_i16(la_regs[2]) * 0.01
@@ -481,61 +530,62 @@ function driver_poll()
 
     -- Total meter power: 619, I16 W (positive = import, negative = export)
     local tw_regs = probe_read(619, 1, "holding")
-    local meter_w = 0
-    if tw_regs then
-        meter_w = host.decode_i16(tw_regs[1])
-    end
+    local meter_w = tw_regs and host.decode_i16(tw_regs[1]) or nil
 
     -- Per-phase power: 622-624, I16 W
     local lw_regs = probe_read(622, 3, "holding")
-    local l1_w, l2_w, l3_w = 0, 0, 0
+    local l1_w, l2_w, l3_w = nil, nil, nil
     if lw_regs then
         l1_w = host.decode_i16(lw_regs[1])
         l2_w = host.decode_i16(lw_regs[2])
         l3_w = host.decode_i16(lw_regs[3])
     end
 
-    -- Import energy: 522-523, U32 LE × 0.1 kWh
-    local imp_regs = probe_read(522, 2, "holding")
-    local import_wh = 0
-    if imp_regs then
-        import_wh = host.decode_u32_le(imp_regs[1], imp_regs[2]) * 0.1 * 1000
-    end
+    -- Import / export energy: 522-523 / 524-525, U32 LE × 0.1 kWh
+    local import_wh = tenths_kilo(probe_read(522, 2, "holding"))
+    local export_wh = tenths_kilo(probe_read(524, 2, "holding"))
 
-    -- Export energy: 524-525, U32 LE × 0.1 kWh
-    local exp_regs = probe_read(524, 2, "holding")
-    local export_wh = 0
-    if exp_regs then
-        export_wh = host.decode_u32_le(exp_regs[1], exp_regs[2]) * 0.1 * 1000
+    if meter_w ~= nil then
+        host.emit("meter", {
+            w         = meter_w,
+            l1_w      = l1_w,
+            l2_w      = l2_w,
+            l3_w      = l3_w,
+            l1_v      = l1_v,
+            l2_v      = l2_v,
+            l3_v      = l3_v,
+            l1_a      = l1_a,
+            l2_a      = l2_a,
+            l3_a      = l3_a,
+            hz        = hz,
+            import_wh = import_wh,
+            export_wh = export_wh,
+        })
     end
+    metric("meter_l1_w", l1_w)
+    metric("meter_l2_w", l2_w)
+    metric("meter_l3_w", l3_w)
+    metric("meter_l1_v", l1_v)
+    metric("meter_l2_v", l2_v)
+    metric("meter_l3_v", l3_v)
+    metric("meter_l1_a", l1_a)
+    metric("meter_l2_a", l2_a)
+    metric("meter_l3_a", l3_a)
+    metric("grid_hz",    hz)
 
-    host.emit("meter", {
-        w         = meter_w,
-        l1_w      = l1_w,
-        l2_w      = l2_w,
-        l3_w      = l3_w,
-        l1_v      = l1_v,
-        l2_v      = l2_v,
-        l3_v      = l3_v,
-        l1_a      = l1_a,
-        l2_a      = l2_a,
-        l3_a      = l3_a,
-        hz        = hz,
-        import_wh = import_wh,
-        export_wh = export_wh,
-    })
-    host.emit_metric("meter_l1_w", l1_w)
-    host.emit_metric("meter_l2_w", l2_w)
-    host.emit_metric("meter_l3_w", l3_w)
-    host.emit_metric("meter_l1_v", l1_v)
-    host.emit_metric("meter_l2_v", l2_v)
-    host.emit_metric("meter_l3_v", l3_v)
-    host.emit_metric("meter_l1_a", l1_a)
-    host.emit_metric("meter_l2_a", l2_a)
-    host.emit_metric("meter_l3_a", l3_a)
-    host.emit_metric("grid_hz",    hz)
+    -- The serial last, and only once the inverter has answered this poll:
+    -- a read that times out makes the host skip the rest of the poll.
+    if not sn_read and poll_answered then read_serial() end
 
     return 5000
+end
+
+function driver_poll()
+    -- Reads made at init or by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 ----------------------------------------------------------------------------
@@ -642,6 +692,13 @@ end
 -- mode after a cleanup/default-mode revert so the inverter has a known
 -- baseline for charge-current limits, peak-shaving and TOU boundaries.
 local function initialize_control()
+    -- HV and LV scale the power registers by ten. Until register 0 has
+    -- answered (or been given up), a write could be ten times too large.
+    if not scale_known() then
+        host.log("warn", "Deye: control waits for the device type")
+        control_initialized = false
+        return false
+    end
     local max_sell = scale_power(rated_power_w)
     local ok = write_sequence({
         { REG_SPECIAL_FUNC,       11816 },
@@ -785,12 +842,16 @@ function driver_cleanup()
     pcall(set_self_consumption)
     is_hv = false
     device_type = nil
+    lv_assumed = false
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
     battery_uses_bms = nil
     polls_until_mode_read = 0
     battery_mode_misses = 0
     sn_read = false
     control_initialized = false
     rated_power_w = 0
+    rated_power_read = false
     grid_charge_current_a = 31
     soc_max = 100
     soc_min = 20
