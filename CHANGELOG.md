@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### garo_glb 0.1.0
+
+New read-only driver for the GARO GLB and GLB+ wallbox over its local REST
+API (`/servlet/rest/chargebox/status`, no credentials), contributed by
+frekes (#355). It reports charging power, plug and charging state, session
+energy and the configured current limit, plus charge current, charger
+temperature and the lifetime energy counter as diagnostics. Power and
+current are read only while the charger is CHARGING, since the GLB keeps
+its last values after the car stops; `nrOfPhases` is not reported because a
+GLB+ reads 1 while charging on three phases. Charge-current control is not
+implemented. Tested by the contributor on a GLB+ (firmware 8.4) with FTW.
+
 ### solis_string 1.1.4
 
 1.1.3 gave up on its power block (3004-3009) after three misses, like an
