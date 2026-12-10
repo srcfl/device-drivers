@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### goodwe 2.3.2: the inverter and its grid meter after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The ARM firmware version at
+35019, which says whether meter power sits at 36019 and up, was one of
+those reads: once it had used up its tries no meter went out for the
+session.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The firmware version is asked
+only after PV, battery or temperature has answered in the same poll, and a
+version read that keeps failing is asked again every five minutes until
+the meter can be read.
+
 ### kstar 1.3.1: the inverter and its grid meter after a silent start
 
 Every read went through a guard that left a register alone until restart
