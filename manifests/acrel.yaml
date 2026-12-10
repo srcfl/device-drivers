@@ -1,5 +1,5 @@
 name: "acrel"
-version: "1.0.4"
+version: "1.0.5"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 3412
+size_bytes: 5625
 dkb_id: ""
-sha256: "e3607864140b8d92fcaa175d066b8f3315c49065755f8cb1bb5b8a3f075cfaa9"
+sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."

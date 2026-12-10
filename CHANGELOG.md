@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Nine template meters: the meter after a silent start, no zeros
+
+abb_meter 1.0.7, acrel 1.0.5, carlo_gavazzi 1.0.6, chint 1.0.6, circutor
+1.0.6, janitza 1.0.6, schneider_meter 1.0.6, siemens_pac 1.0.6 and socomec
+1.0.5 share one template. Every read went through a guard that left a
+register alone until restart after three misses. A meter that was off,
+restarting or held by another Modbus client at start-up used up every try
+while answering nothing, and the driver then sent nothing until FTW
+restarted it. A register that did not answer went out as 0, and the float
+meters sent NaN as 0 too.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a meter that does answer is asked again
+every five minutes instead of never. A field whose register did not answer,
+or that holds NaN, is left out, and the meter goes out only when its total
+power answered. chint no longer sends L2 and L3 power as 0, since it never
+reads them. All nine leave the invented-number baseline.
+
 ### solis 2.2.2: the inverter after a silent start, no zeros for missing values
 
 Every read went through a guard that left a register alone until restart

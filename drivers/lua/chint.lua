@@ -22,45 +22,97 @@ local function decode_f32_be(hi, lo)
         return sign * mantissa * 2^-149
     end
     -- Infinity and NaN would poison every downstream sum; report nothing.
-    if exponent == 0xFF then return 0 end
+    if exponent == 0xFF then return nil end
     return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
 end
 
+-- kWh to Wh; nil stays nil.
+local function kwh_to_wh(kwh)
+    if kwh == nil then return nil end
+    return kwh * 1000
+end
+
 -- The host counts every failed modbus_read against the poll whether or not
--- Lua caught it, so a register this meter does not answer -- a DDSU666 has no
--- L2/L3 block -- costs a failed read on every poll forever and the
--- stale-telemetry watchdog takes the site offline. Ask three times, since one
--- miss can just be a slow link, then leave the register alone. A restart
--- re-probes.
+-- Lua caught it, and a driver that keeps failing one read while it reports is
+-- marked offline; a DDSU666 has no L2/L3 block, for one. So a register that
+-- misses three times is asked again every five minutes rather than on every
+-- poll. Three, because one miss can be a slow link. Five minutes, because Core
+-- keeps a poll fresh when the meter refuses one read and others answer, and a
+-- register that answers again is back within minutes instead of after a
+-- restart.
+--
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is a meter that is off, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the meter up on the first poll it answers. Up to 1.0.5
+-- such a start used up every try and the driver sent nothing until restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if type(regs) ~= "table" then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Chint: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Chint: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Chint: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 function driver_init(config)
     host.set_make("Chint")
 end
 
-function driver_poll()
+local function poll_once()
     -- Per-phase voltage: 8192(0x2000), 8194(0x2002) (F32, V)
     -- DDSU666 is single-phase (L1 only); DTSU666 has L1+L2
     local v_regs = probe_read(8192, 4, "holding")
-    local l1_v, l2_v, l3_v = 0, 0, 0
+    local l1_v, l2_v, l3_v
     if v_regs then
         l1_v = decode_f32_be(v_regs[1], v_regs[2])
         l2_v = decode_f32_be(v_regs[3], v_regs[4])
@@ -68,58 +120,66 @@ function driver_poll()
 
     -- Total power: 8196(0x2004) (F32, W)
     local tw_regs = probe_read(8196, 2, "holding")
-    local total_w = 0
+    local total_w
     if tw_regs then
         total_w = decode_f32_be(tw_regs[1], tw_regs[2])
     end
 
     -- Per-phase current: 8198(0x2006) (F32, A)
     local a_regs = probe_read(8198, 2, "holding")
-    local l1_a, l2_a, l3_a = 0, 0, 0
+    local l1_a, l2_a, l3_a
     if a_regs then
         l1_a = decode_f32_be(a_regs[1], a_regs[2])
     end
 
     -- Frequency: 8206(0x200E) (F32, Hz)
     local hz_regs = probe_read(8206, 2, "holding")
-    local hz = 0
+    local hz
     if hz_regs then
         hz = decode_f32_be(hz_regs[1], hz_regs[2])
     end
 
     -- Import energy: 16384(0x4000) (F32, kWh -> Wh)
     local imp_regs = probe_read(16384, 2, "holding")
-    local import_wh = 0
+    local import_wh
     if imp_regs then
-        import_wh = decode_f32_be(imp_regs[1], imp_regs[2]) * 1000
+        import_wh = kwh_to_wh(decode_f32_be(imp_regs[1], imp_regs[2]))
     end
 
     -- Export energy: 16394(0x400A) (F32, kWh -> Wh)
     local exp_regs = probe_read(16394, 2, "holding")
-    local export_wh = 0
+    local export_wh
     if exp_regs then
-        export_wh = decode_f32_be(exp_regs[1], exp_regs[2]) * 1000
+        export_wh = kwh_to_wh(decode_f32_be(exp_regs[1], exp_regs[2]))
     end
 
-    host.emit("meter", {
-        W         = total_w,
-        L1_W      = total_w,
-        L2_W      = 0,
-        L3_W      = 0,
-        L1_V      = l1_v,
-        L2_V      = l2_v,
-        L3_V      = l3_v,
-        L1_A      = l1_a,
-        L2_A      = l2_a,
-        L3_A      = l3_a,
-        Hz        = hz,
-        total_import_Wh = import_wh,
-        total_export_Wh = export_wh,
-    })
+    -- Total power is the meter's defining reading: without it, say nothing.
+    if total_w ~= nil then
+        host.emit("meter", {
+            W         = total_w,
+            L1_W      = total_w,
+            L1_V      = l1_v,
+            L2_V      = l2_v,
+            L3_V      = l3_v,
+            L1_A      = l1_a,
+            L2_A      = l2_a,
+            L3_A      = l3_a,
+            Hz        = hz,
+            total_import_Wh = import_wh,
+            total_export_Wh = export_wh,
+        })
+    end
 
     return 5000
 end
 
+function driver_poll()
+    local interval = poll_once()
+    settle_poll()
+    return interval
+end
+
 function driver_cleanup()
-    -- nothing to clean up
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end
