@@ -722,14 +722,14 @@ drivers:
     size_bytes: 14079
     sha256: "a3ce27daeb7d445b1be9e30d846dd74d5277372de07b34a0b3f0ee92c26d771f"
   - name: "solax"
-    version: "1.2.0"
+    version: "1.2.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 9231
-    sha256: "ab50de993d2f28d286d0a565b1d891f25242a896ac56ee43bdb4f9fbedecc76a"
+    size_bytes: 12228
+    sha256: "064e7288cab20a7a456a423709f9b46328aeb108c48c826add364bb86e0126a1"
   - name: "solinteg"
     version: "1.2.1"
     tier: community
