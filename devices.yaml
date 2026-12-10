@@ -432,7 +432,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -443,7 +443,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -454,7 +454,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -465,7 +465,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -476,7 +476,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -509,7 +509,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
