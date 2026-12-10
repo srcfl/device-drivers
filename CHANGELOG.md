@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+### sma 2.2.2: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV and meter go out only when their power answered,
+and the battery only when both its voltage and current did. SMA's NaN
+still reads as 0, as before. The serial is read last, once the inverter
+has answered in that poll.
+
+### sma_pv 1.1.3: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. It also settled on the first poll
+whether a meter is paired and which lifetime register to read, so the same
+start left it without a meter, and on the fallback lifetime register, for
+the whole run. A register that did not answer was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The meter is decided on every
+poll from register 30885, and the lifetime counter falls back to 30529 only
+while 30513 answers NaN or has been given up. The release ceiling is
+sampled in the first poll where PV power answered. A field whose register
+did not answer is left out, and so is a heatsink temperature that answers
+NaN. The serial is read last, once the inverter has answered in that poll.
+
 ### kostal 2.2.2: the inverter after a silent start, no made-up zeros
 
 Every read went through a guard that left a register alone until restart
