@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### etrel 1.1.2: the charger after a silent start
+
+The measurement block, the identity block and the device limit all went
+through a guard that left a register alone until restart after three misses.
+A charger that was off at start-up, or held by another Modbus client, used up
+every try while answering nothing. Core reloads a driver with nothing left to
+read only if an earlier read had succeeded, so the driver then sent nothing
+until FTW restarted it, and never read the serial number Core keys the device
+on.
+
+The measurement block is now asked on every poll and never given up. The
+device limit and the identity block are asked only in a poll where it
+answered, the identity last. A register that misses three times on a charger
+that does answer is asked again every five minutes instead of never.
+
 ### huawei 2.2.2: the inverter after a silent start, and no zeros
 
 The driver read every register but the meter power (37113) through a guard

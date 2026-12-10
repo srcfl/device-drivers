@@ -366,7 +366,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "etrel"
-            version: "1.1.1"
+            version: "1.1.2"
             ders: [ev]
             control: true
         firmware_versions: ""
