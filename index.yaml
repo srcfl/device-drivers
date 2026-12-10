@@ -863,14 +863,14 @@ drivers:
     size_bytes: 21628
     sha256: "b8fdaf360454ce04307d38b2587358c30680a482ec1f438f4ac5e48da3fb9cc4"
   - name: "wallbox"
-    version: "1.1.0"
+    version: "1.1.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [ev]
     control: false
-    size_bytes: 4047
-    sha256: "239ac3e22c0b0ed528fe813a10aee58dacf192d350e1ee5b942f53896fd6727f"
+    size_bytes: 6181
+    sha256: "fd75096230b67c53fcaafe2b02b7e9025830424fb637fdee48e45b991f1df7f6"
   - name: "wiser_heat"
     version: "0.1.0"
     tier: community

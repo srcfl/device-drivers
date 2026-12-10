@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### wallbox 1.1.1: the charger after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. A charger off or restarting when FTW started, or held
+by another Modbus client, used up every try on its power register while
+answering nothing, and the driver then sent nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a charger that does answer is asked
+again every five minutes instead of never. The EV stream still goes out
+only when power answered, and session energy and maximum current are left
+out when they do not answer.
+
 ### sigenergy 1.2.1: the plant after a silent start, no zeros for missing values
 
 Every read went through a guard that left a register alone until restart
