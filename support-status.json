@@ -233,7 +233,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.1",
+      "catalog_version": "1.1.2",
       "driver_id": "atmoce",
       "targets": {
         "blixt-l1": {
