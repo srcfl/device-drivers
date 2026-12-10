@@ -121,6 +121,17 @@
 -- SoC under remote control (reference finding, and this battery
 -- reached 100% under FTW charge on 2026-08-05).
 --
+-- HOLD-AT-ZERO when the pack cannot take the surplus must not write
+-- AC = pv * 0.977. That number is the inverter's AC active power, so
+-- a full pack curtails the array down to it, the next poll reads the
+-- curtailed PV, and the cap steps down 2.3% with no way back (live
+-- 2026-12-03, SoC 99%, 791 W -> 275 W while 2.4-3 kW of sun was
+-- there and core had sent target 0 with no curtailment). Release
+-- remote control instead: self-use exports from a full pack. An
+-- explicit curtail cap is the only path that still limits AC, and
+-- that cap is not recomputed from the curtailed reading. SoC
+-- hysteresis is 98% in, 96% out.
+--
 -- ========================= PV CURTAILMENT ==========================
 -- `curtail` / `curtail_disable` ride the same remote-control block:
 -- this hardware has one validated lever, the AC setpoint, so a
@@ -148,7 +159,7 @@ DRIVER = {
   id = "foxess_h3_smart",
   name = "FoxESS H3-Smart / 1K5",
   manufacturer = "Fox ESS",
-  version = "0.12.0",
+  version = "0.12.1",
   host_api_min = 1,
   host_api_max = 2,
   protocols = { "modbus" },
@@ -297,6 +308,22 @@ local PV_VOLTS_DAYLIGHT   = 70
 -- than a steady drain. Recalibrate from held-zero residuals if panels
 -- or firmware change.
 local PV_AC_EFF = 0.977
+-- Hold-at-zero release. Enter when SoC says the pack is full, leave
+-- only once it has fallen clear of that band, so a reading that
+-- chatters between 98 and 99 does not re-arm the AC cap. Compared in
+-- whole percent: 98/100 is not exact in binary.
+local HOLD_FULL_ENTER_PCT = 98
+local HOLD_FULL_EXIT_PCT = 96
+-- |battery W| at or under this is "not moving". A healthy hold is
+-- also near 0 W; that alone must not release (self-use would start
+-- the charge the hold exists to stop). The ratchet signal is this
+-- idle power together with DC PV having fallen onto the AC cap.
+local HOLD_IDLE_BAT_W = 100
+local HOLD_PV_MIN_W = 50
+-- PV at or below the AC cap, but not a collapse far past one derate
+-- step. 0.90 covers a couple of missed 2.3% steps. A cloud that cuts
+-- production in half is not the array sitting on our cap.
+local HOLD_RATCHET_RATIO = 0.90
 -- The driver-side lease: without a fresh battery command inside this
 -- window, release remote control rather than keep refreshing a stale
 -- setpoint forever.
@@ -346,6 +373,13 @@ local last_pv_w = nil
 local last_pv_volts = nil
 -- Last AC setpoint written, for the sign-crossing pause.
 local prev_vendor_w = nil
+-- Hold-at-zero stand-down. full latch follows SoC hysteresis.
+-- ratchet_floor_w is the DC PV (W) that must be seen again before a
+-- zero target may write an AC cap; it stops a curtailed reading from
+-- being used as the next cap. Neither is cleared by release_remote_control.
+local hold_full_latched = false
+local ratchet_floor_w = nil
+local hold_release_logged = false
 
 -- Sanity bound on the computed setpoint: the translation subtracts two
 -- live values, and one bad sample should not ask this hardware for
@@ -491,19 +525,26 @@ end
 -- the vendor AC setpoint. Returns vendor watts, or nil + reason.
 -- See the header for the model and every guard's justification.
 local function compute_vendor(battery_target_w)
-  if battery_target_w <= 0 then
-    -- Discharge, and HOLD-AT-ZERO: AC = pv - target, so target 0 pins
-    -- the battery at 0 with all PV flowing to house + grid. Zero must
-    -- be an enforced setpoint, not a release: this inverter's
-    -- uncommanded state is self-use, which absorbs the surplus into
-    -- the battery -- and a controller that commands 0, releases, and
-    -- watches native charging surge back gets a ~90 s limit cycle
-    -- (observed live 2026-08-05: steady 3 kW PV, battery saw-toothing
-    -- 250..2300 W against FTW's absorb ceiling).
+  if battery_target_w < 0 then
+    -- DISCHARGE: AC = pv + |target|. PV passes through; the battery
+    -- fills the difference. (Hold-at-zero is not this path. A full
+    -- pack cannot be pinned with AC = pv * eff — see decide_hold.)
     if last_pv_w == nil then
       return nil, "no PV reading yet"
     end
     return last_pv_w * PV_AC_EFF - battery_target_w
+  end
+  if battery_target_w == 0 then
+    -- Healthy hold, pack able to take surplus: AC = pv * eff pins the
+    -- battery at 0 and lets PV export. Zero must be an enforced
+    -- setpoint then, not a release: self-use absorbs the surplus and
+    -- a controller that releases watches native charging surge back
+    -- (2026-08-05, ~90 s limit cycle, battery 250..2300 W). The full
+    -- pack and the curtailment ratchet are decide_hold, not this line.
+    if last_pv_w == nil then
+      return nil, "no PV reading yet"
+    end
+    return last_pv_w * PV_AC_EFF
   end
   -- Charge: guard 1, the live BMS ceiling.
   local limit = read_battery_charge_limit_w()
@@ -575,8 +616,105 @@ local function checked_write_multi(addr, values)
   return false, tostring(err)
 end
 
--- Returns ok, why, pending. `pending` is true when a night charge is
--- holding at 0 W waiting for the BMS limit (see compute_vendor).
+local function soc_percent()
+  if last_soc_fract == nil then
+    return nil
+  end
+  return math.floor(last_soc_fract * 100 + 0.5)
+end
+
+-- True when a zero target must not write AC = pv * eff. Either the
+-- pack is in the full band, or DC PV has already been pulled down
+-- onto a positive AC cap we wrote (battery idle, PV still present).
+-- A healthy hold keeps DC PV about 2.3% above that cap, so battery
+-- power near 0 with the sun up is not by itself a release.
+local function update_hold_block()
+  local pct = soc_percent()
+  if hold_full_latched then
+    if pct ~= nil and pct <= HOLD_FULL_EXIT_PCT then
+      hold_full_latched = false
+    end
+  end
+  if pct ~= nil and pct >= HOLD_FULL_ENTER_PCT then
+    hold_full_latched = true
+  end
+  if ratchet_floor_w ~= nil and last_pv_w ~= nil and last_pv_w > ratchet_floor_w then
+    ratchet_floor_w = nil
+  end
+  local idle = math.abs(last_bat_w or 0) <= HOLD_IDLE_BAT_W
+  local on_cap = prev_vendor_w ~= nil and prev_vendor_w > 0
+    and last_pv_w ~= nil and last_pv_w >= HOLD_PV_MIN_W
+    and last_pv_w <= prev_vendor_w
+    and last_pv_w >= prev_vendor_w * HOLD_RATCHET_RATIO
+  if not hold_full_latched and ratchet_floor_w == nil and idle and on_cap then
+    -- The floor is the DC PV that produced this cap. Re-arming a hold
+    -- before the array is back above it would write the curtailed
+    -- number and step the cap down again.
+    ratchet_floor_w = prev_vendor_w / PV_AC_EFF
+  end
+  return hold_full_latched or ratchet_floor_w ~= nil
+end
+
+-- For target 0: "release", a whole-watt AC setpoint, or nil + reason.
+-- An explicit curtail cap is core asking for a ceiling. That ceiling
+-- is written as itself once the pack cannot take surplus, so a
+-- curtailed PV reading cannot walk it down. With no cap, remote
+-- control is released and self-use exports.
+local function decide_hold()
+  local blocked = update_hold_block()
+  if not blocked then
+    if last_pv_w == nil then
+      return nil, "no PV reading yet"
+    end
+    return math.floor(last_pv_w * PV_AC_EFF + 0.5)
+  end
+  if curtail_cap_w == nil then
+    return "release"
+  end
+  if last_pv_w == nil then
+    return nil, "no PV reading yet"
+  end
+  local cap = math.floor(curtail_cap_w + 0.5)
+  local pv_pass = math.floor(last_pv_w * PV_AC_EFF + 0.5)
+  local on_cap = prev_vendor_w ~= nil and prev_vendor_w > 0
+    and last_pv_w <= prev_vendor_w
+    and last_pv_w >= prev_vendor_w * HOLD_RATCHET_RATIO
+  if on_cap then
+    return math.min(cap, math.max(prev_vendor_w, pv_pass))
+  end
+  return math.min(cap, pv_pass)
+end
+
+-- Returns ok, why, pending, released. `pending` is true when a night
+-- charge is holding at 0 W waiting for the BMS limit (see compute_vendor).
+-- `released` is true when a zero target stood down to self-use instead
+-- of writing an AC cap.
+local function commit_vendor(vendor, why, pending)
+  if vendor > MAX_SETPOINT_W then
+    vendor = MAX_SETPOINT_W
+  elseif vendor < -MAX_SETPOINT_W then
+    vendor = -MAX_SETPOINT_W
+  end
+  -- Guard 3: one cycle of 0 W when crossing import/export.
+  if prev_vendor_w ~= nil and
+     ((prev_vendor_w > 0 and vendor < 0) or (prev_vendor_w < 0 and vendor > 0)) then
+    vendor = 0
+  end
+  prev_vendor_w = vendor
+  hold_release_logged = false
+  -- Two's complement from the signed value directly. Adding 2^32 first
+  -- would be exact only where Lua numbers are doubles; Lua's modulo is
+  -- floored, so this yields the same two words while every operand
+  -- stays small enough for a single-precision host.
+  local hi = math.floor(vendor / 65536) % 65536
+  local lo = vendor % 65536
+  local ok, werr = checked_write_multi(RC_POWER_ADDR, { hi, lo })
+  if not ok then
+    return false, werr
+  end
+  return true, why, pending, false
+end
+
 local function write_setpoint(battery_target_w)
   local vendor, why, pending = compute_vendor(battery_target_w)
   if vendor == nil then
@@ -589,46 +727,57 @@ local function write_setpoint(battery_target_w)
   if curtail_cap_w ~= nil and vendor > curtail_cap_w then
     vendor = curtail_cap_w
   end
-  if vendor > MAX_SETPOINT_W then
-    vendor = MAX_SETPOINT_W
-  elseif vendor < -MAX_SETPOINT_W then
-    vendor = -MAX_SETPOINT_W
+  return commit_vendor(vendor, why, pending)
+end
+
+-- Defined below; apply stands down before enabling remote control.
+local release_remote_control
+
+local function ensure_remote_control()
+  if rc_enabled then
+    return true
   end
-  -- Guard 3: one cycle of 0 W when crossing import/export.
-  if prev_vendor_w ~= nil and
-     ((prev_vendor_w > 0 and vendor < 0) or (prev_vendor_w < 0 and vendor > 0)) then
-    vendor = 0
+  -- Fallback first: if we vanish and the timeout fires, the inverter
+  -- lands in self-use rather than whatever mode was last configured.
+  local ok, mode = pcall(host.modbus_read, WORK_MODE_ADDR, 1, "holding")
+  if ok and mode and mode[1] ~= nil and mode[1] ~= WORK_MODE_SELF_USE then
+    checked_write(WORK_MODE_ADDR, WORK_MODE_SELF_USE)
   end
-  prev_vendor_w = vendor
-  -- Two's complement from the signed value directly. Adding 2^32 first
-  -- would be exact only where Lua numbers are doubles; Lua's modulo is
-  -- floored, so this yields the same two words while every operand
-  -- stays small enough for a single-precision host.
-  local hi = math.floor(vendor / 65536) % 65536
-  local lo = vendor % 65536
-  local ok, werr = checked_write_multi(RC_POWER_ADDR, { hi, lo })
-  if not ok then
-    return false, werr
-  end
-  return true, why, pending
+  if not checked_write(RC_TIMEOUT_ADDR, RC_TIMEOUT_S) then return false end
+  if not checked_write(RC_ENABLE_ADDR, 1) then return false end
+  rc_enabled = true
+  return true
 end
 
 local function apply_remote_control(site_w)
-  if not rc_enabled then
-    -- Fallback first: if we vanish and the timeout fires, the inverter
-    -- lands in self-use rather than whatever mode was last configured.
-    local ok, mode = pcall(host.modbus_read, WORK_MODE_ADDR, 1, "holding")
-    if ok and mode and mode[1] ~= nil and mode[1] ~= WORK_MODE_SELF_USE then
-      checked_write(WORK_MODE_ADDR, WORK_MODE_SELF_USE)
+  if site_w == 0 then
+    local decision, why = decide_hold()
+    if decision == "release" then
+      local was_on = rc_enabled
+      release_remote_control()
+      if was_on or not hold_release_logged then
+        host.log("info", string.format(
+          "foxess_h3_smart: hold-at-zero releasing remote control (soc=%s%% pv=%s W bat=%s W); a PV-derived AC cap would curtail",
+          tostring(soc_percent()), tostring(last_pv_w), tostring(last_bat_w)))
+        hold_release_logged = true
+      end
+      return true, "released to self-use", false, true
     end
-    if not checked_write(RC_TIMEOUT_ADDR, RC_TIMEOUT_S) then return false end
-    if not checked_write(RC_ENABLE_ADDR, 1) then return false end
-    rc_enabled = true
+    if decision == nil then
+      return false, why
+    end
+    if not ensure_remote_control() then
+      return false, "remote control enable failed"
+    end
+    return commit_vendor(decision, why, false)
+  end
+  if not ensure_remote_control() then
+    return false, "remote control enable failed"
   end
   return write_setpoint(site_w)
 end
 
-local function release_remote_control()
+function release_remote_control()
   rc_target_w = nil
   prev_vendor_w = nil
   charge_wake_since = nil
@@ -916,6 +1065,8 @@ function driver_poll()
     end
   end
   host.emit_metric("foxess_rc_enabled", rc_enabled and 1 or 0)
+  host.emit_metric("foxess_hold_released",
+    (hold_full_latched or ratchet_floor_w ~= nil) and 1 or 0)
   if prev_vendor_w ~= nil then
     host.emit_metric("foxess_rc_setpoint_w", prev_vendor_w)
   end
@@ -937,8 +1088,11 @@ function driver_poll()
       host.log("info", "foxess_h3_smart: command lease expired; releasing remote control")
       release_all()
     else
-      local ok, why, pending = apply_remote_control(refresh_target)
-      if not ok and why ~= nil then
+      local ok, why, pending, released = apply_remote_control(refresh_target)
+      if released then
+        -- Stood down on purpose. The session target is cleared; do not
+        -- treat it as a failed write and do not drop an explicit cap.
+      elseif not ok and why ~= nil then
         -- The setpoint is no longer computable (battery stopped
         -- accepting charge, PV reading lost). Holding the session
         -- would freeze the last written value; native self-use is the
@@ -1020,8 +1174,9 @@ function driver_command(action, value, context)
   if power_w == nil then
     return "battery command needs a numeric power_w"
   end
-  -- power_w == 0 is a real setpoint (hold the battery at zero), not a
-  -- release. Release happens on lease expiry and driver_default_mode.
+  -- power_w == 0 holds the battery at zero while it can still take
+  -- surplus. A full pack, or PV already pulled down onto the AC cap,
+  -- releases remote control instead of writing that cap. See decide_hold.
 
   -- Under remote control the inverter ignores its own Max SoC, so a
   -- charge command into a full pack must be refused here.
@@ -1030,10 +1185,13 @@ function driver_command(action, value, context)
   end
   rc_target_w = power_w
   rc_command_ms = host.millis()
-  local ok, why, pending = apply_remote_control(power_w)
+  local ok, why, pending, released = apply_remote_control(power_w)
   if not ok then
     rc_target_w = nil
     return why or "remote control write failed"
+  end
+  if released then
+    return true
   end
   if pending then
     if charge_wake_since == nil then
@@ -1102,12 +1260,25 @@ function driver_command_v2(cmd)
   end
   rc_target_w = power_w
   rc_command_ms = host.millis()
-  local ok, why, pending = apply_remote_control(power_w)
+  local ok, why, pending, released = apply_remote_control(power_w)
   if not ok then
     rc_target_w = nil
     return { status = "failed", code = "write_failed",
              message = why or "remote control write failed",
              device_state = "unknown" }
+  end
+  if released then
+    local evidence = nil
+    local read_ok, regs = pcall(host.modbus_read, RC_ENABLE_ADDR, 1, "holding")
+    if read_ok and regs and regs[1] == 0 then
+      evidence = { "write_ack", "readback" }
+    end
+    return {
+      status = "accepted", code = "hold_released_self_use",
+      message = "zero target would cap AC from PV; remote control released to self-use",
+      device_state = "default",
+      evidence = evidence,
+    }
   end
   local verify = v2_readback_setpoint()
   if verify == nil or prev_vendor_w == nil or verify ~= prev_vendor_w then
