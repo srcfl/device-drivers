@@ -321,6 +321,30 @@ answer reports it and clears the count. Reading it last means a timeout there
 cannot make the host skip the poll's other reads during its reconnect
 backoff. No other register's read changed.
 
+### foxess_h3_smart 0.12.3
+
+0.12.2's PV probe is not safe on this inverter. At 14:33 on the
+1K5-HI-10-V1, with the array at about 80 W, `pv_ref` stepped to 882 W
+and PV did not follow. The AC setpoint is active power, so the battery
+filled the gap: −2518 W against a −1755 W target, and the same pattern
+at 14:41 (−2828 vs −1323, −2109 vs −1523 with the house at only 677 W).
+Release when discharge was inside house load did work, but house load
+cycling through 0.7–2.2 kW around the target flipped remote control on
+and off. At SoC 96% the full-pack latch opened and `pv_ref` fell back
+to the measurement. Rolled back to 0.12.1.
+
+- While remote control is on, the AC setpoint is at most measured PV ×
+  0.977 plus |target| plus 200 W. A stored PV reference above the
+  measurement is snapped down before the write. The upward probe is
+  gone: a higher offer that PV does not take in the same cycle is extra
+  battery discharge, and this pack does that.
+- Release to self-use for a discharge only after |target| has been at
+  least 200 W below house load for 3 polls. Stay there until |target|
+  has been at least 200 W above house load for 12 polls (about a
+  minute). The band in between does not change the mode. Hold-at-zero
+  release, charge refusal for the latch, the explicit curtail cap and
+  EPS are unchanged.
+
 ### foxess_h3_smart 0.12.2
 
 0.12.1 released remote control only for hold-at-zero. On the same

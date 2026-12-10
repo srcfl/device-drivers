@@ -253,14 +253,14 @@ drivers:
     size_bytes: 12624
     sha256: "f4f4a8c9809d56a8f27021b4159574b6727a2a4936375f12b3344f2136f5fbd7"
   - name: "foxess_h3_smart"
-    version: "0.12.2"
+    version: "0.12.3"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: true
-    size_bytes: 62006
-    sha256: "868df0cbb260d220ee05f4cd2195feb3d7b2bc770a61032a57857f3c474e1a5c"
+    size_bytes: 63092
+    sha256: "9c1528a76562fd4ce18f777a9f30161fb6ba2f2725300e574a32f9bebdf482a2"
   - name: "fronius"
     version: "2.3.1"
     tier: core
