@@ -148,7 +148,7 @@ DRIVER = {
   id = "foxess_h3_smart",
   name = "FoxESS H3-Smart / 1K5",
   manufacturer = "Fox ESS",
-  version = "0.11.0",
+  version = "0.12.0",
   host_api_min = 1,
   host_api_max = 2,
   protocols = { "modbus" },
@@ -159,7 +159,7 @@ DRIVER = {
   verification_status = "production",
   verified_by = { "Leitet@1K5-HI-10-V1:4d" },
   verified_at = "2026-08-06",
-  verification_notes = "Verified on 1K5-HI-10-V1 hardware over multi-day operation: telemetry (PV per-string, battery, per-phase grid CT, energy counters), battery dispatch in charge, discharge and hold, and PV curtailment. H3-Smart family shares the register map but has not been tested on H3-Smart hardware. Grid state (Status 3 bit 0, 39066) is not yet verified through a grid cut on 1K5 hardware.",
+  verification_notes = "Verified on 1K5-HI-10-V1 hardware over multi-day operation: telemetry (PV per-string, battery, per-phase grid CT, energy counters), battery dispatch in charge, discharge and hold, and PV curtailment. A grid cut on 2026-12-03 confirmed Status 3 bit 0 as off-grid, and that 39067 = 0x0980 during that island is not a device fault. H3-Smart family shares the register map but has not been tested on H3-Smart hardware.",
   read_only = false,
 }
 
@@ -177,6 +177,21 @@ local MODEL_ADDR  = 30000
 -- pv V/A 39070..39077, grid V 39123..39125, freq 39139, temp 39141.
 local STATUS_ADDR  = 39063
 local STATUS_COUNT = 79
+-- EPS / backup output, holding 39201..39218, read only. A new block,
+-- not a reuse of the grid CT: the meter phases stay the grid CT.
+-- foxess_modbus lists a 32-bit pair as [low word, high word] because
+-- ModbusController.read shifts the first address by 0 and the next by
+-- 16 (entity_descriptions.py, Inv.H3_SMART; issue #669). Current R is
+-- [39205, 39204] and power R is [39211, 39210], so the high word sits
+-- at the lower address. That is the same order as decode_i32_be and
+-- the one this 1K5 already confirmed on the PV pairs at 39279.
+-- FoxESS Modbus definition V1.05.04.00: voltage u16 x 0.1 V, current
+-- i32 x 0.001 A, power i32 with the raw word in W (the integration's
+-- 0.001 scale turns those watts into kW), frequency u16 x 0.01 Hz.
+-- The PDF types the frequency I16; the integration reads it unsigned,
+-- and so does this driver.
+local EPS_ADDR  = 39201
+local EPS_COUNT = 18
 -- Load and inverter-side battery: load total 39225..39226,
 -- battery voltage 39227, current 39228..39229, power total 39237..39238.
 local POWER_ADDR  = 39219
@@ -292,6 +307,15 @@ local rated_w = nil
 -- Device-fault latch: only raise/clear on a status block we actually
 -- read, and only write the host state on a change (mirrors sungrow).
 local fault_active = nil
+-- 39067 while the inverter is islanded. nathanmarlor/foxess_modbus#1314
+-- measured 0x0980 on a P3-5.0-SH through real outages, and a
+-- 1K5-HI-10-V1 grid cut on 2026-12-03 did the same with Status 3
+-- off-grid. Raising device_fault for it made FTW drop the driver, so
+-- site SoC went to 0 while 37612 still read 86%. It is the island.
+local ISLAND_FAULT = 0x0980
+-- Last status3/fault words we logged for that island code. Nil when
+-- the suppression is not in force, so leaving and re-entering logs again.
+local island_fault_sig = nil
 
 -- Remote-control state. rc_enabled tracks whether *we* enabled it: the
 -- FoxESS app's own strategy periods use the same register, so a driver
@@ -338,6 +362,55 @@ end
 
 local function u32(regs, base, addr)
   return host.decode_u32_be(reg(regs, base, addr), reg(regs, base, addr + 1))
+end
+
+-- A 16-bit register, scaled, or nil when that word was not in the read.
+-- A present 0 stays 0: the device said zero. A missing word stays nil.
+local function scaled_u16(regs, base, addr, scale)
+  local v = reg(regs, base, addr)
+  if v == nil then
+    return nil
+  end
+  return v * scale
+end
+
+-- High word at `addr`, low word at `addr + 1`, or nil if either word
+-- was not in the read. Never substitutes 0 for a word that did not come
+-- back: a short reply must not become a power.
+local function i32_present(regs, base, addr)
+  local hi = reg(regs, base, addr)
+  local lo = reg(regs, base, addr + 1)
+  if hi == nil or lo == nil then
+    return nil
+  end
+  return host.decode_i32_be(hi, lo)
+end
+
+-- EPS fields that this read actually contained. Keys match the metrics
+-- and the inverter emit, so /api/drivers shows the same numbers in both
+-- places. Phases are R/S/T as L1/L2/L3.
+local function eps_reading(regs)
+  local out = {}
+  local function put(key, value)
+    if value ~= nil then
+      out[key] = value
+    end
+  end
+  put("eps_l1_v", scaled_u16(regs, EPS_ADDR, 39201, 0.1))
+  put("eps_l2_v", scaled_u16(regs, EPS_ADDR, 39202, 0.1))
+  put("eps_l3_v", scaled_u16(regs, EPS_ADDR, 39203, 0.1))
+  local a1 = i32_present(regs, EPS_ADDR, 39204)
+  local a2 = i32_present(regs, EPS_ADDR, 39206)
+  local a3 = i32_present(regs, EPS_ADDR, 39208)
+  if a1 ~= nil then put("eps_l1_a", a1 * 0.001) end
+  if a2 ~= nil then put("eps_l2_a", a2 * 0.001) end
+  if a3 ~= nil then put("eps_l3_a", a3 * 0.001) end
+  put("eps_l1_w", i32_present(regs, EPS_ADDR, 39210))
+  put("eps_l2_w", i32_present(regs, EPS_ADDR, 39212))
+  put("eps_l3_w", i32_present(regs, EPS_ADDR, 39214))
+  put("eps_w", i32_present(regs, EPS_ADDR, 39216))
+  put("eps_hz", scaled_u16(regs, EPS_ADDR, 39218, 0.01))
+  return out
 end
 
 -- A block that has stopped answering. The host counts every failed
@@ -597,6 +670,11 @@ function driver_poll()
   local pv     = read(PV_ADDR, PV_COUNT)
   local ct     = read(CT_ADDR, CT_COUNT)
   local energy = read(ENERGY_ADDR, ENERGY_COUNT)
+  -- Backup output. Separate from the grid CT on purpose: during an
+  -- outage the CT reads 0 W per phase and the EPS block is the only
+  -- phase information. A miss gives the block up after three, like
+  -- every other read() here, and emits nothing for it.
+  local eps = read(EPS_ADDR, EPS_COUNT)
   -- The BMS charge ceiling (46018), read once per poll for the battery
   -- emit and the foxess_bms_charge_limit_w metric below.
   local bms_limit = read_battery_charge_limit_w()
@@ -698,6 +776,13 @@ function driver_poll()
     if bat_out.available_charge_W ~= nil then
       host.emit_metric("battery_available_charge_w", bat_out.available_charge_W)
     end
+    -- House load, already in this block (39225..39226). foxess_modbus
+    -- lists the pair [39226, 39225]: low word, then high word, which is
+    -- high word first at 39225. Raw i32 watts, vendor sign, no new read.
+    local load_w = i32_present(power, POWER_ADDR, 39225)
+    if load_w ~= nil then
+      host.emit_metric("house_load_w", load_w)
+    end
   end
 
   -- Cell temperature range, for history only.
@@ -751,11 +836,31 @@ function driver_poll()
   -- nonzero raises a device fault carrying the codes; all-zero clears.
   -- Both transitions require a status block we actually read — a
   -- failed read must neither raise nor clear.
+  -- Exception, from the 2026-12-03 grid cut and foxess_modbus#1314:
+  -- 39067 = 0x0980 alone, while Status 3 bit 0 says off-grid, is the
+  -- island itself. Raising device_fault there makes FTW drop the
+  -- driver. Any other code still latches, and so does 0x0980 while
+  -- the grid is present. The raw words are logged when we suppress.
   if status then
     local f1 = reg(status, STATUS_ADDR, 39067) or 0
     local f2 = reg(status, STATUS_ADDR, 39068) or 0
     local f3 = reg(status, STATUS_ADDR, 39069) or 0
-    local faulted = (f1 ~= 0 or f2 ~= 0 or f3 ~= 0)
+    local hi = reg(status, STATUS_ADDR, 39065)
+    local lo = reg(status, STATUS_ADDR, 39066)
+    local off_grid = hi ~= nil and lo ~= nil and (lo % 2 == 1)
+    local island_only = off_grid and f1 == ISLAND_FAULT and f2 == 0 and f3 == 0
+    if island_only then
+      local sig = string.format("%d/%d/%d/%d/%d", hi, lo, f1, f2, f3)
+      if sig ~= island_fault_sig then
+        host.log("info", string.format(
+          "foxess_h3_smart: 39067=0x%04X (%d) status3=%d/%d faults=%d/%d/%d while off-grid; not raising device_fault",
+          f1, f1, hi, lo, f1, f2, f3))
+        island_fault_sig = sig
+      end
+    else
+      island_fault_sig = nil
+    end
+    local faulted = (f1 ~= 0 or f2 ~= 0 or f3 ~= 0) and not island_only
     if faulted and fault_active ~= true then
       host.set_device_fault(true, string.format(
         "inverter fault codes %d/%d/%d", f1, f2, f3))
@@ -772,24 +877,40 @@ function driver_poll()
     host.emit_metric("foxess_inverter_state", reg(status, STATUS_ADDR, 39063) or -1)
   end
 
-  -- ---- Inverter: grid state ----
+  -- ---- Inverter: grid state and EPS ----
   -- Status 3 (FoxESS Modbus definition V1.05.04.00) is a 32-bit bitfield
   -- at 39065..39066, high word first. Its bit 0, "off-grid", therefore
   -- lands in 39066 bit 0. nathanmarlor/foxess_modbus#1314 measured it on a
   -- P3-5.0-SH of the same register family: 39066 read 1 while islanded and 0
   -- on grid, and 39065 read 0 in both, over two real outages and 27 short
-  -- relay trips. That PR reads it for the H3-Smart family and the 1K5. It
-  -- is not yet confirmed on 1K5 hardware here, so both words also go to
-  -- history, as foxess_status3_hi and _lo: one 32-bit value would not fit
-  -- a 32-bit Lua integer. Only this vendor bit decides: an inverter
-  -- in backup mode forms its own grid, so V and Hz cannot tell. The same
-  -- measurement put 39067 at 0x0980 while islanded, which the fault latch
-  -- above reads as a device fault. Core debounces the state.
+  -- relay trips. A 1K5-HI-10-V1 grid cut on 2026-12-03 confirmed the same
+  -- bit, with the grid CT at 0 W per phase. Both words also go to history,
+  -- as foxess_status3_hi and _lo: one 32-bit value would not fit a 32-bit
+  -- Lua integer. Only this vendor bit decides: an inverter in backup mode
+  -- forms its own grid, so V and Hz cannot tell. Core debounces the state.
+  -- EPS rides the same emit, and the same names go out as metrics, so the
+  -- backup phases show under the driver as well as on the inverter stream.
+  -- A missed EPS read leaves those keys out. It never fills the meter.
+  local eps_out = nil
+  if eps then
+    eps_out = eps_reading(eps)
+    for key, value in pairs(eps_out) do
+      host.emit_metric(key, value)
+    end
+  end
   if status then
     local hi = reg(status, STATUS_ADDR, 39065)
     local lo = reg(status, STATUS_ADDR, 39066)
     if hi ~= nil and lo ~= nil then
-      host.emit("inverter", { grid_state = (lo % 2 == 1) and "off_grid" or "on_grid" })
+      local inv = {
+        grid_state = (lo % 2 == 1) and "off_grid" or "on_grid",
+      }
+      if eps_out then
+        for key, value in pairs(eps_out) do
+          inv[key] = value
+        end
+      end
+      host.emit("inverter", inv)
       host.emit_metric("foxess_status3_hi", hi)
       host.emit_metric("foxess_status3_lo", lo)
     end

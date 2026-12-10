@@ -408,18 +408,18 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "foxess_h3_smart"
-            version: "0.11.0"
+            version: "0.12.0"
             ders: [pv, battery, meter]
             control: true
         firmware_versions: ""
-        notes: "Telemetry and battery control validated on 1K5-HI-10-V1 hardware: PV string power agrees with V*A, pv + battery + load balances the grid CT, and battery dispatch through the remote-control block is validated in charge, discharge and hold."
+        notes: "Telemetry and battery control validated on 1K5-HI-10-V1 hardware: PV string power agrees with V*A, pv + battery + load balances the grid CT, and battery dispatch through the remote-control block is validated in charge, discharge and hold. A grid cut on 2026-12-03 showed Status 3 off-grid and 39067 = 0x0980 while the grid CT read 0 W per phase; that code is not treated as a device fault while off-grid. EPS registers were not read on that cut."
       - name: "H3-Smart"
         variants: []
         regions: []
         protocols:
           - protocol: modbus
             driver: "foxess_h3_smart"
-            version: "0.11.0"
+            version: "0.12.0"
             ders: [pv, battery, meter]
             control: true
         firmware_versions: ""

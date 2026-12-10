@@ -321,6 +321,37 @@ answer reports it and clears the count. Reading it last means a timeout there
 cannot make the host skip the poll's other reads during its reconnect
 backoff. No other register's read changed.
 
+### foxess_h3_smart 0.12.0
+
+A grid cut on a 1K5-HI-10-V1 (2026-12-03) left the grid CT at 0 W per phase,
+so the site had no phase readings while the house was on backup. Status 3
+(39065..39066) showed off-grid, and 39067 read 0x0980 (2432). The fault latch
+raised `device_fault` for that code, FTW Core excluded the driver, and
+`site-bat_soc` became 0 even though SoC at 37612 still read 86%. The same
+0x0980 during islanding is reported in nathanmarlor/foxess_modbus#1314.
+
+- Read-only EPS block at holding 39201, 18 registers (39201..39218), with the
+  same give-up after three misses as the other blocks. Decode follows
+  nathanmarlor/foxess_modbus `entity_descriptions.py` for `Inv.H3_SMART`
+  (#669) and FoxESS Modbus definition V1.05.04.00. 32-bit values are high
+  word first: the integration lists a pair as `[low word, high word]` because
+  `ModbusController.read` shifts the first address by 0, which puts the high
+  word at the lower address (current R is `[39205, 39204]`, power R is
+  `[39211, 39210]`), the same order this driver already uses. Voltages
+  39201..39203 are u16 × 0.1 V, currents 39204..39209 are i32 × 0.001 A,
+  phase powers 39210..39215 and the total 39216..39217 are i32 watts (the
+  integration's 0.001 scale is W → kW), and 39218 is frequency, u16 × 0.01 Hz.
+  Published as `eps_l1_v` / `eps_l1_a` / `eps_l1_w` and the same for l2 and l3,
+  plus `eps_w` and `eps_hz`, both as metrics and on the inverter emit. A
+  missed read emits none of them. The grid CT meter is unchanged.
+- 39067 = 0x0980 alone does not raise `device_fault` while Status 3 says
+  off-grid. The raw status and fault words are logged. Every other code still
+  latches, and so does 0x0980 while the grid is present. An island that
+  clears a fault raised on-grid clears the latch, so Core keeps the driver.
+- The load total already read at 39225..39226 is published as `house_load_w`
+  (i32 watts, vendor sign). No new read, and no new write register. The
+  remote-control path is unchanged.
+
 ### deye-svk 0.2.3
 
 A poll where the SoC read fails left `bat_soc` nil, and the energy headroom
