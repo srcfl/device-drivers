@@ -17,9 +17,9 @@ tested_devices:
     notes: "Telemetry only. Status read from the local REST API; no control."
     min_driver_version: "0.1.0"
 min_host_version: "1.5.0"
-size_bytes: 0
+size_bytes: 7038
 dkb_id: ""
-sha256: ""
+sha256: "239d4ffcc46828c58a60a01245920b6eea8921be1fa907fb874853d5b85d17cf"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""

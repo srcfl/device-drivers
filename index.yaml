@@ -288,6 +288,15 @@ drivers:
     control: false
     size_bytes: 8075
     sha256: "65ec75d903be602bb705b1d750f628d3e448ac0a99ddb61e5a5268f01997d072"
+  - name: "garo_glb"
+    version: "0.1.0"
+    tier: community
+    protocol: http
+    connectivity: local
+    ders: [ev]
+    control: false
+    size_bytes: 7038
+    sha256: "239d4ffcc46828c58a60a01245920b6eea8921be1fa907fb874853d5b85d17cf"
   - name: "goe"
     version: "1.1.1"
     tier: community

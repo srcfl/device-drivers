@@ -514,6 +514,19 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "Three-phase hybrid inverter, tested"
+  - name: "GARO"
+    model_families:
+      - name: "GLB"
+        variants: [GLB+]
+        regions: []
+        protocols:
+          - protocol: http
+            driver: "garo_glb"
+            version: "0.1.0"
+            ders: [ev]
+            control: false
+        firmware_versions: "8.4"
+        notes: "Telemetry only. Status read from the local REST API; no control."
   - name: "Ginlong Solis"
     model_families:
       - name: "Solis string inverter"
