@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### varta 1.1.3: the storage after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. A unit that was off, restarting or held by another
+Modbus client at start-up used up every try while answering nothing, and the
+driver then sent only zeros until FTW restarted it. A register that did not
+answer was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a unit that does answer is asked again
+every five minutes instead of never. A field whose register did not answer
+is left out. The battery goes out only when its power answered, the meter
+only when grid power answered.
+
 ### Nine template meters: the meter after a silent start, no zeros
 
 abb_meter 1.0.7, acrel 1.0.5, carlo_gavazzi 1.0.6, chint 1.0.6, circutor
