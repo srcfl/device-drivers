@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### sungrow 1.7.2: the serial number and device type after a late start
+
+FTW Core keys a device on its serial number, and its saved forecast receipt
+holds it. The driver read the serial first in each poll and gave it three
+tries for the life of the process. An inverter asleep at start-up, or held by
+another Modbus client, used up those tries while answering nothing, so the
+device stayed known only by its address and Core's forecast identity check
+stayed pending. Device-type detection gave up the same way and stayed on
+"unknown", so a hybrid's external meter was no longer named as one.
+
+The serial is now read last in a poll, and only in one where another read
+answered. After three misses on an inverter that does answer, it is asked
+again every five minutes instead of never, and a reconnect starts its count
+over like every other register's. Detection that gave up during an outage
+gets one more try once the inverter answers again; it settles on "unknown"
+in that same poll if register 4999 still gives nothing.
+
 ### garo_glb 0.1.0
 
 New read-only driver for the GARO GLB and GLB+ wallbox over its local REST
