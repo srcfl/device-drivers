@@ -29,7 +29,7 @@ DRIVER = {
   id           = "easee_cloud",
   name         = "Easee Cloud",
   manufacturer = "Easee",
-  version      = "1.5.1",
+  version      = "1.5.2",
   protocols    = { "http" },
   capabilities = { "ev" },
   description  = "Easee Home/Charge via Cloud REST API. No local protocol needed.",
@@ -68,6 +68,11 @@ local pending_amp_resend_at_ms = 0
 local last_reassert_ms = -1e12  -- when a poll last re-sent the order as a command
 local REASSERT_MS = 10000
 local last_amps_set = nil
+-- core_steers is true once Core has sent this driver an order in this run.
+-- Until then another controller may own the charger (Easee's own schedule, an
+-- electricity retailer's smart charging), so a stand-down has nothing to hand
+-- back and must not pause it. See driver_default_mode.
+local core_steers = false
 
 -- paused_state tracks whether the LAST command we successfully sent was
 -- ev_pause. Easee's REST API has no way to query "are you currently
@@ -1509,6 +1514,11 @@ local function post_command(path)
 end
 
 function driver_command(action, power_w, cmd)
+    if action == "ev_start" or action == "ev_pause" or action == "ev_resume" or
+        action == "ev_set_current" then
+        -- Set before the write: one that times out may still have landed.
+        core_steers = true
+    end
     if not charger_serial or not ensure_auth(email, password) then return false end
 
     if action == "ev_start" then
@@ -1668,6 +1678,12 @@ function driver_default_mode()
     -- Stand-down when FTW can no longer steer: pause and clamp offered
     -- current to 0 A. Missing serial/auth is not an error — nothing to
     -- release yet.
+    --
+    -- Core also calls this when the driver starts, on every restart. A site
+    -- with no loadpoint only reads the charger: Core never orders anything,
+    -- so nothing would lift a 0 A order again, and driver_poll would re-send
+    -- it each time another controller raised the limit.
+    if not core_steers then return end
     if not charger_serial or not email or not password then
         return
     end
