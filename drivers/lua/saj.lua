@@ -62,7 +62,7 @@ DRIVER = {
   id           = "saj",
   name         = "SAJ H2/HS2/HS3 hybrid inverter",
   manufacturer = "SAJ",
-  version      = "1.4.0",
+  version      = "1.4.1",
   host_api_min = 1,
   host_api_max = 1,
   protocols    = { "modbus" },
@@ -214,20 +214,33 @@ end
 -- driver offline. The site then reports nothing at all, which is worse than
 -- reporting one field less.
 --
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- Three attempts absorb a transient blip; after that a register is asked
+-- again every five minutes rather than never. A refused read costs Core
+-- nothing while another read answers, so one failed read in sixty polls is
+-- cheap, and a register that answers again is back within minutes instead
+-- of after a restart.
 --
--- The live power block (0x40A5) deliberately does NOT go through here: when
--- it fails the driver emits nothing at all, so it never claims the device is
--- fine while paying for a failed read, and a blip cannot silence PV and the
--- meter for the rest of the session.
+-- Every read through here is asked only in a poll whose live power block
+-- (0x40A5) answered. An inverter asleep or held by another Modbus client at
+-- start-up then spends no tries: they go on reads the inverter is answering.
+-- The live power block itself does NOT go through here: when it fails the
+-- driver emits nothing at all, so it never claims the device is fine while
+-- paying for a failed read, and it is asked again on every poll.
 ----------------------------------------------------------------------------
 
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
     if ok and regs ~= nil then
         for i = 1, count do
@@ -238,15 +251,20 @@ local function probe_read(addr, count, kind)
         end
     end
     if ok and regs ~= nil then
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "SAJ: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
+    failures = failures + 1
     read_failures[addr] = failures
     if failures == GIVE_UP_AFTER then
         host.log("info", string.format(
-            "SAJ: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
+            "SAJ: register %d did not answer %d times; asking again every " ..
+            "%d minutes", addr, GIVE_UP_AFTER,
+            math.floor(RETRY_EVERY_MS / 60000)))
     end
     return nil
 end
@@ -261,16 +279,19 @@ local function required_read(addr, count, kind)
 end
 
 ----------------------------------------------------------------------------
--- Identity, once, bounded
+-- Identity, once it answers
+--
+-- FTW Core keys the device on its serial number, and its saved forecast
+-- receipt holds it. Called last in a poll whose live power block answered,
+-- so a sleeping inverter does not use up the block's tries, and a timeout
+-- here cannot make the host skip the poll's other reads during its
+-- reconnect backoff. After three misses probe_read asks every five minutes.
 ----------------------------------------------------------------------------
 
 local sn_read = false
-local SN_ATTEMPTS = 3
-local sn_tries = 0
 
 local function read_identity()
-    if sn_read or sn_tries >= SN_ATTEMPTS then return end
-    sn_tries = sn_tries + 1
+    if sn_read then return end
     local regs = probe_read(REG_INVERTER_INFO, INFO_COUNT, "holding")
     if not regs then return end
     local sn = decode_ascii(regs, SN_OFFSET, SN_REGS)
@@ -298,8 +319,6 @@ function driver_init(config)
 end
 
 function driver_poll()
-    read_identity()
-
     ---------------------------------------------------------------------
     -- Live power. One 9-register read covers PV, battery power and the
     -- site-meter word evcc uses as the grid reading.
@@ -393,9 +412,10 @@ function driver_poll()
     -- Battery, only when the BMS block says a pack is there.
     --
     -- Live battery power (0x40A6) answers on a string inverter too, usually
-    -- as zero. That is not presence. BatNum / BatOnline are.
+    -- as zero. That is not presence. BatNum / BatOnline are. Asked only
+    -- while the live block answers, so an outage does not use up its tries.
     ---------------------------------------------------------------------
-    local bms = probe_read(REG_BMS, BMS_COUNT, "holding")
+    local bms = power and probe_read(REG_BMS, BMS_COUNT, "holding") or nil
     local bat_num = bms and bms[IDX_BAT_NUM] or nil
     local bat_online = bms and bms[IDX_BAT_ONLINE] or nil
     local bms_pack = bms
@@ -527,6 +547,8 @@ function driver_poll()
         host.emit_metric("saj_battery_online", 0)
     end
 
+    if power then read_identity() end
+
     return 5000
 end
 
@@ -544,6 +566,6 @@ end
 
 function driver_cleanup()
     sn_read = false
-    sn_tries = 0
     read_failures = {}
+    last_try_ms = {}
 end
