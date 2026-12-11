@@ -120,6 +120,8 @@ assert(#commands() == before + 2, "kept re-sending after one went through")
 -- pause does.
 boot()
 poll(2, 7)
+assert(driver_command("ev_set_current", 4830, SEVEN))
+later(6000); poll(2, 7)
 driver_default_mode()
 before = #commands()
 poll(2, 32)

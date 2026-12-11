@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### easee_cloud 1.5.2: a charger FTW only reads is left alone
+
+Core runs `driver_default_mode` at every driver start. The Easee driver then
+paused the charger and set 0 A, and since 1.4.3 it re-sent 0 A each time the
+limit rose. On a site with no loadpoint nothing lifts that order again, so
+the owner's smart charging or the Easee app could not charge the car.
+
+The stand-down now acts only after Core has ordered the charger in this run,
+as in `zaptec_cloud` and `myenergi_zappi`. After an order it is unchanged.
+
 ### saj 1.4.1: the serial number and battery after a late start
 
 FTW Core keys a device on its serial number, and its saved forecast receipt

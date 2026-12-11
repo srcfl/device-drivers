@@ -46,8 +46,8 @@ Catalog source is not proof that a target can install or run a driver.
 | deye-svk | 0.2.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | deye | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | deye | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| easee_cloud | 1.5.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| easee_cloud | 1.5.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| easee_cloud | 1.5.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| easee_cloud | 1.5.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | esphome_dsmr | 1.0.8 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | esphome_dsmr | 1.0.8 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | etrel | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
