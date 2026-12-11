@@ -1,0 +1,30 @@
+name: "tesla_fleet"
+version: "0.1.0"
+tier: community
+author: "Sourceful Labs AB"
+protocol: http
+connectivity: cloud
+setup: [vendor_portal]
+ders: [vehicle]
+control: true
+tested_devices:
+  - manufacturer: "Tesla"
+    model_family: "Tesla Vehicle (Fleet API, signed commands)"
+    variants: [Model Y, Model 3]
+    regions: [EU, NA, CN]
+    firmware_versions: ""
+    notes: "Reads like tesla_cloud and sends charge_start, charge_stop, set_charging_amps and set_charge_limit, signed by Tesla's vehicle-command proxy that the owner runs on the same machine (command_url). Needs the vehicle_charging_cmds scope and the app's virtual key in the car. Wakes go through the host's wake budget. Not yet run against a car."
+    min_driver_version: "0.1.0"
+min_host_version: "2.0.0"
+size_bytes: 30129
+dkb_id: "tesla_fleet"
+sha256: "fbd40c63dcc5219f5850611d493183b274b7437818b78de5820a9d53b74dd190"
+signature: ""
+
+bytecode_sha256: ""
+
+upstream_docs:
+  - url: "https://github.com/teslamotors/vehicle-command/blob/v0.4.1/pkg/proxy/command.go"
+    title: "Vehicle-command proxy: command names and JSON bodies"
+    kind: api_docs
+    url_stability: committed
