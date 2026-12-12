@@ -106,7 +106,7 @@ DRIVER = {
     id = "acuvim",
     name = "Accuenergy Acuvim II meter",
     manufacturer = "Accuenergy",
-    version = "0.4.3",
+    version = "0.4.4",
     protocols = { "modbus" },
     capabilities = { "meter" },
     read_only = true,
@@ -226,7 +226,7 @@ function driver_poll()
     -- effective Acuvim sample rate.
     local base = 0x4000
     local ok, regs = pcall(host.modbus_read, base, 36, "holding")
-    if not ok or not regs then
+    if not ok or not regs or regs[36] == nil then
         -- Don't emit on a bus failure — silent in steady state, l1
         -- handles staleness.  modbus_read rate-limits the FAIL line on
         -- the Rust side.
@@ -257,28 +257,28 @@ function driver_poll()
     end
 
     -- Frequency (Hz).
-    local hz = f32(regs, base, 0x4000) or 0
+    local hz = f32(regs, base, 0x4000)
 
     -- Per-phase line-to-neutral voltage (V).  Always positive on a live
     -- grid.  Drives the arbitrator's per-phase fuse clamp (V→deci-volts
     -- on the Rust side).
-    local v_l1 = f32(regs, base, 0x4002) or 0
-    local v_l2 = f32(regs, base, 0x4004) or 0
-    local v_l3 = f32(regs, base, 0x4006) or 0
+    local v_l1 = f32(regs, base, 0x4002)
+    local v_l2 = f32(regs, base, 0x4004)
+    local v_l3 = f32(regs, base, 0x4006)
 
     -- Per-phase current (A).  Magnitude; the arbitrator takes |I| in mA.
-    local i_l1 = f32(regs, base, 0x4012) or 0
-    local i_l2 = f32(regs, base, 0x4014) or 0
-    local i_l3 = f32(regs, base, 0x4016) or 0
+    local i_l1 = f32(regs, base, 0x4012)
+    local i_l2 = f32(regs, base, 0x4014)
+    local i_l3 = f32(regs, base, 0x4016)
 
     -- Per-phase active power (W), signed (forward / consumed = positive
     -- = import).  Raw float is already in watts (see header).
-    local p_l1 = f32(regs, base, 0x401C) or 0
-    local p_l2 = f32(regs, base, 0x401E) or 0
-    local p_l3 = f32(regs, base, 0x4020) or 0
+    local p_l1 = f32(regs, base, 0x401C)
+    local p_l2 = f32(regs, base, 0x401E)
+    local p_l3 = f32(regs, base, 0x4020)
 
     -- Total system active power (W), signed.
-    local p_total = f32(regs, base, 0x4022) or 0
+    local p_total = f32(regs, base, 0x4022)
 
     -- Lifetime import / export energy.  Assuming the meter's default
     -- Primary energy-display mode (reg 0x1019 = 0): Ep = Rx / 10 (units
@@ -289,10 +289,10 @@ function driver_poll()
     -- truer than fabricating 0 Wh on a transient bus error.
     local import_wh, export_wh = nil, nil
     if regs_e then
-        local imp_raw = u32(regs_e, energy_base, 0x4048) or 0
-        local exp_raw = u32(regs_e, energy_base, 0x404A) or 0
-        import_wh = math.floor(imp_raw * 100 + 0.5)
-        export_wh = math.floor(exp_raw * 100 + 0.5)
+        local imp_raw = u32(regs_e, energy_base, 0x4048)
+        local exp_raw = u32(regs_e, energy_base, 0x404A)
+        import_wh = imp_raw and math.floor(imp_raw * 100 + 0.5)
+        export_wh = exp_raw and math.floor(exp_raw * 100 + 0.5)
     end
 
     -- @srcful/data-models MeterTelemetry.  Sourceful sign on W and

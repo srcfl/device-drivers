@@ -16,8 +16,8 @@ Catalog source is not proof that a target can install or run a driver.
 | abb_terra | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | acrel | 1.0.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | acrel | 1.0.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| acuvim | 0.4.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| acuvim | 0.4.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| acuvim | 0.4.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| acuvim | 0.4.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | alfen | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | alfen | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | alphaess | 1.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -122,8 +122,8 @@ Catalog source is not proof that a target can install or run a driver.
 | p1_hdlc | 2.0.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | p1_meter | 2.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | p1_meter | 2.0.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| pixii | 2.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| pixii | 2.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| pixii | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| pixii | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | pixii_pv | 0.3.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | pixii_pv | 0.3.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | remne_p1ib | 0.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -154,10 +154,10 @@ Catalog source is not proof that a target can install or run a driver.
 | sofar | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solaredge | 2.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solaredge | 2.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solaredge_legacy | 0.3.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solaredge_legacy | 0.3.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solaredge_pv | 1.2.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solaredge_pv | 1.2.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solaredge_legacy | 0.3.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solaredge_legacy | 0.3.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solaredge_pv | 1.2.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solaredge_pv | 1.2.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solax | 1.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solax | 1.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solinteg | 1.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -168,8 +168,8 @@ Catalog source is not proof that a target can install or run a driver.
 | solis_string | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sonnen | 2.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sonnen | 2.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| sungrow | 1.7.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| sungrow | 1.7.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| sungrow | 1.7.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| sungrow | 1.7.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | tesla_cloud | 0.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | tesla_cloud | 0.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | tesla_vehicle | 0.2.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
