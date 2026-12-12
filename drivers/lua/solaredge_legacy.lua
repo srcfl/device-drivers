@@ -33,7 +33,7 @@ DRIVER = {
   id           = "solaredge_legacy",
   name         = "SolarEdge legacy (K-series with display)",
   manufacturer = "SolarEdge",
-  version      = "0.3.4",
+  version      = "0.3.5",
   protocols    = { "modbus" },
   capabilities = { "pv", "pv-curtail" },
   description  = "SolarEdge K-series (SE7K / SE10K / SE17K / SE25K) PV inverter via Modbus TCP — reads use FC 0x03 holding; curtail writes use FC 0x10 multi-holding on the same Advanced Power Control registers (0xF000/0xF001) as HD-Wave.",
@@ -205,7 +205,7 @@ end
 -- restart. Retrying forever is right here.
 local function read_inverter_block()
     local ok, regs = pcall(host.modbus_read, 40069, 52, "holding")
-    if not ok or not regs then return nil end
+    if not ok or not regs or #regs < 52 then return nil end
     return regs
 end
 

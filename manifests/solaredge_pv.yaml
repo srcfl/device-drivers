@@ -1,5 +1,5 @@
 name: "solaredge_pv"
-version: "1.2.4"
+version: "1.2.5"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,9 +15,9 @@ tested_devices:
     notes: "SolarEdge HD-Wave / StorEdge PV-only via Modbus TCP (SunSpec) with PV active-power-limit curtail."
     min_driver_version: "1.1.0"
 min_host_version: "2.0.0"
-size_bytes: 14079
+size_bytes: 14093
 dkb_id: "solaredge_pv"
-sha256: "a3ce27daeb7d445b1be9e30d846dd74d5277372de07b34a0b3f0ee92c26d771f"
+sha256: "d1a9c29805e798f9ed322573294cb875a2466f2977947a82e363c3aba181d393"
 signature: ""
 
 bytecode_sha256: ""
