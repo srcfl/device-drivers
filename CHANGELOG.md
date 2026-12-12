@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### tesla_fleet 0.1.0
+
+The new Tesla Fleet driver reads the car's charge level, limit and plug
+state. Set `command_url` to a local Tesla command signer to enable charging
+commands and wake requests. With a missing or invalid address, FTW keeps
+reading and refuses all commands. Control remains experimental pending
+a test on a car.
+
 ### easee_cloud 1.5.2: a charger FTW only reads is left alone
 
 Core runs `driver_default_mode` at every driver start. The Easee driver then

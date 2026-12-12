@@ -1923,6 +1923,17 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "Read-only. FTW reads the car's charge level, charge limit, charging state and charge cable from the official Tesla Fleet API. FTW cannot control the car through it: Tesla accepts a command only when it is signed with a key paired to the car, and this driver cannot sign. Use tesla_vehicle (BLE proxy) to start the car's charge, or a charger FTW can control. Grant the optional vehicle_location scope to report the car's distance from the site; the coordinates stay in the driver. Does not wake the car. Not yet run against a car."
+      - name: "Tesla Vehicle (Fleet API, signed commands)"
+        variants: [Model 3, Model Y]
+        regions: [CN, EU, NA]
+        protocols:
+          - protocol: http
+            driver: "tesla_fleet"
+            version: "0.1.0"
+            ders: [vehicle]
+            control: true
+        firmware_versions: ""
+        notes: "Reads like tesla_cloud and sends charge_start, charge_stop, set_charging_amps and set_charge_limit, signed by Tesla's vehicle-command proxy that the owner runs on the same machine (command_url). Needs the vehicle_charging_cmds scope and the app's virtual key in the car. Wakes go through the host's wake budget. Not yet run against a car."
       - name: "Tesla Vehicle (TeslaMate)"
         variants: [Model 3, Model Y]
         regions: []
