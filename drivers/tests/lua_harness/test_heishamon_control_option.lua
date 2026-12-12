@@ -1,5 +1,5 @@
--- control: false keeps heishamon read-only. The metrics still arrive, DRIVER.controls is empty and no
--- Z1_Heat_Request_Temp is ever published, so Home Assistant or the pump's own controller keeps the offset.
+-- control: false keeps heishamon read-only. The metrics still arrive and no Z1_Heat_Request_Temp is
+-- ever published, so Home Assistant or the pump's own controller keeps the offset.
 dofile("drivers/tests/lua_harness/host_mock.lua")
 
 host.mqtt_publish = function(topic, payload)
@@ -34,11 +34,12 @@ assert(#publishes() == 1 and publishes()[1] == "2", "default write did not publi
 -- control: true behaves like the default.
 fresh_driver({ control = true })
 assert(#DRIVER.controls > 0, "control: true must offer controls")
+assert(driver_command("set_heat_curve_offset", 0, { value = 2 }) == true, "control: true must write")
 
 -- control: false (and the spellings a YAML or string config produces): read-only.
 for _, off in ipairs({ false, 0, "false", "False", "no", "off", "0" }) do
     fresh_driver({ control = off })
-    assert(#DRIVER.controls == 0, "control = " .. tostring(off) .. " must empty DRIVER.controls")
+    assert(#DRIVER.controls > 0, "control = " .. tostring(off) .. " must leave DRIVER as declared")
     assert(driver_command("set_heat_curve_offset", 0, { value = 2 }) == false,
         "control = " .. tostring(off) .. " must refuse the command")
     driver_default_mode()
@@ -49,7 +50,8 @@ end
 -- Anything else that is set keeps control on.
 for _, on in ipairs({ true, 1, "true", "yes", "on" }) do
     fresh_driver({ control = on })
-    assert(#DRIVER.controls > 0, "control = " .. tostring(on) .. " must keep controls")
+    assert(driver_command("set_heat_curve_offset", 0, { value = 2 }) == true,
+        "control = " .. tostring(on) .. " must still write")
 end
 
 print("heishamon control option ok")

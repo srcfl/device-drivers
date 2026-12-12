@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### heishamon 0.8.3
+
+The driver no longer empties `DRIVER.controls` when `control: false` is set.
+FTW Core reads that table from the file, so the change never reached it, and
+Core's driver lab refuses any draft that changes `DRIVER`. An assistant could
+therefore not try a fix to this driver on a box. With `control: false` the
+driver still refuses every offset command and never publishes
+`Z1_Heat_Request_Temp`. Covered by harness tests only.
+
 ### tesla_vehicle 0.3.0: the car says whether its cable is in
 
 The BLE proxy driver now sends `plugged`, read from the same charge_state as
