@@ -196,15 +196,15 @@ drivers:
     size_bytes: 32995
     sha256: "67b8215cb2a0887a597b78b9b1af1c44fffcac6b9f48b8155f80949c444919f5"
   - name: "easee_cloud"
-    version: "1.5.2"
+    version: "1.5.3"
     tier: core
     protocol: http
     connectivity: cloud
     setup: [vendor_portal]
     ders: [ev]
     control: true
-    size_bytes: 81567
-    sha256: "98a13acadfe044bd9927ec8c7d67fbad6d0b92ed534916c775cf6808015164b9"
+    size_bytes: 89353
+    sha256: "2e0f396018b98dadda708c7ad8fda0a5453712d2e6ea79dd8ddfa31fb3e4de76"
   - name: "esphome_dsmr"
     version: "1.0.8"
     tier: core
