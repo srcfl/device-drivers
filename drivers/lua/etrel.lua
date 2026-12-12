@@ -56,7 +56,7 @@ DRIVER = {
   id           = "etrel",
   name         = "Etrel INCH",
   manufacturer = "Etrel",
-  version      = "1.1.1",
+  version      = "1.1.2",
   protocols    = { "modbus" },
   capabilities = { "ev" },
   description  = "Etrel INCH Home, Pro and Duo (connector 1) over Modbus TCP. Reads power, phase currents and charger state, and sets the charging current. Enable Modbus in the charger's web interface.",
@@ -109,25 +109,56 @@ local CONNECTED = { [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, 
 
 -- The host counts every failed modbus_read against the poll whether or not
 -- Lua caught it. A register the charger does not answer therefore costs a
--- failed read on every poll, and the site goes offline. Three tries, then
--- leave it alone. Core reloads the driver once nothing is left to read, so an
--- outage does not silence it for good.
+-- failed read on every poll, and the site goes offline. Three tries, then ask
+-- every five minutes rather than never: Core keeps a poll fresh when the
+-- charger refuses one read and others answer, so one refused read in sixty
+-- polls is cheap, and a register that answers again is back within minutes.
+--
+-- The measurement block is not read through here. It is asked on every poll,
+-- and the other registers only in a poll where it answered: a charger that
+-- was off, or held by another Modbus client, at start-up then uses up no
+-- tries. Core reloads a driver with nothing left to read only if an earlier
+-- read had succeeded, so giving up during such a start silenced the driver
+-- until restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and type(regs) == "table" and regs[count] ~= nil then
+    if ok and complete(regs, count) then
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Etrel: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
+    failures = failures + 1
     read_failures[addr] = failures
     if failures == GIVE_UP_AFTER then
         host.log("info", string.format(
-            "Etrel: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
+            "Etrel: register %d did not answer %d times; asking again " ..
+            "every %d minutes", addr, GIVE_UP_AFTER,
+            math.floor(RETRY_EVERY_MS / 60000)))
     end
     return nil
 end
@@ -342,16 +373,36 @@ local function read_device_limit(now)
     end
 end
 
+-- The measurement block. Logs once when it stops answering and once when it
+-- answers again.
+local block_silent = false
+
+local function read_block()
+    local ok, regs = pcall(host.modbus_read, REG_BLOCK, BLOCK_COUNT, "input")
+    if ok and complete(regs, BLOCK_COUNT) then
+        if block_silent then
+            host.log("info", "Etrel: measurement block answers again")
+            block_silent = false
+        end
+        return regs
+    end
+    if not block_silent then
+        host.log("warn", "Etrel: measurement block did not answer; sending "
+            .. "nothing until it does")
+        block_silent = true
+    end
+    return nil
+end
+
 function driver_poll()
     local now = host.millis()
-    read_identity()
-    read_device_limit(now)
 
-    local regs = probe_read(REG_BLOCK, BLOCK_COUNT, "input")
+    local regs = read_block()
     if not regs then
         last_status, last_connected, drawing_phases = nil, nil, 0
         return 5000
     end
+    read_device_limit(now)
 
     local status = regs[1]
     if status ~= nil and STATUS[status] == nil then status = nil end
@@ -440,6 +491,10 @@ function driver_poll()
         reason_no_current_label = reason,
         command_stalled         = command_stalled,
     })
+
+    -- Last: a timeout here starts the host's reconnect backoff, which would
+    -- skip any read after it.
+    read_identity()
 
     return 5000
 end

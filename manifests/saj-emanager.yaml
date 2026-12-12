@@ -1,5 +1,5 @@
 name: "saj-emanager"
-version: "0.1.2"
+version: "0.1.3"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -28,11 +28,11 @@ upstream_docs:
     kind: manual
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 24245
+size_bytes: 26704
 dkb_id: ""
-sha256: "db7692001df4fcd19130c1a7e5b0f61f425f519bf2ba92be4ae1371c345da792"
+sha256: "4a7bd5b18758f2535f1f630bc48e472806b88cb6d9d228704758c3f01ab12c61"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Brand key saj. Drop emit_metric; the NovaCore registry does not provide it. Still read-only and untested on hardware."
+changelog: "Reads the device count, serial, phases and energy again after a silent start, and asks a block that stopped answering again every five minutes."

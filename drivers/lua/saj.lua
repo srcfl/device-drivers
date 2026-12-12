@@ -1,4 +1,4 @@
--- SAJ H2 / HS2 hybrid (and AS2 string) inverter driver.
+-- SAJ H2 / HS2 / HS3 hybrid (and AS2 string) inverter driver.
 -- Emits: PV, Battery (when a pack is present), Meter
 -- Protocol: Modbus TCP, HOLDING registers (FC 0x03), port 502, unit 1
 --
@@ -9,6 +9,7 @@
 --   * evcc template saj-h2 (templates/definition/meter/saj-h2.yaml)
 -- Ampere.StoragePro / EKD-Solar is a rebadged HS2 and speaks the same map.
 -- AS2 is the string (no-storage) sibling: same inverter registers, no pack.
+-- HS3 speaks the same map too: read on a live HS3 on 2026-12-05.
 --
 -- A document behind SAJ's own portal cannot be watched; the public maps
 -- above are what a weekly fetch can still check.
@@ -28,6 +29,19 @@
 --   0xA00C Bat1SOC             U16, 0.01 % (raw 8500 = 85.00 %)
 --   0xA00B BatOnline           U16, 0 = no pack
 --   0xA000 BatNum              U16, 0 = no pack
+--   0x4069 BatVolt             U16, 0.1 V, the inverter's own DC-side reading
+--   0x406A BatCurr             I16, 0.01 A, discharge-positive like 0x40A6
+--   0x406F BatEnergyPercent    U16, 0.01 % (raw 1020 = 10.20 %)
+--
+-- Some H2-family firmware leaves the whole BMS block at zero (BatNum =
+-- BatOnline = Bat1SOC = 0) while a pack is fitted and running. Seen on a
+-- live H2 site: BMS block all zero, inverter side 451.7 V, -1.29 A,
+-- 10.2 %, -528 W. Seen on a live HS3 (2026-12-05): BMS block
+-- 0xA000..0xA00C all zero, inverter side 449.0 V, 0.02 A,
+-- BatEnergyPercent 77.80 % (Home Assistant: 77.83 %). When the BMS block
+-- says "no pack", the inverter's own battery voltage decides: a fitted
+-- pack is at least a 48 V nominal pack, a PV-only commissioning reads 0 V
+-- there. SoC then comes from BatEnergyPercent.
 --
 -- A hybrid is sold with and without storage. Emitting battery.W = 0 /
 -- battery.SoC_nom_fract = 0 when the BMS block is missing or reports no
@@ -40,26 +54,26 @@
 -- charge/discharge setpoints in the 0x3636 block, which is how evcc and
 -- the HA integration force charge. A 0 W hold must not fall back to
 -- self-use: that lets the inverter charge from PV on its own, which is
--- why Huawei's unverified stop command was stripped. Until a named H2/HS2
+-- why Huawei's unverified stop command was stripped. Until a named H2/HS2/HS3
 -- and firmware prove held zero, charge, discharge and a safe release,
 -- this driver does not write.
 
 DRIVER = {
   id           = "saj",
-  name         = "SAJ H2/HS2 hybrid inverter",
+  name         = "SAJ H2/HS2/HS3 hybrid inverter",
   manufacturer = "SAJ",
-  version      = "1.3.0",
+  version      = "1.4.1",
   host_api_min = 1,
   host_api_max = 1,
   protocols    = { "modbus" },
   capabilities = { "pv", "battery", "meter" },
   read_only    = true,
-  description  = "SAJ H2/HS2 three- and single-phase hybrids (and AS2 string) via Modbus TCP. Battery telemetry only when the BMS block reports a pack. Read-only until a held-zero command is verified on hardware.",
+  description  = "SAJ H2/HS2/HS3 three- and single-phase hybrids (and AS2 string) via Modbus TCP. Battery telemetry when the BMS block reports a pack, or when the BMS block is all zero but the inverter itself measures a pack voltage. Read-only until a held-zero command is verified on hardware.",
   homepage     = "https://www.saj-electric.com",
   authors      = { "Sourceful Labs AB" },
-  tested_models = { "H2", "HS2", "AS2" },
+  tested_models = { "H2", "HS2", "HS3", "AS2" },
   verification_status = "experimental",
-  verification_notes = "Decoded from the SAJ H2-Protocol as implemented by evcc saj-h2 and stanus74/home-assistant-saj-h2-modbus. Not yet verified against live hardware on an FTW site. Control stays disabled until a named H2/HS2 proves held zero.",
+  verification_notes = "Decoded from the SAJ H2-Protocol as implemented by evcc saj-h2 and stanus74/home-assistant-saj-h2-modbus. Reading verified against a live HS3 on 2026-12-05 outside FTW (same Lua, another host): PV power, battery power and SoC (from BatEnergyPercent, BMS block all zero) match Home Assistant. Not yet verified on an FTW site. Control stays disabled until a named H2/HS2/HS3 proves held zero.",
   connection_defaults = {
     port    = 502,
     unit_id = 1,
@@ -88,6 +102,14 @@ local IDX_GRID_W  = 9
 -- PV strings and battery temperature at 0x406E (additional_data_1_part_1).
 local REG_STRINGS = 16494  -- 0x406E
 local STRINGS_COUNT = 15
+local IDX_BAT_ENERGY_PCT = 2  -- 0x406F BatEnergyPercent
+
+-- Inverter-side battery voltage and current at 0x4069 (additional_data_1_part_1).
+local REG_BAT_INV = 16489  -- 0x4069 BatVolt, 0x406A BatCurr
+local BAT_INV_COUNT = 2
+-- Below this the inverter is not looking at a pack: 48 V is the lowest
+-- nominal pack voltage on this family, PV-only reads 0 V.
+local MIN_PACK_VOLTS = 40
 
 -- Per-phase grid at 0x4031 (additional_data_4): 7 registers per phase × 3.
 local REG_PHASES = 16433  -- 0x4031 RGridVolt
@@ -192,20 +214,33 @@ end
 -- driver offline. The site then reports nothing at all, which is worse than
 -- reporting one field less.
 --
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- Three attempts absorb a transient blip; after that a register is asked
+-- again every five minutes rather than never. A refused read costs Core
+-- nothing while another read answers, so one failed read in sixty polls is
+-- cheap, and a register that answers again is back within minutes instead
+-- of after a restart.
 --
--- The live power block (0x40A5) deliberately does NOT go through here: when
--- it fails the driver emits nothing at all, so it never claims the device is
--- fine while paying for a failed read, and a blip cannot silence PV and the
--- meter for the rest of the session.
+-- Every read through here is asked only in a poll whose live power block
+-- (0x40A5) answered. An inverter asleep or held by another Modbus client at
+-- start-up then spends no tries: they go on reads the inverter is answering.
+-- The live power block itself does NOT go through here: when it fails the
+-- driver emits nothing at all, so it never claims the device is fine while
+-- paying for a failed read, and it is asked again on every poll.
 ----------------------------------------------------------------------------
 
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
     if ok and regs ~= nil then
         for i = 1, count do
@@ -216,15 +251,20 @@ local function probe_read(addr, count, kind)
         end
     end
     if ok and regs ~= nil then
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "SAJ: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
+    failures = failures + 1
     read_failures[addr] = failures
     if failures == GIVE_UP_AFTER then
         host.log("info", string.format(
-            "SAJ: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
+            "SAJ: register %d did not answer %d times; asking again every " ..
+            "%d minutes", addr, GIVE_UP_AFTER,
+            math.floor(RETRY_EVERY_MS / 60000)))
     end
     return nil
 end
@@ -239,16 +279,19 @@ local function required_read(addr, count, kind)
 end
 
 ----------------------------------------------------------------------------
--- Identity, once, bounded
+-- Identity, once it answers
+--
+-- FTW Core keys the device on its serial number, and its saved forecast
+-- receipt holds it. Called last in a poll whose live power block answered,
+-- so a sleeping inverter does not use up the block's tries, and a timeout
+-- here cannot make the host skip the poll's other reads during its
+-- reconnect backoff. After three misses probe_read asks every five minutes.
 ----------------------------------------------------------------------------
 
 local sn_read = false
-local SN_ATTEMPTS = 3
-local sn_tries = 0
 
 local function read_identity()
-    if sn_read or sn_tries >= SN_ATTEMPTS then return end
-    sn_tries = sn_tries + 1
+    if sn_read then return end
     local regs = probe_read(REG_INVERTER_INFO, INFO_COUNT, "holding")
     if not regs then return end
     local sn = decode_ascii(regs, SN_OFFSET, SN_REGS)
@@ -276,13 +319,12 @@ function driver_init(config)
 end
 
 function driver_poll()
-    read_identity()
-
     ---------------------------------------------------------------------
     -- Live power. One 9-register read covers PV, battery power and the
     -- site-meter word evcc uses as the grid reading.
     ---------------------------------------------------------------------
     local power = required_read(REG_POWER, POWER_COUNT, "holding")
+    local strings = nil
 
     ---------------------------------------------------------------------
     -- PV
@@ -292,7 +334,7 @@ function driver_poll()
         local pv = {}
         pv.W = -pv_mag
 
-        local strings = probe_read(REG_STRINGS, STRINGS_COUNT, "holding")
+        strings = probe_read(REG_STRINGS, STRINGS_COUNT, "holding")
         if strings then
             local function add_mppt(slot, v_i, a_i, w_i)
                 local v = finite(strings[v_i] * 0.1)
@@ -370,18 +412,67 @@ function driver_poll()
     -- Battery, only when the BMS block says a pack is there.
     --
     -- Live battery power (0x40A6) answers on a string inverter too, usually
-    -- as zero. That is not presence. BatNum / BatOnline are.
+    -- as zero. That is not presence. BatNum / BatOnline are. Asked only
+    -- while the live block answers, so an outage does not use up its tries.
     ---------------------------------------------------------------------
-    local bms = probe_read(REG_BMS, BMS_COUNT, "holding")
+    local bms = power and probe_read(REG_BMS, BMS_COUNT, "holding") or nil
     local bat_num = bms and bms[IDX_BAT_NUM] or nil
     local bat_online = bms and bms[IDX_BAT_ONLINE] or nil
-    local pack_present = bms
+    local bms_pack = bms
         and present_u16(bat_num)
         and present_u16(bat_online)
         and bat_num > 0
         and bat_online > 0
 
-    if pack_present and power then
+    -- BMS block silent or all zero: ask the inverter's own DC side.
+    local inv = nil
+    local inv_volts = nil
+    if not bms_pack and power then
+        inv = probe_read(REG_BAT_INV, BAT_INV_COUNT, "holding")
+        if inv and present_u16(inv[1]) then
+            inv_volts = finite(inv[1] * 0.1)
+        end
+    end
+    local inverter_pack = inv_volts ~= nil and inv_volts >= MIN_PACK_VOLTS
+    local pack_present = bms_pack or inverter_pack
+
+    if pack_present and power and not bms_pack then
+        local battery = {}
+        -- Vendor discharge-positive → site charge-positive.
+        battery.W = -host.decode_i16(power[IDX_BAT_W])
+
+        -- Same 0.01 % scale as Bat1SOC. A zero here is a real empty pack
+        -- only because the voltage above says a pack is there.
+        local pct = strings and strings[IDX_BAT_ENERGY_PCT] or nil
+        if present_u16(pct) and pct <= 10000 then
+            battery.SoC_nom_fract = pct / 10000
+        end
+        battery.V = inv_volts
+        local a = finite(host.decode_i16(inv[2]) * 0.01)
+        if a ~= nil then battery.A = -a end
+        local t = strings and plausible_temp(host.decode_i16(strings[1]) * 0.1) or nil
+        if t ~= nil then
+            battery.temperature_C = t
+            host.emit_metric("battery_temp_c", t)
+        end
+        -- The BMS current limits live in the block that reads zero here,
+        -- so this path reports no available charge or discharge.
+
+        local chg = probe_read(REG_BAT_CHARGE_WH, 2, "holding")
+        if chg then
+            local wh = u32_to_wh(chg[1], chg[2])
+            if wh ~= nil then battery.total_charge_Wh = wh end
+        end
+        local dis = probe_read(REG_BAT_DISCHARGE_WH, 2, "holding")
+        if dis then
+            local wh = u32_to_wh(dis[1], dis[2])
+            if wh ~= nil then battery.total_discharge_Wh = wh end
+        end
+
+        host.emit("battery", battery)
+        -- Says which path found the pack, for support bundles.
+        host.emit_metric("saj_battery_from_inverter", 1)
+    elseif bms_pack and power then
         local battery = {}
         -- Vendor discharge-positive → site charge-positive.
         battery.W = -host.decode_i16(power[IDX_BAT_W])
@@ -456,6 +547,8 @@ function driver_poll()
         host.emit_metric("saj_battery_online", 0)
     end
 
+    if power then read_identity() end
+
     return 5000
 end
 
@@ -473,6 +566,6 @@ end
 
 function driver_cleanup()
     sn_read = false
-    sn_tries = 0
     read_failures = {}
+    last_try_ms = {}
 end

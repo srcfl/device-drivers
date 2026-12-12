@@ -9,7 +9,7 @@ DRIVER = {
   id           = "sungrow",
   name         = "Sungrow SH Hybrid Inverter",
   manufacturer = "Sungrow",
-  version      = "1.7.1",
+  version      = "1.7.3",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery", "pv-curtail" },
   description  = "Sungrow SH-series hybrid inverters with LFP battery, via Modbus TCP.",
@@ -52,9 +52,18 @@ DRIVER = {
 
 PROTOCOL = "modbus"
 
+-- The serial number. FTW Core keys the device on it, and its saved forecast
+-- receipt holds it, so a serial that is never read leaves the device known
+-- only by its address. It is asked only in a poll where another read
+-- answered, so an inverter asleep or held by another Modbus client at
+-- start-up does not use up its tries. After SN_ATTEMPTS misses it is asked
+-- again every SN_RETRY_MS rather than never, and a reconnect starts the count
+-- over like every other register's.
 local sn_read = false
 local SN_ATTEMPTS = 3
 local sn_tries = 0
+local SN_RETRY_MS = 5 * 60 * 1000
+local sn_last_try_ms = nil
 local init_verified = false
 local rated_ac_w = 0
 local pv_curtail_control_enabled = false
@@ -303,6 +312,14 @@ local function settle_poll()
         link_down = false
         miss_counts = {}
         ems_write_failures = 0
+        sn_tries = 0
+        -- Detection that gave up during the outage asked a device that was
+        -- not there. Give it one more try: it settles on "unknown" again in
+        -- the same poll if 4999 still does not answer.
+        if model_family == "unknown" then
+            model_family = nil
+            detect_tries = DETECT_ATTEMPTS - 1
+        end
         host.log("info", "Sungrow: the device answers again; "
             .. "every register and the EMS block start over")
         return
@@ -608,27 +625,6 @@ local function read_and_emit()
         model_family = "unknown"
     end
 
-    -- Read serial number once. Bounded like the device type: an inverter that
-    -- never answers this would otherwise cost a failed read on every poll.
-    if not sn_read and sn_tries < SN_ATTEMPTS then
-        sn_tries = sn_tries + 1
-        local ok, sn_regs = pcall(host.modbus_read, 4990, 10, "input")
-        if ok and sn_regs then
-            local sn = ""
-            for i = 1, 10 do
-                if sn_regs[i] == nil then break end
-                local hi = math.floor(sn_regs[i] / 256)
-                local lo = sn_regs[i] % 256
-                if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
-                if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
-            end
-            if string.len(sn) > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
-        end
-    end
-
     -- Sungrow running state is documented register 13000 (host address
     -- 12999). Power-flow status is documented 13001 (host address 13000):
     -- bit 2 = discharging, bit 1 = charging. Keep both as diagnostics so a
@@ -639,7 +635,7 @@ local function read_and_emit()
     -- stays with the host until a later full poll clears it. The flow status
     -- signs the battery power, so it is read with it on every poll.
     local running_state = 0
-    local power_flow_status = 0
+    local power_flow_status
     local running_state_known = false
     if hybrid_block_worth_reading() then
         local running_regs = full and optional_read(12999, 1, "input")
@@ -651,7 +647,7 @@ local function read_and_emit()
         local flow_regs = optional_read(13000, 1, "input")
         if flow_regs then power_flow_status = flow_regs[1] end
     end
-    local is_discharging = (math.floor(power_flow_status / 4) % 2) == 1
+    local is_discharging = power_flow_status and (math.floor(power_flow_status / 4) % 2) == 1
 
     -- Whether the inverter says it is not running, for the battery blob.
     -- Set on full polls and carried between them like the other slow
@@ -708,10 +704,10 @@ local function read_and_emit()
 
     -- Slow readings, on full polls only: lifetime energy, rated power,
     -- heatsink temperature and grid frequency.
-    local pv_gen_wh = 0
+    local pv_gen_wh
     local rated_w = rated_ac_w
-    local heatsink_c = 0
-    local hz = 0
+    local heatsink_c
+    local hz
     if full then
         -- PV lifetime energy: 13002-13003, U32 LE × 0.1 kWh
         if hybrid_block_worth_reading() then
@@ -744,38 +740,40 @@ local function read_and_emit()
         pv_gen_wh, heatsink_c = slow.pv_gen_wh, slow.heatsink_c
     end
 
-    host.emit("pv", {
-        w           = -pv_w,  -- negative = generation (EMS convention)
-        control_power_available = pv_regs ~= nil or mppt_regs ~= nil,
-        mppt1_v     = mppt1_v,
-        mppt1_a     = mppt1_a,
-        mppt2_v     = mppt2_v,
-        mppt2_a     = mppt2_a,
-        mppt1_w     = mppt1_w,
-        mppt2_w     = mppt2_w,
-        pv_source   = pv_source,  -- "primary_reg" | "mppt_sum" | "zero"
+    local pv_known = pv_regs ~= nil or mppt_regs ~= nil
+    local pv = {
+        control_power_available = pv_known,
+        mppt1_v     = mppt_regs and mppt1_v or nil,
+        mppt1_a     = mppt_regs and mppt1_a or nil,
+        mppt2_v     = mppt_regs and mppt2_v or nil,
+        mppt2_a     = mppt_regs and mppt2_a or nil,
+        mppt1_w     = mppt_regs and mppt1_w or nil,
+        mppt2_w     = mppt_regs and mppt2_w or nil,
+        pv_source   = pv_known and pv_source or nil,  -- "primary_reg" | "mppt_sum" | "zero"
         lifetime_wh = pv_gen_wh,
-        rated_w     = rated_w,
+        rated_w     = pv_known and rated_w > 0 and rated_w or nil,
         temp_c      = heatsink_c,
-    })
+    }
+    if pv_known then pv.w = -pv_w end
+    host.emit("pv", pv)
     -- Diagnostics: long-format TS DB. Surface BOTH the primary-register
     -- reading and the MPPT-derived fallback so operators can see when
     -- the two disagree (= firmware register quirk) directly in the
     -- metric browser. Metrics keep the full-read rate.
     if full then
-        host.emit_metric("pv_w_primary",     pv_w_primary)
-        host.emit_metric("pv_w_mppt_sum",    pv_w_mppt)
-        host.emit_metric("pv_raw_u32",       pv_raw_u32)
-        host.emit_metric("pv_mppt1_v",       mppt1_v)
-        host.emit_metric("pv_mppt1_a",       mppt1_a)
-        host.emit_metric("pv_mppt1_w",       mppt1_w)
-        host.emit_metric("pv_mppt2_v",       mppt2_v)
-        host.emit_metric("pv_mppt2_a",       mppt2_a)
-        host.emit_metric("pv_mppt2_w",       mppt2_w)
-        host.emit_metric("inverter_temp_c",  heatsink_c)
-        host.emit_metric("grid_hz",          hz)
-        host.emit_metric("sungrow_running_state", running_state)
-        host.emit_metric("sungrow_power_flow_status", power_flow_status)
+        if pv_regs then host.emit_metric("pv_w_primary",     pv_w_primary) end
+        if mppt_regs then host.emit_metric("pv_w_mppt_sum",    pv_w_mppt) end
+        if pv_regs then host.emit_metric("pv_raw_u32",       pv_raw_u32) end
+        if mppt_regs then host.emit_metric("pv_mppt1_v",       mppt1_v) end
+        if mppt_regs then host.emit_metric("pv_mppt1_a",       mppt1_a) end
+        if mppt_regs then host.emit_metric("pv_mppt1_w",       mppt1_w) end
+        if mppt_regs then host.emit_metric("pv_mppt2_v",       mppt2_v) end
+        if mppt_regs then host.emit_metric("pv_mppt2_a",       mppt2_a) end
+        if mppt_regs then host.emit_metric("pv_mppt2_w",       mppt2_w) end
+        if heatsink_c then host.emit_metric("inverter_temp_c",  heatsink_c) end
+        if hz then host.emit_metric("grid_hz",          hz) end
+        if running_state_known then host.emit_metric("sungrow_running_state", running_state) end
+        if power_flow_status then host.emit_metric("sungrow_power_flow_status", power_flow_status) end
         host.emit_metric("sungrow_pv_curtail_method", pv_curtail_method == "feed_in" and 2 or 1)
     end
 
@@ -821,7 +819,7 @@ local function read_and_emit()
     if running_state == 0x5500 or running_state == 0x0100 then
         local reason = string.format("Sungrow fault (running state 0x%04X)", running_state)
         local system_fault2 = fault_values[4] or 0
-        if bit_is_set(system_fault2, 1) then
+        if bit_is_set(system_fault2, 1) and heatsink_c then
             reason = string.format(
                 "Sungrow fault: excessively high ambient temperature (%.1f C, state 0x%04X)",
                 heatsink_c, running_state)
@@ -1008,32 +1006,32 @@ local function read_and_emit()
     local meter_reads = mw_regs ~= nil and (meter_w ~= 0 or l1_a + l2_a + l3_a > 0)
     if model_family == "hybrid" and meter_reads then meter_origin = "external_meter" end
     host.emit("meter", {
-        w         = meter_w,
+        w         = mw_regs and meter_w or nil,
         power_origin = meter_origin,
         control_power_available = mw_regs ~= nil,
-        l1_w      = l1_w,
-        l2_w      = l2_w,
-        l3_w      = l3_w,
-        l1_v      = l1_v,
-        l2_v      = l2_v,
-        l3_v      = l3_v,
-        l1_a      = l1_a,
-        l2_a      = l2_a,
-        l3_a      = l3_a,
+        l1_w      = mp_regs and l1_w or nil,
+        l2_w      = mp_regs and l2_w or nil,
+        l3_w      = mp_regs and l3_w or nil,
+        l1_v      = mv_regs and l1_v or nil,
+        l2_v      = mv_regs and l2_v or nil,
+        l3_v      = mv_regs and l3_v or nil,
+        l1_a      = ma_regs and l1_a or nil,
+        l2_a      = ma_regs and l2_a or nil,
+        l3_a      = ma_regs and l3_a or nil,
         hz        = hz,
         import_wh = import_wh,
         export_wh = export_wh,
     })
     if full then
-        host.emit_metric("meter_l1_w", l1_w)
-        host.emit_metric("meter_l2_w", l2_w)
-        host.emit_metric("meter_l3_w", l3_w)
-        host.emit_metric("meter_l1_v", l1_v)
-        host.emit_metric("meter_l2_v", l2_v)
-        host.emit_metric("meter_l3_v", l3_v)
-        host.emit_metric("meter_l1_a", l1_a)
-        host.emit_metric("meter_l2_a", l2_a)
-        host.emit_metric("meter_l3_a", l3_a)
+        if mp_regs then host.emit_metric("meter_l1_w", l1_w) end
+        if mp_regs then host.emit_metric("meter_l2_w", l2_w) end
+        if mp_regs then host.emit_metric("meter_l3_w", l3_w) end
+        if mv_regs then host.emit_metric("meter_l1_v", l1_v) end
+        if mv_regs then host.emit_metric("meter_l2_v", l2_v) end
+        if mv_regs then host.emit_metric("meter_l3_v", l3_v) end
+        if ma_regs then host.emit_metric("meter_l1_a", l1_a) end
+        if ma_regs then host.emit_metric("meter_l2_a", l2_a) end
+        if ma_regs then host.emit_metric("meter_l3_a", l3_a) end
     end
 
     -- Feed-in fallback translation: a PV allowance is the power that may
@@ -1049,9 +1047,47 @@ local function read_and_emit()
     return POLL_MS
 end
 
+-- Serial number, ten ASCII registers from 4990. Called after the poll's
+-- other reads, and only when one of them answered. Read last: a timeout here
+-- starts the host's reconnect backoff, which would skip any read after it.
+local function read_serial()
+    if sn_read or not poll_read_data then return end
+    local now_ms = host.millis()
+    if sn_tries >= SN_ATTEMPTS and now_ms - sn_last_try_ms < SN_RETRY_MS then
+        return
+    end
+    sn_tries = sn_tries + 1
+    sn_last_try_ms = now_ms
+    local ok, sn_regs = pcall(host.modbus_read, 4990, 10, "input")
+    if ok and sn_regs then
+        local sn = ""
+        for i = 1, 10 do
+            if sn_regs[i] == nil then break end
+            local hi = math.floor(sn_regs[i] / 256)
+            local lo = sn_regs[i] % 256
+            if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
+            if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
+        end
+        if string.len(sn) > 0 then
+            if sn_tries > SN_ATTEMPTS then
+                host.log("info", "Sungrow: the serial number answers again")
+            end
+            host.set_sn(sn)
+            sn_read = true
+            return
+        end
+    end
+    if sn_tries == SN_ATTEMPTS then
+        host.log("info", "Sungrow: the serial number did not answer "
+            .. SN_ATTEMPTS .. " times; asking again every "
+            .. math.floor(SN_RETRY_MS / 60000) .. " minutes")
+    end
+end
+
 function driver_poll()
     begin_poll()
     local interval = read_and_emit()
+    read_serial()
     settle_poll()
     return interval
 end

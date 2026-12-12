@@ -19,7 +19,7 @@ DRIVER = {
   id           = "solaredge",
   name         = "SolarEdge inverter + meter",
   manufacturer = "SolarEdge",
-  version      = "2.1.1",
+  version      = "2.1.2",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
@@ -99,13 +99,13 @@ PROTOCOL = "modbus"
 
 -- Cached per-device metadata. Scale factors are factory-set constants
 -- (SunSpec guarantees they never change during a session), so we read
--- them once and cache. That cuts 11 Modbus round trips per poll.
--- However, if the first read attempt fails (returns zeros), we retry on
--- subsequent polls until all SFs are non-zero or we exhaust retries.
+-- them once and cache. That cuts 11 Modbus round trips per poll. A factor
+-- stays nil until it answers and is asked on each poll until then; a value
+-- whose factor is nil is left out. Up to 2.1.1 a factor that did not answer
+-- read as 0 and was accepted after five polls, so an inverter silent at
+-- start-up had its values sent unscaled for the whole run.
 local sn_read = false
-local sf_cache = nil
-local sf_retries = 0
-local SF_MAX_RETRIES = 5
+local sf_cache = {}
 
 -- Curtail state. nominal_w comes from the YAML driver config block.
 -- curtail_active tracks whether F000 is currently set to 1, so we
@@ -141,70 +141,121 @@ local function pow10(sf)
 end
 
 -- Apply a SunSpec scale factor inline:  value * 10^sf.
--- value may be any lua number (already decoded i16/u16/u32/i32).
+-- value may be any lua number (already decoded i16/u16/u32/i32). nil when
+-- either did not answer.
 local function scale(value, sf)
+    if value == nil or sf == nil then return nil end
     return value * pow10(sf)
 end
 
 -- A register the inverter never answers costs a failed read on every poll for
 -- as long as the driver keeps asking. The host counts those failures against
--- the poll whether or not the pcall caught them, so a driver that keeps
--- reporting telemetry while permanently failing one read gets the whole site
--- marked offline. Give a register three chances, then leave it alone until
--- restart. Three rather than one: a single failure is not proof, the link may
--- just have been slow.
+-- the poll whether or not the pcall caught them. Three tries absorb a
+-- transient blip; after that a register is asked again every five minutes
+-- rather than never. Core keeps a poll fresh when the inverter refuses one
+-- read and others answer, so one refused read in sixty polls is cheap, and a
+-- register that answers again is back within minutes instead of after a
+-- restart.
+--
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart.
 --
 -- Poll-path reads only. driver_fingerprint has its own unbounded reads on
 -- purpose (see the note there), and the curtail path writes rather than reads,
 -- so nothing here can veto a command.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "SolarEdge: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "SolarEdge: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
 end
 
--- Read a single register and return it as an i16 (signed) scale factor.
--- Returns 0 on read failure so downstream scaling becomes a no-op (the
--- caller will get raw register values until the next retry).
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "SolarEdge: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
+end
+
+-- Read a single register and return it as an i16 (signed) scale factor, or
+-- nil when the read fails.
 local function read_sf(addr)
     local regs = probe_read(addr, 1, "input")
     if regs then
         return host.decode_i16(regs[1])
     end
-    return 0
+    return nil
 end
 
--- Populate sf_cache with every SunSpec scale factor we need. Returns the
--- table whether or not every read succeeded — a failed read just leaves
--- that SF at 0 until we retry (see load_scale_factors call site).
+-- Every SunSpec scale factor we need, in read order.
+local SCALE_FACTORS = {
+    { "ac_power",     40084 },
+    { "hz",           40086 },
+    { "energy",       40095 },
+    { "temp",         40106 },
+    { "mppt_a",       40123 },
+    { "mppt_v",       40124 },
+    { "meter_w",      40101 },
+    { "meter_a",      40194 },
+    { "meter_v",      40203 },
+    { "phase_w",      40210 },
+    { "meter_energy", 40242 },
+}
+
+-- Read each factor not yet known into sf_cache.
 local function load_scale_factors()
-    return {
-        ac_power     = read_sf(40084),
-        hz           = read_sf(40086),
-        energy       = read_sf(40095),
-        temp         = read_sf(40106),
-        mppt_a       = read_sf(40123),
-        mppt_v       = read_sf(40124),
-        meter_w      = read_sf(40101),
-        meter_a      = read_sf(40194),
-        meter_v      = read_sf(40203),
-        phase_w      = read_sf(40210),
-        meter_energy = read_sf(40242),
-    }
+    for _, f in ipairs(SCALE_FACTORS) do
+        if sf_cache[f[1]] == nil then sf_cache[f[1]] = read_sf(f[2]) end
+    end
 end
 
 -- Decode a null-/space-padded ASCII string from a run of registers
@@ -281,82 +332,55 @@ function driver_init(config)
     end
 end
 
-function driver_poll()
-    -- ---- Serial number (SunSpec common block, one-shot) ----
-    if not sn_read then
-        local sn_regs = probe_read(40052, 16, "input")
-        if sn_regs then
-            local sn = decode_ascii(sn_regs, 16)
-            if #sn > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
+-- Serial number (SunSpec common block, one-shot).
+local function read_serial()
+    local sn_regs = probe_read(40052, 16, "input")
+    if sn_regs then
+        local sn = decode_ascii(sn_regs, 16)
+        if #sn > 0 then
+            host.set_sn(sn)
+            sn_read = true
         end
     end
+end
 
-    -- ---- Scale factors (cached with retry on zero reads) ----
-    -- A failed modbus read returns 0 from read_sf(), which would cause raw
-    -- register values to be emitted unscaled — wrong by orders of magnitude.
-    -- Re-read all SFs until none are 0 or we exhaust retries.
-    local need_sf_read = (sf_cache == nil)
-    if not need_sf_read and sf_retries < SF_MAX_RETRIES then
-        for _, v in pairs(sf_cache) do
-            if v == 0 then need_sf_read = true; break end
-        end
-    end
-    if need_sf_read then
-        local fresh = load_scale_factors()
-        if sf_cache == nil then
-            -- First read: accept everything (zeros will trigger retries).
-            sf_cache = fresh
-        else
-            -- Merge: only overwrite with non-zero values so a transient
-            -- read failure doesn't clobber a previously good SF.
-            for k, v in pairs(fresh) do
-                if v ~= 0 then sf_cache[k] = v end
-            end
-        end
-        sf_retries = sf_retries + 1
-        if sf_retries >= SF_MAX_RETRIES then
-            host.log("warn", "SolarEdge: accepting scale factors after "
-                .. tostring(SF_MAX_RETRIES) .. " retries (some may be 0)")
-        end
-    end
+local function negate(v)
+    if v == nil then return nil end
+    return -v
+end
+
+local function metric(name, value)
+    if value ~= nil then host.emit_metric(name, value) end
+end
+
+-- A field whose register or scale factor did not answer is left out, never
+-- sent as zero or unscaled. PV and meter go out only when their power did.
+local function poll_once()
+    load_scale_factors()
     local sf = sf_cache
 
     -- ---- Inverter AC ----
 
     -- AC power: 40083, I16
     local acw_regs = probe_read(40083, 1, "input")
-    local ac_w = 0
-    if acw_regs then
-        ac_w = scale(host.decode_i16(acw_regs[1]), sf.ac_power)
-    end
+    local ac_w = acw_regs and scale(host.decode_i16(acw_regs[1]), sf.ac_power) or nil
 
     -- Frequency: 40085, U16
     local hz_regs = probe_read(40085, 1, "input")
-    local hz = 0
-    if hz_regs then
-        hz = scale(hz_regs[1], sf.hz)
-    end
+    local hz = hz_regs and scale(hz_regs[1], sf.hz) or nil
 
     -- Lifetime energy: 40093-40094, U32 BE (Wh once scaled)
     local le_regs = probe_read(40093, 2, "input")
-    local lifetime_wh = 0
-    if le_regs then
-        lifetime_wh = scale(host.decode_u32_be(le_regs[1], le_regs[2]), sf.energy)
-    end
+    local lifetime_wh = le_regs
+        and scale(host.decode_u32_be(le_regs[1], le_regs[2]), sf.energy) or nil
 
     -- Heat-sink temperature: 40103, I16
     local temp_regs = probe_read(40103, 1, "input")
-    local temp_c = 0
-    if temp_regs then
-        temp_c = scale(host.decode_i16(temp_regs[1]), sf.temp)
-    end
+    local temp_c = temp_regs and scale(host.decode_i16(temp_regs[1]), sf.temp) or nil
 
     -- MPPT1 A/V: 40140-40141, U16 each
     local m1_regs = probe_read(40140, 2, "input")
-    local mppt1_a, mppt1_v = 0, 0
+    local mppt1_a, mppt1_v = nil, nil
     if m1_regs then
         mppt1_a = scale(m1_regs[1], sf.mppt_a)
         mppt1_v = scale(m1_regs[2], sf.mppt_v)
@@ -364,41 +388,40 @@ function driver_poll()
 
     -- MPPT2 A/V: 40160-40161, U16 each
     local m2_regs = probe_read(40160, 2, "input")
-    local mppt2_a, mppt2_v = 0, 0
+    local mppt2_a, mppt2_v = nil, nil
     if m2_regs then
         mppt2_a = scale(m2_regs[1], sf.mppt_a)
         mppt2_v = scale(m2_regs[2], sf.mppt_v)
     end
 
     -- Emit PV (site convention: generation is negative W)
-    host.emit("pv", {
-        w           = -ac_w,
-        mppt1_v     = mppt1_v,
-        mppt1_a     = mppt1_a,
-        mppt2_v     = mppt2_v,
-        mppt2_a     = mppt2_a,
-        lifetime_wh = lifetime_wh,
-        temp_c      = temp_c,
-    })
-    host.emit_metric("pv_mppt1_v",      mppt1_v)
-    host.emit_metric("pv_mppt1_a",      mppt1_a)
-    host.emit_metric("pv_mppt2_v",      mppt2_v)
-    host.emit_metric("pv_mppt2_a",      mppt2_a)
-    host.emit_metric("inverter_temp_c", temp_c)
-    host.emit_metric("grid_hz",         hz)
+    if ac_w ~= nil then
+        host.emit("pv", {
+            w           = -ac_w,
+            mppt1_v     = mppt1_v,
+            mppt1_a     = mppt1_a,
+            mppt2_v     = mppt2_v,
+            mppt2_a     = mppt2_a,
+            lifetime_wh = lifetime_wh,
+            temp_c      = temp_c,
+        })
+    end
+    metric("pv_mppt1_v",      mppt1_v)
+    metric("pv_mppt1_a",      mppt1_a)
+    metric("pv_mppt2_v",      mppt2_v)
+    metric("pv_mppt2_a",      mppt2_a)
+    metric("inverter_temp_c", temp_c)
+    metric("grid_hz",         hz)
 
     -- ---- Meter ----
 
     -- Total W: 40100, I16
     local mw_regs = probe_read(40100, 1, "input")
-    local meter_w = 0
-    if mw_regs then
-        meter_w = scale(host.decode_i16(mw_regs[1]), sf.meter_w)
-    end
+    local meter_w = mw_regs and scale(host.decode_i16(mw_regs[1]), sf.meter_w) or nil
 
     -- Per-phase current: 40191-40193, I16 each
     local la_regs = probe_read(40191, 3, "input")
-    local l1_a, l2_a, l3_a = 0, 0, 0
+    local l1_a, l2_a, l3_a = nil, nil, nil
     if la_regs then
         l1_a = scale(host.decode_i16(la_regs[1]), sf.meter_a)
         l2_a = scale(host.decode_i16(la_regs[2]), sf.meter_a)
@@ -407,7 +430,7 @@ function driver_poll()
 
     -- Per-phase voltage: 40196-40198, I16 each
     local lv_regs = probe_read(40196, 3, "input")
-    local l1_v, l2_v, l3_v = 0, 0, 0
+    local l1_v, l2_v, l3_v = nil, nil, nil
     if lv_regs then
         l1_v = scale(host.decode_i16(lv_regs[1]), sf.meter_v)
         l2_v = scale(host.decode_i16(lv_regs[2]), sf.meter_v)
@@ -416,56 +439,64 @@ function driver_poll()
 
     -- Per-phase power: 40207-40209, I16 each
     local lw_regs = probe_read(40207, 3, "input")
-    local l1_w, l2_w, l3_w = 0, 0, 0
+    local l1_w, l2_w, l3_w = nil, nil, nil
     if lw_regs then
         l1_w = scale(host.decode_i16(lw_regs[1]), sf.phase_w)
         l2_w = scale(host.decode_i16(lw_regs[2]), sf.phase_w)
         l3_w = scale(host.decode_i16(lw_regs[3]), sf.phase_w)
     end
 
-    -- Export energy: 40226-40227, U32 BE
+    -- Export / import energy: 40226-40227 / 40234-40235, U32 BE
     local exp_regs = probe_read(40226, 2, "input")
-    local export_wh = 0
-    if exp_regs then
-        export_wh = scale(host.decode_u32_be(exp_regs[1], exp_regs[2]), sf.meter_energy)
-    end
-
-    -- Import energy: 40234-40235, U32 BE
+    local export_wh = exp_regs
+        and scale(host.decode_u32_be(exp_regs[1], exp_regs[2]), sf.meter_energy) or nil
     local imp_regs = probe_read(40234, 2, "input")
-    local import_wh = 0
-    if imp_regs then
-        import_wh = scale(host.decode_u32_be(imp_regs[1], imp_regs[2]), sf.meter_energy)
-    end
+    local import_wh = imp_regs
+        and scale(host.decode_u32_be(imp_regs[1], imp_regs[2]), sf.meter_energy) or nil
 
     -- SolarEdge meter reports with sign inverted vs site convention.
     -- Site: + = into site (import). SolarEdge: + = out (export).
     -- So negate W and A to flip to site convention. V and Hz are unsigned.
-    host.emit("meter", {
-        w         = -meter_w,
-        l1_w      = -l1_w,
-        l2_w      = -l2_w,
-        l3_w      = -l3_w,
-        l1_v      = l1_v,
-        l2_v      = l2_v,
-        l3_v      = l3_v,
-        l1_a      = -l1_a,
-        l2_a      = -l2_a,
-        l3_a      = -l3_a,
-        hz        = hz,
-        import_wh = import_wh,
-        export_wh = export_wh,
-    })
-    host.emit_metric("meter_l1_w", -l1_w)
-    host.emit_metric("meter_l2_w", -l2_w)
-    host.emit_metric("meter_l3_w", -l3_w)
-    host.emit_metric("meter_l1_v", l1_v)
-    host.emit_metric("meter_l2_v", l2_v)
-    host.emit_metric("meter_l3_v", l3_v)
-    host.emit_metric("meter_l1_a", -l1_a)
-    host.emit_metric("meter_l2_a", -l2_a)
-    host.emit_metric("meter_l3_a", -l3_a)
+    if meter_w ~= nil then
+        host.emit("meter", {
+            w         = -meter_w,
+            l1_w      = negate(l1_w),
+            l2_w      = negate(l2_w),
+            l3_w      = negate(l3_w),
+            l1_v      = l1_v,
+            l2_v      = l2_v,
+            l3_v      = l3_v,
+            l1_a      = negate(l1_a),
+            l2_a      = negate(l2_a),
+            l3_a      = negate(l3_a),
+            hz        = hz,
+            import_wh = import_wh,
+            export_wh = export_wh,
+        })
+    end
+    metric("meter_l1_w", negate(l1_w))
+    metric("meter_l2_w", negate(l2_w))
+    metric("meter_l3_w", negate(l3_w))
+    metric("meter_l1_v", l1_v)
+    metric("meter_l2_v", l2_v)
+    metric("meter_l3_v", l3_v)
+    metric("meter_l1_a", negate(l1_a))
+    metric("meter_l2_a", negate(l2_a))
+    metric("meter_l3_a", negate(l3_a))
+
+    -- The serial last, and only once the inverter has answered this poll:
+    -- a read that times out makes the host skip the rest of the poll.
+    if not sn_read and poll_answered then read_serial() end
 
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 ----------------------------------------------------------------------------
@@ -553,4 +584,8 @@ function driver_cleanup()
     -- write fails (e.g. modbus connection already torn down), the
     -- operator must clear the cap manually via SetApp.
     release_curtail()
+    sn_read = false
+    sf_cache = {}
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-### easee_cloud 1.5.2
+### easee_cloud 1.5.3: a phase flip resumes only after the charger stops
 
 A mid-session 1Φ↔3Φ flip no longer resumes the charger in the command that
 paused it. Easee applies a new `phaseMode` only when the session restarts,
@@ -25,6 +25,584 @@ stand-down end the wait, and a second flip restarts it. While the resume
 waits, a 6 A start boost waits too, and a streaming driver reads REST on the
 next poll. Without a phase flip the auto-resume is unchanged. Covered by
 harness tests only; not yet verified on hardware.
+
+### tesla_fleet 0.1.0
+
+The new Tesla Fleet driver reads the car's charge level, limit and plug
+state. Set `command_url` to a local Tesla command signer to enable charging
+commands and wake requests. With a missing or invalid address, FTW keeps
+reading and refuses all commands. Control remains experimental pending
+a test on a car.
+
+### easee_cloud 1.5.2: a charger FTW only reads is left alone
+
+Core runs `driver_default_mode` at every driver start. The Easee driver then
+paused the charger and set 0 A, and since 1.4.3 it re-sent 0 A each time the
+limit rose. On a site with no loadpoint nothing lifts that order again, so
+the owner's smart charging or the Easee app could not charge the car.
+
+The stand-down now acts only after Core has ordered the charger in this run,
+as in `zaptec_cloud` and `myenergi_zappi`. After an order it is unchanged.
+
+### saj 1.4.1: the serial number and battery after a late start
+
+FTW Core keys a device on its serial number, and its saved forecast receipt
+holds it. The driver asked the identity block first in every poll and the
+BMS block on every poll, both with three tries for the life of the process.
+An inverter asleep at start-up, or held by another Modbus client, used up
+those tries while answering nothing: the serial never reached Core, so its
+forecast identity check stayed pending, and the battery was never reported.
+
+Both blocks are now asked only in a poll whose live power block answered,
+and the identity block last. After three misses on an inverter that does
+answer, a register is asked again every five minutes instead of never. The
+live power block is still asked on every poll.
+
+### wallbox 1.1.1: the charger after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. A charger off or restarting when FTW started, or held
+by another Modbus client, used up every try on its power register while
+answering nothing, and the driver then sent nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a charger that does answer is asked
+again every five minutes instead of never. The EV stream still goes out
+only when power answered, and session energy and maximum current are left
+out when they do not answer.
+
+### sigenergy 1.2.1: the plant after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. A plant that was off, restarting or held by another
+Modbus client at start-up used up every try while answering nothing, and the
+driver then sent PV and grid as 0 W until FTW restarted it. It never asked
+the ESS again, so the battery stayed missing too. A PV or grid register that
+did not answer was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a plant that does answer is asked again
+every five minutes instead of never. A field whose register did not answer
+is left out. PV, battery and meter go out only when their power answered;
+the battery limits and cell temperature are read once the ESS power
+answers. Control is unchanged.
+
+### solax 1.2.1: the inverter after a silent start, no invented zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero, so a silent inverter looked like a site with no PV, an
+idle battery at 0 % and no grid flow.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when both strings (0 and 3) answered,
+the battery only when 22 answered, the meter only when 70 answered. A
+string the inverter refuses three times while other reads answer adds
+nothing to the PV total, as before.
+
+### sofar 2.2.1: the inverter after a silent start, no invented zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero, so a silent inverter looked like a site with no PV, an
+idle battery at 0 % and no grid flow.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when 1414 answered, the battery only
+when 1542 answered, the meter only when 530 answered.
+
+### varta 1.1.3: the storage after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. A unit that was off, restarting or held by another
+Modbus client at start-up used up every try while answering nothing, and the
+driver then sent only zeros until FTW restarted it. A register that did not
+answer was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a unit that does answer is asked again
+every five minutes instead of never. A field whose register did not answer
+is left out. The battery goes out only when its power answered, the meter
+only when grid power answered.
+
+### Nine template meters: the meter after a silent start, no zeros
+
+abb_meter 1.0.7, acrel 1.0.5, carlo_gavazzi 1.0.6, chint 1.0.6, circutor
+1.0.6, janitza 1.0.6, schneider_meter 1.0.6, siemens_pac 1.0.6 and socomec
+1.0.5 share one template. Every read went through a guard that left a
+register alone until restart after three misses. A meter that was off,
+restarting or held by another Modbus client at start-up used up every try
+while answering nothing, and the driver then sent nothing until FTW
+restarted it. A register that did not answer went out as 0, and the float
+meters sent NaN as 0 too.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a meter that does answer is asked again
+every five minutes instead of never. A field whose register did not answer,
+or that holds NaN, is left out, and the meter goes out only when its total
+power answered. chint no longer sends L2 and L3 power as 0, since it never
+reads them. All nine leave the invented-number baseline.
+
+### solis 2.2.2: the inverter after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent only zeros until FTW restarted it. A register that did not answer
+was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when its power answered, the battery
+only when its power and direction answered, the meter only when its phase
+powers answered. The serial is read last, once the inverter has answered in
+that poll.
+
+### deye 2.2.1: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. Register 0, which says whether
+the battery side is HV or LV, was read at init only, so the same start left
+an HV unit scaled as LV: PV power, battery power and battery voltage ten
+times too low, and power writes ten times too large.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. Register 0 is read on each poll
+until it answers. PV, battery and control wait for it; a unit that never
+answers it is taken as LV after three misses, as before. Rated power read
+after such a start now reaches control. A field whose register did not
+answer is left out instead of sent as zero, and PV, battery and meter go
+out only when their power register answered. Battery mode and the serial
+are read only in a poll where the inverter has answered, the serial last.
+
+### fronius_smart_meter 2.1.4: the meter after a silent start, no NaN as 0
+
+Every read went through a guard that left a register alone until restart
+after three misses. A Smart Meter that was off, restarting or held by
+another Modbus client at start-up used up every try while answering
+nothing, and the driver then sent nothing until FTW restarted it. A float
+that held NaN or infinity, the SunSpec "not implemented" value, went out as
+0, so a meter that did not implement total power reported a site in
+balance. The float decoder also built the 32-bit word, which decodes every
+float wrong where Lua integers are 32 bits; FTW was not affected.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a meter that does answer is asked
+again every five minutes instead of never. A field that holds NaN or
+infinity is left out, and the meter goes out only when its total power
+answered with a number. The decoder works on the 16-bit halves.
+
+### growatt 2.2.3: the inverter and its battery after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The battery registers were among
+them, so a hybrid inverter's battery would have looked absent, as on a
+PV-only inverter.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. Whether a battery is there is
+still decided on each poll from the values that answered, so a battery
+that answers later is picked up.
+
+### ferroamp_modbus 2.2.3: the EnergyHub after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An EnergyHub that was off, restarting or held by another
+Modbus client at start-up used up every try while answering nothing, and the
+driver then sent nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an EnergyHub that does answer is asked
+again every five minutes instead of never. A reply counts only when every
+word asked for came back. The meter and PV still go out only when their
+power answered, and fields that did not answer are still left out.
+
+### goodwe 2.3.2: the inverter and its grid meter after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The ARM firmware version at
+35019, which says whether meter power sits at 36019 and up, was one of
+those reads: once it had used up its tries no meter went out for the
+session.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The firmware version is asked
+only after PV, battery or temperature has answered in the same poll, and a
+version read that keeps failing is asked again every five minutes until
+the meter can be read.
+
+### kstar 1.3.1: the inverter and its grid meter after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The model code at 3045, which says
+how many meter phases to read, was one of those reads: once it had used up
+its tries the grid meter was never read for the session.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The model is asked only after PV
+or the battery block has answered in the same poll, so a silent poll uses
+up nothing, and a model read that keeps failing is asked again every five
+minutes until the meter can be read.
+
+### alphaess 1.3.1: the inverter and its map after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The map check took the same three
+misses on 0x074E as proof of firmware older than protocol V1.20, so it also
+dropped the grid meter and PV strings 4 to 6 for the session.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. 0x074E is asked only after the
+battery block or PV has answered in the same poll, so a silent poll decides
+nothing, and the old map needs three misses from polls where the inverter
+answered. On the old map 0x074E is still asked every five minutes, so an
+inverter that refused it while booting moves to the current map once it
+answers. PV goes out once the map is known, since on the current map
+strings 1 to 3 alone leave out strings 4 to 6.
+
+### solinteg 1.2.1: the inverter after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent only zeros until FTW restarted it. A register that did not answer
+was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when its power answered, the battery
+only when its power block answered, the meter only when its power block
+answered. Control is unchanged.
+
+### schrack_ev 1.1.1: the charger and its model after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses, and the model block was read first in each poll. A
+charger, or its Modbus TCP to RTU gateway, that was off, restarting or held
+by another client at start-up used up every try while answering nothing.
+The driver then sent nothing and never set the model until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a charger that does answer is asked
+again every five minutes instead of never. The model is read last, once the
+charger has answered in that poll. The ev stream still goes out only when
+the order or the car state answered, and control is unchanged.
+
+### victron 2.2.3: the GX after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. A GX booting or restarting when FTW started, or held by
+another Modbus client, used up every try while answering nothing, and the
+driver then sent nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a GX that does answer is asked again
+every five minutes instead of never. A GX without DC-coupled MPPT or a
+battery service still costs one refused read in sixty polls, not one in
+every poll. PV, meter and battery go out as before.
+
+### saj-emanager 0.1.3: device count, serial, phases and energy after a silent start
+
+The summary block was asked on every poll, so power came back once the
+controller answered. The device count, the serial slots, the phase block and
+the energy counters went through a guard that left a block alone until
+restart after three misses. A controller that was off, restarting or held by
+another Modbus client at start-up used up every try, and the driver then
+sent no serial, no phase values and no energy counters until FTW restarted
+it. With no device count it also stopped dividing a summed phase voltage or
+frequency, so a three-inverter plant could report 150 Hz.
+
+A miss now counts only in a poll where another read answered, and a block
+that misses three times on a controller that does answer is asked again
+every five minutes instead of never. The device count is read once the
+summary has answered, before the phase block it scales, and the serial
+slots are read last.
+
+### atmoce 1.1.2: the gateway after a silent start, no zeros for missing values
+
+Every read went through a guard that left a register alone until restart
+after three misses. A gateway that was off, restarting or held by another
+Modbus client at start-up used up every try while answering nothing, and the
+driver then sent only zeros until FTW restarted it. A register that did not
+answer was sent as zero, and a battery status that did not answer read as
+idle, so the battery went out as 0 W.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on a gateway that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV goes out only when its power answered, the battery
+only when its power and status answered, the meter only when grid power
+answered. Control is unchanged.
+
+### solaredge 2.1.2: the inverter after a silent start, no unscaled values
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A scale factor that did not
+answer read as 0 and was accepted after five polls, so after such a start
+every value went out unscaled. A register that did not answer was sent as
+zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A scale factor stays unknown
+until it answers and is asked on each poll until then; a value without its
+factor is left out. PV and meter go out only when their power answered. The
+serial is read last, once the inverter has answered in that poll.
+
+### sma 2.2.2: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A field whose register did not
+answer is left out. PV and meter go out only when their power answered,
+and the battery only when both its voltage and current did. SMA's NaN
+still reads as 0, as before. The serial is read last, once the inverter
+has answered in that poll.
+
+### sma_pv 1.1.3: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. It also settled on the first poll
+whether a meter is paired and which lifetime register to read, so the same
+start left it without a meter, and on the fallback lifetime register, for
+the whole run. A register that did not answer was sent as zero.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The meter is decided on every
+poll from register 30885, and the lifetime counter falls back to 30529 only
+while 30513 answers NaN or has been given up. The release ceiling is
+sampled in the first poll where PV power answered. A field whose register
+did not answer is left out, and so is a heatsink temperature that answers
+NaN. The serial is read last, once the inverter has answered in that poll.
+
+### kostal 2.2.2: the inverter after a silent start, no made-up zeros
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. A register that did not answer
+was sent as zero, and a scale factor that did not answer as 10^0, so its
+value went out unscaled.
+
+A miss now counts only in a poll where another read answered, and a
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. A value needs both its register
+and its scale factor, and a factor of -32768 (not implemented) gives no
+value. PV, battery and meter go out only when their power answered. The
+serial is read last, once the inverter has answered in that poll.
+
+### fronius 2.3.2: the inverter after a silent start
+
+Every read went through a guard that left a register alone until restart
+after three misses. An inverter asleep at start-up, or held by another
+Modbus client, used up every try while answering nothing, and the driver
+then sent nothing until FTW restarted it. The same start marked model 160
+absent, so on a GEN24 with a battery the driver never found the battery and
+took PV from model 113's DC power.
+
+A miss now counts only in a poll where another read answered, so a silent
+inverter uses up no tries and is read again on the first poll it answers. A
+register that misses three times on an inverter that does answer is asked
+again every five minutes instead of never. The serial is read last, once
+the inverter has answered in that poll.
+
+### keba 1.1.2: the charger after a silent start
+
+Every register went through a guard that left it alone until restart after
+three misses; only the phase currents were tried again, once a minute. A
+charger that was off at start-up, or held by another Modbus client, used up
+every try while answering nothing. Core reloads a driver with nothing left
+to read only if an earlier read had succeeded, so the driver then sent
+nothing until FTW restarted it.
+
+A miss now counts only in a poll where another read answered, so a silent
+charger uses up no tries and is read again on the first poll it answers. A
+register that misses three times on a charger that does answer is asked
+again every five minutes instead of never; the phase currents keep their
+one-minute retry. The product code and serial are read only once the state
+or cable register has answered in that poll.
+
+### etrel 1.1.2: the charger after a silent start
+
+The measurement block, the identity block and the device limit all went
+through a guard that left a register alone until restart after three misses.
+A charger that was off at start-up, or held by another Modbus client, used up
+every try while answering nothing. Core reloads a driver with nothing left to
+read only if an earlier read had succeeded, so the driver then sent nothing
+until FTW restarted it, and never read the serial number Core keys the device
+on.
+
+The measurement block is now asked on every poll and never given up. The
+device limit and the identity block are asked only in a poll where it
+answered, the identity last. A register that misses three times on a charger
+that does answer is asked again every five minutes instead of never.
+
+### huawei 2.2.2: the inverter after a silent start, and no zeros
+
+The driver read every register but the meter power (37113) through a guard
+that left it alone until restart after three misses, and read the meter
+last. An inverter asleep at start-up, or held by another Modbus client, used
+up every try while answering nothing. The driver then sent PV 0 W and an
+empty battery (0 W, SoC 0) next to a live meter until FTW restarted it, and
+never read the serial number FTW Core keys the device on.
+
+The meter power is now read first, on every poll; when it does not answer
+the driver sends nothing and asks nothing else, as before. Every other
+register is asked only once it has answered, the serial last. A register
+that misses three times on an inverter that does answer is asked again every
+five minutes instead of never. A field whose register did not answer is left
+out rather than sent as 0: PV is sent only when its input power answered,
+and the battery only when its power answered.
+
+### ctek 0.3.5, ctek_v2 0.3.5, ctek_hybrid 0.3.4: the charger after a silent start
+
+All three drivers sent every poll read, the telemetry block included, through
+one guard that gave a register three tries and then left it alone until
+restart. A charger that was off at start-up, or held by another Modbus
+client, used up every try while answering nothing. The driver then sent
+0 W, 0 A and 0 V for the rest of the process, and never read the serial
+number FTW Core keys the device on.
+
+The telemetry block is now asked on every poll and never given up; while it
+is silent the driver sends nothing rather than zeros. The control block and
+the serial are asked only in a poll where the charger answered (for
+ctek_hybrid, over MQTT `em` or Modbus), the serial last. A register that
+misses three times on a charger that does answer is asked again every five
+minutes instead of never. All three leave `invented-number-baseline.json`.
+
+### solaredge_pv 1.2.4: no MPPT reading from a register that did not answer
+
+MPPT current and voltage live in SolarEdge's own block past Model 103 (scale
+factors at 40123, strings at 40140 and 40160), and many inverters do not have
+it. The driver sent 0 V and 0 A for a string whose register, or whose scale
+factor, did not answer, which reads as a string producing nothing. After
+three misses those registers were also never asked again until restart.
+
+A value is now sent only when its register and its scale factor both
+answered; otherwise the field and its metric are left out. Every register
+that misses three times is asked again every five minutes, not only the
+serial number, and a short reply counts as a miss.
+
+### sungrow 1.7.2: the serial number and device type after a late start
+
+FTW Core keys a device on its serial number, and its saved forecast receipt
+holds it. The driver read the serial first in each poll and gave it three
+tries for the life of the process. An inverter asleep at start-up, or held by
+another Modbus client, used up those tries while answering nothing, so the
+device stayed known only by its address and Core's forecast identity check
+stayed pending. Device-type detection gave up the same way and stayed on
+"unknown", so a hybrid's external meter was no longer named as one.
+
+The serial is now read last in a poll, and only in one where another read
+answered. After three misses on an inverter that does answer, it is asked
+again every five minutes instead of never, and a reconnect starts its count
+over like every other register's. Detection that gave up during an outage
+gets one more try once the inverter answers again; it settles on "unknown"
+in that same poll if register 4999 still gives nothing.
+
+### garo_glb 0.1.0
+
+New read-only driver for the GARO GLB and GLB+ wallbox over its local REST
+API (`/servlet/rest/chargebox/status`, no credentials), contributed by
+frekes (#355). It reports charging power, plug and charging state, session
+energy and the configured current limit, plus charge current, charger
+temperature and the lifetime energy counter as diagnostics. Power and
+current are read only while the charger is CHARGING, since the GLB keeps
+its last values after the car stops; `nrOfPhases` is not reported because a
+GLB+ reads 1 while charging on three phases. Charge-current control is not
+implemented. Tested by the contributor on a GLB+ (firmware 8.4) with FTW.
+
+### solis_string 1.1.4
+
+1.1.3 gave up on its power block (3004-3009) after three misses, like an
+optional block, then sent 0 W until the driver restarted. An inverter that
+went quiet for three polls, at night or while the link was down, would read
+0 W from then on. An owner on an S5-GC20K found it in the code after two
+outages, both right after an FTW restart.
+
+The power block is now asked on every poll. While it is silent the driver
+sends nothing, so FTW sees no reading rather than a false 0 W. The detail
+blocks (3021, 3033, 3040) keep the three-try rule, are not asked while the
+power block is silent, and get three fresh tries when it answers again. A
+field whose register did not answer is left out, never sent as 0, so the
+driver leaves `invented-number-baseline.json`. Field names, scales and
+registers are unchanged.
+
+### saj 1.4.0: the pack when the BMS block reads zero, and HS3
+
+Some H2-family firmware leaves the whole BMS block at zero (BatNum =
+BatOnline = Bat1SOC = 0) while a pack is fitted and running, so the driver
+reported no battery at all. When the BMS block says "no pack" or does not
+answer, the driver now asks the inverter's own DC side: a battery voltage at
+0x4069 of at least 40 V counts as a pack (48 V is the lowest nominal pack on
+this family; PV-only and AS2 read 0 V). Battery power still comes from
+0x40A6, SoC from BatEnergyPercent (0x406F, 0.01 %), current from 0x406A and
+temperature from 0x406E. The BMS current limits live in the block that reads
+zero, so this path reports no available charge or discharge. A new metric
+`saj_battery_from_inverter` says which path found the pack. With a working
+BMS block nothing changes and 0x4069 is never read.
+
+HS3 joins `tested_models`: it speaks the same map. Reading was checked on a
+live HS3 on 2026-12-05 with this Lua under another host (EnergyWizard), not
+on an FTW site: BMS block 0xA000..0xA00C all zero, inverter side 449.0 V,
+0.02 A, BatEnergyPercent 77.80 % against 77.83 % in Home Assistant; PV and
+battery power matched too. The H2 values in the driver comment (451.7 V,
+-1.29 A, 10.2 %, -528 W) are from a second live site. Read-only; no control
+changes.
+
+### deye-svk 0.2.4
+
+A Modbus read that fails returns `(nil, err)` without raising, so `pcall`
+reports success with a nil table. `detect_hv`, `read_rated_w` and the serial
+number read in `driver_init` indexed that table. `read_rated_w` also runs from
+`driver_poll` while the rated power is unknown, so a site whose registers 20-21
+did not answer raised a Lua error in every poll and never reported its
+battery. All three reads now treat a nil table as a failed read: the model
+stays LV, a missing serial number makes `driver_init` return false as
+intended, and the rated power stays 0 and is asked for again with a growing
+gap (1, 2, 4 ... polls, at most 720) rather than on every poll, so the failed
+read does not count against each poll. Registers and
+fields are unchanged.
+
+Seen on one installation running this driver outside FTW (48 errors in 48
+hours, every poll); fixed there by the same change and running since
+2026-11-12. Covered by a harness test that fails on 0.2.3.
 
 ### heishamon 0.8.2
 

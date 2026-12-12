@@ -1,5 +1,5 @@
 name: "fronius"
-version: "2.3.1"
+version: "2.3.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -59,12 +59,12 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 21818
+size_bytes: 24197
 dkb_id: "fronius_symo_gen24"
-sha256: "dd3783f5692cec902e32ee8cc2eb86168dad721855d8afe6cb569233f4d8a918"
+sha256: "bb9960537a4e7c4e3a285b4689eed62829727b1a90829c68bf59e94ef64f3eb1"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Read battery power, voltage and SoC where the GEN24 and Verto storage maps put them, take PV from the MPPT inputs when a battery is fitted, send no battery without storage, and decode floats correctly on 32-bit Lua."
+changelog: "Reads the inverter again after a silent start, and finds the battery when it does."

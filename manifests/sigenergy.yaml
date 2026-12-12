@@ -1,5 +1,5 @@
 name: "sigenergy"
-version: "1.2.0"
+version: "1.2.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -41,12 +41,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 8937
+size_bytes: 11368
 dkb_id: "sigenergy"
-sha256: "486f6ba044758729e70832762a12373ec4e446bac087047f21418b599f595fef"
+sha256: "7b90d35dbded2558859e2f0ac4b88598cebc1fb373c3ccaae34dcca09fc0de14"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the plant again after a silent start and leaves out fields whose register did not answer."

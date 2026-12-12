@@ -138,6 +138,16 @@ def _read_json(path: Path) -> dict[str, Any]:
     return value
 
 
+def _read_url_list(path: Path) -> set[str]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise RepositoryError(f"cannot read URL list {path}: {exc}") from exc
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise RepositoryError(f"{path}: URL list must be a JSON array of strings")
+    return set(value)
+
+
 def _write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
@@ -1141,19 +1151,48 @@ def _artifact_filename(driver: dict[str, Any]) -> str:
     return Path(urlparse(driver["url"]).path).name
 
 
-def _require_channel_release_urls(manifest: dict[str, Any], channel: str) -> None:
-    expected_base = (
-        f"{manifest['repository'].rstrip('/')}/releases/download/drivers-{channel}"
+def version_release_tag(driver_id: str, version: str) -> str:
+    """The tag of the release that holds every artifact of one driver version.
+
+    A version is semver, which has no hyphen, so the last hyphen splits the
+    tag back into driver id and version and two drivers never share a tag.
+    The tag can never be drivers-beta or drivers-stable for the same reason.
+    """
+    return f"{driver_id}-{version}"
+
+
+def version_release_url(repository: str, driver: dict[str, Any]) -> str:
+    """Where a driver artifact lives in its own per-version release."""
+    tag = version_release_tag(driver["id"], driver["version"])
+    return f"{repository.rstrip('/')}/releases/download/{tag}/{_artifact_filename(driver)}"
+
+
+def channel_release_url(repository: str, channel: str, driver: dict[str, Any]) -> str:
+    """Where a driver artifact lives in the rolling channel release (legacy)."""
+    return (
+        f"{repository.rstrip('/')}/releases/download/drivers-{channel}/"
+        f"{_artifact_filename(driver)}"
     )
+
+
+def _require_channel_release_urls(manifest: dict[str, Any], channel: str) -> None:
+    # An artifact is published either in the rolling channel release (every
+    # publication before per-version releases) or in its own per-version
+    # release. FTW fetches whatever URL the signed manifest names and checks
+    # the signed SHA-256 and size, so both are equally trusted; anything else
+    # is refused here so a promotion cannot point at an unexpected place.
     for driver in manifest["drivers"]:
         if driver["channel"] != channel:
             raise RepositoryError(
                 f"{driver['id']}: expected {channel} channel, got {driver['channel']}"
             )
-        expected_url = f"{expected_base}/{_artifact_filename(driver)}"
-        if driver["url"] != expected_url:
+        allowed = {
+            channel_release_url(manifest["repository"], channel, driver),
+            version_release_url(manifest["repository"], driver),
+        }
+        if driver["url"] not in allowed:
             raise RepositoryError(
-                f"{driver['id']}: {channel} URL does not use its channel release"
+                f"{driver['id']}: {channel} URL does not use its channel or version release"
             )
 
 
@@ -1335,8 +1374,19 @@ def build_publication(
     expected_public_key_base64: str,
     generated_at: datetime,
     previous_manifest_path: Path | None = None,
+    version_releases: bool = False,
+    existing_version_urls: set[str] | None = None,
 ) -> dict[str, Any]:
+    """Build and sign one channel publication.
+
+    With ``version_releases`` every current artifact URL names the artifact's
+    own per-version release (the publishing workflow uploads it there before
+    the manifest), and a history entry moves to its per-version URL once
+    ``existing_version_urls`` shows the artifact is already there. Without it
+    every URL stays under ``base_url``, the rolling channel release.
+    """
     base_url = _validate_https(base_url, "publication base URL")
+    existing_version_urls = existing_version_urls or set()
     repository = _validate_https(repository, "repository URL")
     if channel not in {"beta", "stable"}:
         raise RepositoryError("channel must be beta or stable")
@@ -1377,7 +1427,15 @@ def build_publication(
                     "version": entry["version"],
                     "sha256": digest,
                     "size_bytes": len(entry["raw"]),
-                    "url": f"{base_url}/{artifact_name}",
+                    "url": (
+                        version_release_url(
+                            repository,
+                            {"id": entry["id"], "version": entry["version"],
+                             "url": artifact_name},
+                        )
+                        if version_releases
+                        else f"{base_url}/{artifact_name}"
+                    ),
                     "host_api": entry["host_api"],
                     "metadata": entry["metadata"],
                     "channel": channel,
@@ -1412,6 +1470,10 @@ def build_publication(
                 if key in current or key in history_keys:
                     continue
                 history_keys.add(key)
+                if version_releases:
+                    moved = version_release_url(repository, driver)
+                    if moved in existing_version_urls:
+                        driver = {**driver, "url": moved}
                 history.append(driver)
             if history:
                 manifest["history"] = sorted(
@@ -1536,6 +1598,16 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument("--key-id", required=True)
     build.add_argument("--source-date-epoch", type=int, required=True)
     build.add_argument("--previous-manifest", type=Path)
+    build.add_argument(
+        "--version-releases",
+        action="store_true",
+        help="point current artifacts at their own per-version releases",
+    )
+    build.add_argument(
+        "--existing-version-urls",
+        type=Path,
+        help="JSON list of per-version artifact URLs that already resolve",
+    )
 
     check = subparsers.add_parser(
         "check-versions",
@@ -1594,6 +1666,12 @@ def main() -> int:
                 generated_at=datetime.fromtimestamp(args.source_date_epoch, tz=timezone.utc),
                 previous_manifest_path=(
                     args.previous_manifest.resolve() if args.previous_manifest else None
+                ),
+                version_releases=args.version_releases,
+                existing_version_urls=(
+                    _read_url_list(args.existing_version_urls)
+                    if args.existing_version_urls
+                    else None
                 ),
             )
             return 0

@@ -121,6 +121,18 @@ only the exact commit `drivers-beta` carries and checks that every current
 entry matches beta before it writes anything. To promote by hand, run
 `gh workflow run ftw-drivers-release.yml --ref main -f channel=stable`.
 
+Each driver version has its own GitHub release, tagged `<id>-<version>`
+(for example `solis_string-1.1.4`), holding that version's Lua artifact. The
+signed channel manifest still lives at `drivers-beta/manifest.json` and
+`drivers-stable/manifest.json`, signed with the same key, and names each
+artifact's URL in its version release; FTW fetches that URL and checks the
+signed SHA-256 and size, as it always has. `drivers-beta` and `drivers-stable`
+keep a copy of new artifacts until they near GitHub's 1000-asset limit, and
+every artifact they already hold stays where it is.
+`ftw-drivers-version-releases.yml` copies older artifacts the manifests still
+reference into their version releases, a batch an hour, and nothing is
+deleted.
+
 FTW also bundles the drivers of the commit pinned in its
 `drivers/BUNDLED_SOURCE.json`, and `ftw update` and `ftw rollback` move those
 with FTW. A box never installs or swaps a driver from the channel by itself;

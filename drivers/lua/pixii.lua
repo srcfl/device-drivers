@@ -29,7 +29,7 @@ DRIVER = {
   id           = "pixii",
   name         = "Pixii PowerShaper",
   manufacturer = "Pixii",
-  version      = "2.2.0",
+  version      = "2.2.1",
   protocols    = { "modbus" },
   capabilities = { "battery", "meter" },
   description  = "Pixii PowerShaper commercial battery storage via Modbus TCP.",
@@ -166,7 +166,7 @@ local function probe_read(addr, count, kind)
     end
     if polling then poll_reads = poll_reads + 1 end
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and regs and #regs >= count then
         if given_up_since[addr] ~= nil then
             host.log("info", string.format(
                 "Pixii: register %d answered again", addr))
@@ -543,8 +543,8 @@ function driver_poll()
     -- Keep the handshake counter moving so the Pixii never times out
     -- to idle. Pixii only requires that the value changes; 0..99 wrap.
     hb_tick = (hb_tick + 1) % 100
-    local hb_err = host.modbus_write(REG_HEARTBEAT, hb_tick)
-    if hb_err ~= nil and hb_err ~= "" then
+    local sent, hb_err = pcall(host.modbus_write, REG_HEARTBEAT, hb_tick)
+    if not sent or (hb_err ~= nil and hb_err ~= "") then
         host.log("warn", "Pixii: heartbeat write failed: " .. tostring(hb_err))
     end
 
@@ -583,21 +583,21 @@ function driver_poll()
 
     -- AC power (inverter): 40083, I16  (diagnostic only; bat_w below is DC)
     local acw_regs = probe_read(40083, 1, "holding")
-    local ac_w = 0
+    local ac_w
     if acw_regs then
         ac_w = scale(host.decode_i16(acw_regs[1]), ac_w_sf)
     end
 
     -- Inverter frequency: 40085, U16
     local hz_regs = probe_read(40085, 1, "holding")
-    local inv_hz = 0
+    local inv_hz
     if hz_regs then
         inv_hz = scale(hz_regs[1], hz_sf)
     end
 
     -- Inverter temperature: 40102, I16 (°C)
     local temp_regs = probe_read(40102, 1, "holding")
-    local temp_c = 0
+    local temp_c
     if temp_regs then
         temp_c = scale(host.decode_i16(temp_regs[1]), temp_sf)
     end
@@ -627,28 +627,28 @@ function driver_poll()
 
     -- Battery voltage: 40155, I16
     local bv_regs = probe_read(40155, 1, "holding")
-    local bat_v = 0
+    local bat_v
     if bv_regs then
         bat_v = scale(host.decode_i16(bv_regs[1]), bat_v_sf)
     end
 
     -- Battery current: 40165, I16
     local ba_regs = probe_read(40165, 1, "holding")
-    local bat_a = 0
+    local bat_a
     if ba_regs then
         bat_a = scale(host.decode_i16(ba_regs[1]), bat_a_sf)
     end
 
     -- Battery DC power: 40168, I16  (SunSpec: positive = charge, so site-conv)
     local bw_regs = probe_read(40168, 1, "holding")
-    local bat_w = 0
+    local bat_w
     if bw_regs then
         bat_w = scale(host.decode_i16(bw_regs[1]), bat_w_sf)
     end
 
     -- Cabinet charge/discharge energy: 39958-39961, two I32 BE pairs, kWh
     local cab_regs = probe_read(39958, 4, "holding")
-    local bat_charge_wh, bat_discharge_wh = 0, 0
+    local bat_charge_wh, bat_discharge_wh
     if cab_regs then
         bat_charge_wh    = host.decode_i32_be(cab_regs[1], cab_regs[2]) * 1000
         bat_discharge_wh = host.decode_i32_be(cab_regs[3], cab_regs[4]) * 1000
@@ -685,11 +685,11 @@ function driver_poll()
     if soc_ceiling ~= nil then battery.max_soc_fract = soc_ceiling end
     host.emit("battery", battery)
     -- Diagnostics: long-format TS DB
-    host.emit_metric("battery_dc_v",      bat_v)
-    host.emit_metric("battery_dc_a",      bat_a)
-    host.emit_metric("battery_ac_w",      ac_w)
-    host.emit_metric("inverter_temp_c",   temp_c)
-    host.emit_metric("inverter_hz",       inv_hz)
+    if bat_v ~= nil then host.emit_metric("battery_dc_v",      bat_v) end
+    if bat_a ~= nil then host.emit_metric("battery_dc_a",      bat_a) end
+    if ac_w ~= nil then host.emit_metric("battery_ac_w",      ac_w) end
+    if temp_c ~= nil then host.emit_metric("inverter_temp_c",   temp_c) end
+    if inv_hz ~= nil then host.emit_metric("inverter_hz",       inv_hz) end
 
     -- ---- Meter Values ----
 
@@ -707,7 +707,7 @@ function driver_poll()
     -- the guard fires on magnitude regardless of direction, exactly
     -- as before.
     local la_regs = probe_read(40237, 3, "holding")
-    local l1_a_mag, l2_a_mag, l3_a_mag = 0, 0, 0
+    local l1_a_mag, l2_a_mag, l3_a_mag
     if la_regs then
         l1_a_mag = math.abs(scale(host.decode_i16(la_regs[1]), meter_a_sf))
         l2_a_mag = math.abs(scale(host.decode_i16(la_regs[2]), meter_a_sf))
@@ -716,7 +716,7 @@ function driver_poll()
 
     -- Per-phase voltage: 40242-40244, I16 each
     local lv_regs = probe_read(40242, 3, "holding")
-    local l1_v, l2_v, l3_v = 0, 0, 0
+    local l1_v, l2_v, l3_v
     if lv_regs then
         l1_v = scale(host.decode_i16(lv_regs[1]), meter_v_sf)
         l2_v = scale(host.decode_i16(lv_regs[2]), meter_v_sf)
@@ -725,21 +725,21 @@ function driver_poll()
 
     -- Meter frequency: 40250, U16
     local mhz_regs = probe_read(40250, 1, "holding")
-    local meter_hz = 0
+    local meter_hz
     if mhz_regs then
         meter_hz = scale(mhz_regs[1], meter_hz_sf)
     end
 
     -- Total meter power: 40252, I16
     local mw_regs = probe_read(40252, 1, "holding")
-    local meter_w = 0
+    local meter_w
     if mw_regs then
         meter_w = scale(host.decode_i16(mw_regs[1]), meter_w_sf)
     end
 
     -- Per-phase meter power: 40253-40255, I16 each
     local lpw_regs = probe_read(40253, 3, "holding")
-    local l1_w, l2_w, l3_w = 0, 0, 0
+    local l1_w, l2_w, l3_w
     if lpw_regs then
         l1_w = scale(host.decode_i16(lpw_regs[1]), meter_w_sf)
         l2_w = scale(host.decode_i16(lpw_regs[2]), meter_w_sf)
@@ -779,6 +779,7 @@ function driver_poll()
     -- (consumer current at <1 W on 230 V is 4 mA — below register
     -- resolution anyway).
     local function signed_a(mag, w)
+        if mag == nil or w == nil then return nil end
         if math.abs(w) < 1 then return 0 end
         if w < 0 then return -mag end
         return mag
@@ -789,14 +790,14 @@ function driver_poll()
 
     -- Export energy: 40272-40275, U32 BE (two regs consumed for the value)
     local exp_regs = probe_read(40272, 4, "holding")
-    local export_wh = 0
+    local export_wh
     if exp_regs then
         export_wh = scale(host.decode_u32_be(exp_regs[1], exp_regs[2]), meter_energy_sf)
     end
 
     -- Import energy: 40280-40283, U32 BE
     local imp_regs = probe_read(40280, 4, "holding")
-    local import_wh = 0
+    local import_wh
     if imp_regs then
         import_wh = scale(host.decode_u32_be(imp_regs[1], imp_regs[2]), meter_energy_sf)
     end
@@ -818,18 +819,18 @@ function driver_poll()
         import_wh = import_wh,
         export_wh = export_wh,
     })
-    host.emit_metric("meter_l1_w", l1_w)
-    host.emit_metric("meter_l2_w", l2_w)
-    host.emit_metric("meter_l3_w", l3_w)
-    host.emit_metric("meter_l1_v", l1_v)
-    host.emit_metric("meter_l2_v", l2_v)
-    host.emit_metric("meter_l3_v", l3_v)
-    host.emit_metric("meter_l1_a", l1_a)
-    host.emit_metric("meter_l2_a", l2_a)
-    host.emit_metric("meter_l3_a", l3_a)
+    if l1_w ~= nil then host.emit_metric("meter_l1_w", l1_w) end
+    if l2_w ~= nil then host.emit_metric("meter_l2_w", l2_w) end
+    if l3_w ~= nil then host.emit_metric("meter_l3_w", l3_w) end
+    if l1_v ~= nil then host.emit_metric("meter_l1_v", l1_v) end
+    if l2_v ~= nil then host.emit_metric("meter_l2_v", l2_v) end
+    if l3_v ~= nil then host.emit_metric("meter_l3_v", l3_v) end
+    if l1_a ~= nil then host.emit_metric("meter_l1_a", l1_a) end
+    if l2_a ~= nil then host.emit_metric("meter_l2_a", l2_a) end
+    if l3_a ~= nil then host.emit_metric("meter_l3_a", l3_a) end
     if meter_va_ok  then host.emit_metric("meter_va",  meter_va)  end
     if meter_var_ok then host.emit_metric("meter_var", meter_var) end
-    host.emit_metric("grid_hz",    meter_hz)
+    if meter_hz ~= nil then host.emit_metric("grid_hz",    meter_hz) end
 
     finish_poll_reads()
     return 5000

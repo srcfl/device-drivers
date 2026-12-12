@@ -1,5 +1,5 @@
 name: "sma"
-version: "2.2.1"
+version: "2.2.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -62,12 +62,12 @@ upstream_docs:
     kind: manual
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 15686
+size_bytes: 15546
 dkb_id: "sma"
-sha256: "ade3e713b083bf8c51b81b6cf9edfa78c7dcafb5263cee342b4afdf5a0359651"
+sha256: "45ce05d5b4806fbfe31e44a090bb9a5fd1d8ba304ca477e73c7bf4414221da39"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the inverter again after a silent start, and leaves out fields whose register did not answer."

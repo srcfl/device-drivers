@@ -1,5 +1,5 @@
 name: "solaredge_pv"
-version: "1.2.3"
+version: "1.2.5"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,10 +15,10 @@ tested_devices:
     notes: "SolarEdge HD-Wave / StorEdge PV-only via Modbus TCP (SunSpec) with PV active-power-limit curtail."
     min_driver_version: "1.1.0"
 min_host_version: "2.0.0"
-size_bytes: 13636
+size_bytes: 14093
 dkb_id: "solaredge_pv"
-sha256: "859a8e2777b5437682eda1d47c6ca341622efe00e16364039ff394fc2f078ec9"
+sha256: "d1a9c29805e798f9ed322573294cb875a2466f2977947a82e363c3aba181d393"
 signature: ""
 
 bytecode_sha256: ""
-changelog: "Read the serial number only after the inverter has answered, and after three misses ask again every five minutes rather than never, so an inverter asleep at start-up is still named."
+changelog: "Leave MPPT volts and amps out when their register or scale factor did not answer instead of sending 0, and ask every register that missed three times again every five minutes."
