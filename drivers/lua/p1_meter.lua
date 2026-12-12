@@ -369,7 +369,7 @@ local function decrypt_gcm(data)
     local ok, plaintext = pcall(host.aes_gcm_decrypt,
         encryption_key, iv, ciphertext, aad, tag)
     if not ok or not plaintext then
-        host.log("GCM decryption failed")
+        host.log("warn", "GCM decryption failed")
         return nil
     end
     return plaintext

@@ -1,5 +1,5 @@
 name: "shelly"
-version: "1.1.2"
+version: "1.1.3"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
@@ -92,9 +92,9 @@ tested_devices:
     notes: "Smart plug with energy metering"
     min_driver_version: "1.1.0"
 min_host_version: "2.1.0"
-size_bytes: 11878
+size_bytes: 11911
 dkb_id: ""
-sha256: "ca209373857d72f26e75a2c215a85279b6cc905647b947e1bb05ded9c76c61fd"
+sha256: "009979b7793817af0590388bd3f8fc05304a2ea73aec6d57c15ee78e54a0d152"
 signature: ""
 
 bytecode_sha256: ""

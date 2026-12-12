@@ -15,10 +15,10 @@ local config = {}
 
 function driver_init(cfg)
     config = cfg or {}
-    host.log("Hello driver initialized!")
-    host.log("  SN: " .. tostring(config.sn or "unknown"))
-    host.log("  Gateway: " .. tostring(config.gateway_serial or "unknown"))
-    host.log("  Uptime: " .. tostring(host.now_ms()) .. " ms")
+    host.log("info", "Hello driver initialized!")
+    host.log("info", "  SN: " .. tostring(config.sn or "unknown"))
+    host.log("info", "  Gateway: " .. tostring(config.gateway_serial or "unknown"))
+    host.log("info", "  Uptime: " .. tostring(host.now_ms()) .. " ms")
 end
 
 function driver_poll()
@@ -32,9 +32,9 @@ function driver_poll()
     })
 
     if ok then
-        host.log("Poll #" .. tostring(poll_count) .. ": emitted meter W=" .. tostring(42.0 + poll_count))
+        host.log("info", "Poll #" .. tostring(poll_count) .. ": emitted meter W=" .. tostring(42.0 + poll_count))
     else
-        host.log("Poll #" .. tostring(poll_count) .. ": emit failed")
+        host.log("warn", "Poll #" .. tostring(poll_count) .. ": emit failed")
     end
 
     -- Return poll interval in milliseconds (5 seconds)
@@ -42,5 +42,5 @@ function driver_poll()
 end
 
 function driver_cleanup()
-    host.log("Hello driver shutting down after " .. tostring(poll_count) .. " polls")
+    host.log("info", "Hello driver shutting down after " .. tostring(poll_count) .. " polls")
 end

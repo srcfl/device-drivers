@@ -14,7 +14,7 @@ DRIVER = {
   id           = "solax",
   name         = "SolaX X1/X3 inverter",
   manufacturer = "SolaX",
-  version      = "1.2.1",
+  version      = "1.2.2",
   protocols    = { "modbus" },
   capabilities = { "pv", "battery", "meter" },
   read_only    = true,
@@ -336,7 +336,7 @@ function driver_poll()
 end
 
 function driver_command(action, power_w, cmd)
-    host.log("SolaX control not yet implemented: " .. action)
+    host.log("warn", "SolaX control not yet implemented: " .. action)
     return false
 end
 
