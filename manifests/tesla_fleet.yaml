@@ -16,9 +16,9 @@ tested_devices:
     notes: "Reads like tesla_cloud and sends charge_start, charge_stop, set_charging_amps and set_charge_limit, signed by Tesla's vehicle-command proxy that the owner runs on the same machine (command_url). Needs the vehicle_charging_cmds scope and the app's virtual key in the car. Wakes go through the host's wake budget. Not yet run against a car."
     min_driver_version: "0.1.0"
 min_host_version: "2.0.0"
-size_bytes: 30129
+size_bytes: 30796
 dkb_id: "tesla_fleet"
-sha256: "fbd40c63dcc5219f5850611d493183b274b7437818b78de5820a9d53b74dd190"
+sha256: "8dae294b7370fb6b0439f61bb1e4801ac656f60c7ada6a7cfecd7a1882a302b6"
 signature: ""
 
 bytecode_sha256: ""

@@ -794,8 +794,8 @@ drivers:
     setup: [vendor_portal]
     ders: [vehicle]
     control: true
-    size_bytes: 30129
-    sha256: "fbd40c63dcc5219f5850611d493183b274b7437818b78de5820a9d53b74dd190"
+    size_bytes: 30796
+    sha256: "8dae294b7370fb6b0439f61bb1e4801ac656f60c7ada6a7cfecd7a1882a302b6"
   - name: "tesla_vehicle"
     version: "0.2.6"
     tier: core

@@ -410,14 +410,44 @@ local function boot_commands(extra)
   boot(cfg)
 end
 
--- Without command_url the driver reads and refuses every command, posting
--- nothing to the car.
+-- Even an unsigned wake needs control enabled. Refuse before taking a
+-- wake slot or refreshing the token, both at startup and after a read.
+local function check_read_only()
+  local reservations = 0
+  host.reserve_vehicle_wake = function()
+    reservations = reservations + 1
+    return true, 600000
+  end
+  routes[WAKE] = vehicle_doc("asleep")
+  local function check_commands()
+    local before = #posted
+    for _, action in ipairs({ "wake_up", "ev_wake", "charge_start", "ev_start",
+                              "charge_stop", "set_charging_amps", "set_charge_limit" }) do
+      assert(driver_command(action, 0, { amps = 10, percent = 80 }) == false,
+        "read only: accepted " .. action)
+      assert(reservations == 0, "read only: reserved a wake for " .. action)
+      assert(#posted == before, "read only: posted for " .. action)
+    end
+  end
+  check_commands()
+  driver_poll()
+  assert(last_vehicle().soc == 67, "read only: missing charge level")
+  assert(#posted == 1 and posted[1].url == AUTH, "only the poll should refresh the token")
+  check_commands()
+  host.reserve_vehicle_wake = nil
+end
+
 boot()
-driver_poll()
-local before = #posted
-assert(driver_command("charge_start") == false, "no signer: refused")
-assert(driver_command("set_charging_amps", 0, { amps = 10 }) == false)
-assert(#posted == before, "no signer: nothing posted")
+check_read_only()
+for _, url in ipairs({ "", false, "bad", "file:///etc/passwd", "https://", "http://:4443",
+                       "http://signer:invalid", "http://signer:65536", "http://signer:0",
+                       "http://signer:9999999999999999999999999999", "https://signer/invalid%zz",
+                       "http://signer/path\\x", "https://signer/path?query",
+                       "http://signer broken", "https://?host", "http://user@signer",
+                       "http://signer/path#fragment" }) do
+  boot_commands({ command_url = url })
+  check_read_only()
+end
 
 -- charge_start goes signed through the signer, with the bearer token, and
 -- brings the next read forward.
@@ -490,7 +520,7 @@ assert(driver_command("wake_up") == true)
 assert(count_posts("/wake_up") == 1 and posted[#posted].url == WAKE)
 assert(driver_command("ev_wake") == false, "second wake inside 30 minutes")
 advance(1800000)
-assert(driver_command("wake_up") == true)
+assert(driver_command("ev_wake") == true)
 assert(count_posts("/wake_up") == 2)
 
 -- With the host's durable wake budget, the host decides.
@@ -514,10 +544,12 @@ local before_default = #posted
 driver_default_mode()
 assert(#posted == before_default, "default mode wrote to the car")
 
--- A command_url that is not an http(s) URL leaves the driver reading only.
-boot_commands({ command_url = "file:///etc/passwd" })
-driver_poll()
-assert(driver_command("charge_start") == false)
-assert(count_posts("/command/") == 0)
+-- Support a signer under a base path, including an IPv6 loopback address.
+for _, url in ipairs({ "https://signer.local/tesla", "http://[::1]:4443", "https://signer/a%20b" }) do
+  boot_commands({ command_url = url .. "/" })
+  local endpoint = url .. "/api/1/vehicles/" .. VIN .. "/command/charge_start"
+  routes[endpoint] = ok_doc(true)
+  assert(driver_command("charge_start") == true and posted[#posted].url == endpoint)
+end
 
 print("OK tesla_fleet")

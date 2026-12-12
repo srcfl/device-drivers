@@ -551,10 +551,6 @@ local function budget_left()
 end
 
 local function ready_to_command(name)
-  if not command_url then
-    log("warn", "tesla_fleet: " .. name .. " refused: no command_url (read only)")
-    return false
-  end
   if not vin or vin == "" then
     log("warn", "tesla_fleet: " .. name .. " before the car is known")
     return false
@@ -639,6 +635,12 @@ local function whole(n, lo, hi)
 end
 
 function driver_command(action, _, cmd)
+  -- Wake goes straight to Tesla. Check read-only mode before either route
+  -- can refresh a token or reserve a wake.
+  if not command_url then
+    log("warn", "tesla_fleet: read only. Set a valid command_url to enable commands.")
+    return false
+  end
   cmd = type(cmd) == "table" and cmd or {}
   if action == "wake_up" or action == "ev_wake" then
     return wake()
@@ -672,6 +674,21 @@ end
 -- The car keeps its own settings; FTW holds nothing on it.
 function driver_default_mode() end
 
+-- Append command paths only to a base URL with a host and an optional port.
+local function signer_base(url)
+  if type(url) ~= "string" or url:find("[%s%c?#\\]") then return nil end
+  if url:gsub("%%%x%x", ""):find("%%") then return nil end
+  local authority = url:match("^https?://([^/]+)")
+  if not authority then return nil end
+  local name, port = authority:match("^(.+):(%d+)$")
+  if port and not whole(port, 1, 65535) then return nil end
+  name = name or authority
+  if not name:match("^[%w_][%w_.%-]*$") and not name:match("^%[[%x.]*:[%x.:]+%]$") then
+    return nil
+  end
+  return (url:gsub("/+$", ""))
+end
+
 function driver_init(config)
   host.set_make("Tesla")
   config = config or {}
@@ -689,12 +706,9 @@ function driver_init(config)
     base_url = REGION_URL.eu
   end
   next_request_ms = 0
-  command_url = nil
-  local cu = config.command_url
-  if type(cu) == "string" and cu:match("^https?://[^/%s]+") then
-    command_url = cu:gsub("/+$", "")
-  elseif cu ~= nil and cu ~= "" then
-    log("error", "tesla_fleet: command_url must be an http(s) URL; reading only")
+  command_url = signer_base(config.command_url)
+  if not command_url and config.command_url ~= nil and config.command_url ~= "" then
+    log("error", "tesla_fleet: invalid command_url. Reading only.")
   end
   if command_url and host.set_command_timeout_s then
     host.set_command_timeout_s(COMMAND_TIMEOUT_S)
