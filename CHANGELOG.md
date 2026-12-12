@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### heishamon 0.8.3
+
+The driver no longer empties `DRIVER.controls` when `control: false` is set.
+FTW Core reads that table from the file, so the change never reached it, and
+Core's driver lab refuses any draft that changes `DRIVER`. An assistant could
+therefore not try a fix to this driver on a box. With `control: false` the
+driver still refuses every offset command and never publishes
+`Z1_Heat_Request_Temp`. Covered by harness tests only.
+
 ### easee_cloud 1.5.3: a phase flip resumes only after the charger stops
 
 A mid-session 1Φ↔3Φ flip no longer resumes the charger in the command that

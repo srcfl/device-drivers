@@ -29,9 +29,10 @@
 --         power_topic: Heat_Power_Consumption
 --         control: true
 --
--- control: false keeps the driver read-only. The metrics come in, DRIVER.controls is empty
--- and driver_command never writes Z1_Heat_Request_Temp, so Home Assistant or the pump's own
--- controller keeps the offset.
+-- control: false keeps the driver read-only. The metrics come in and driver_command never
+-- writes Z1_Heat_Request_Temp, so Home Assistant or the pump's own controller keeps the
+-- offset. DRIVER still lists the offset control: FTW reads that table from the file, and it
+-- refuses an assistant's draft that changes it at run time.
 --
 -- power_topic names a main/ topic carrying electrical power in W.
 -- The default is Heat_Power_Consumption (TOP16), the heat-mode input.
@@ -46,7 +47,7 @@ DRIVER = {
   id           = "heishamon",
   name         = "Panasonic Aquarea (Heishamon)",
   manufacturer = "Panasonic",
-  version      = "0.8.2",
+  version      = "0.8.3",
   protocols    = { "mqtt" },
   capabilities = { "heatpump" },
   description  = "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Controls Zone 1 heat curve offset (Z1_Heat_Request_Temp) in range -3..+3 °C.",
@@ -127,9 +128,6 @@ function driver_init(config)
         if config.safe_offset then safe_offset = tonumber(config.safe_offset) or  0   end
         if config.power_topic then power_topic = config.power_topic                   end
         if config.control ~= nil then control = control_enabled(config.control)       end
-    end
-    if not control then
-        DRIVER.controls = {}     -- the host offers no offset command when the installation only wants the metrics
     end
 
     -- Subscribe broadly to all Heishamon topics
