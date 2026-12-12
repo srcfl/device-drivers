@@ -797,15 +797,15 @@ drivers:
     size_bytes: 30796
     sha256: "8dae294b7370fb6b0439f61bb1e4801ac656f60c7ada6a7cfecd7a1882a302b6"
   - name: "tesla_vehicle"
-    version: "0.2.6"
+    version: "0.3.0"
     tier: core
     protocol: http
     connectivity: local
     setup: [bridge]
     ders: [vehicle]
     control: true
-    size_bytes: 10096
-    sha256: "d1b8a2cbea20630dcab3cb306df0f6924b0f9ad7f31bcf367fb1d41ca7833350"
+    size_bytes: 10857
+    sha256: "27eabdeed3e676bc37179fdd0695d57d62e04aaf1b789671ad7ea742f012e15a"
   - name: "tesla_wall_connector"
     version: "0.2.0"
     tier: community

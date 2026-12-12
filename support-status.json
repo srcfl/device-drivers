@@ -1787,7 +1787,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.6",
+      "catalog_version": "0.3.0",
       "driver_id": "tesla_vehicle",
       "targets": {
         "blixt-l1": {

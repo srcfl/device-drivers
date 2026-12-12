@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### tesla_vehicle 0.3.0: the car says whether its cable is in
+
+The BLE proxy driver now sends `plugged`, read from the same charge_state as
+before: `conn_charge_cable` (`<invalid>` means no cable), else
+`charging_state`. When neither is known it sends nothing. tesla_cloud and
+tesla_fleet already report it this way, and FTW reads it to name the car on a
+charger (docs/cars.md, rule 2) and to rule out a car whose cable is out. No
+`plugged_since_ms`: the driver reads a minute or more apart. The
+`charging_state` reading has run as a local copy of 0.2.6 on two Model Ys
+through TeslaBleHttpProxy since 11 November 2026.
+
 ### easee_cloud 1.5.3: a phase flip resumes only after the charger stops
 
 A mid-session 1Φ↔3Φ flip no longer resumes the charger in the command that

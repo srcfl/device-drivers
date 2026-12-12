@@ -1907,7 +1907,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "tesla_vehicle"
-            version: "0.2.6"
+            version: "0.3.0"
             ders: [vehicle]
             control: true
         firmware_versions: ""

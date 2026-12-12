@@ -4,6 +4,11 @@
 -- Recovery needs Core's unix_ms and reserve_vehicle_wake host functions.
 -- Older hosts keep reading but cannot automatically wake or trust source age.
 -- https://github.com/wimaha/TeslaBleHttpProxy
+--
+-- Which car is plugged in (FTW docs/cars.md, rule 2): as tesla_cloud, the
+-- charge_state read says whether a cable is in (conn_charge_cable, else
+-- charging_state). No plugged_since_ms: reads a minute or more apart cannot
+-- date a plug-in.
 
 DRIVER = {
   host_api_min = 1,
@@ -11,7 +16,7 @@ DRIVER = {
   id           = "tesla_vehicle",
   name         = "Tesla Vehicle (BLE Proxy)",
   manufacturer = "Tesla",
-  version      = "0.2.6",
+  version      = "0.3.0",
   protocols    = { "http" },
   capabilities = { "vehicle" },
   description  = "Vehicle SoC and charge limit via a local Tesla BLE proxy, with bounded telemetry wake and charge-start support.",
@@ -90,6 +95,19 @@ local function soc_value(pct)
   return pct
 end
 
+-- The car's word on its cable: conn_charge_cable names the cable in the
+-- port ("<invalid>" when there is none), else the charging state says it.
+local function plugged_from(cs)
+  local cable = cs.conn_charge_cable
+  if type(cable) == "string" and cable ~= "" then
+    return cable ~= "<invalid>"
+  end
+  if type(cs.charging_state) == "string" and cs.charging_state ~= "" then
+    return cs.charging_state ~= "Disconnected"
+  end
+  return nil
+end
+
 local function emit_last(fresh)
   if last.soc == nil then return end
   local now = wall_ms()
@@ -97,6 +115,7 @@ local function emit_last(fresh)
   if age and host.emit_metric then host.emit_metric("vehicle_soc_age_s", age / 1000, "s") end
   host.emit("vehicle", {
     soc = soc_value(last.soc),
+    plugged = last.plugged,
     charge_limit_pct = last.limit,
     charging_state = last.state,
     time_to_full_min = last.ttf,
@@ -192,7 +211,8 @@ function driver_poll()
       if not ttf and tonumber(cs.time_to_full_charge) then ttf = tonumber(cs.time_to_full_charge) * 60 end
       last = { ts_ms = observed, soc = soc, limit = tonumber(cs.charge_limit_soc),
         state = type(cs.charging_state) == "string" and cs.charging_state or nil,
-        ttf = ttf, amps = tonumber(cs.charge_amps), actual = tonumber(cs.charger_actual_current) }
+        ttf = ttf, amps = tonumber(cs.charge_amps), actual = tonumber(cs.charger_actual_current),
+        plugged = plugged_from(cs) }
     end
     emit_last(fresh)
     if now - observed <= SOURCE_MAX_AGE_MS and observed >= last.ts_ms then
