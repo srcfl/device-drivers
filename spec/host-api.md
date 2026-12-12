@@ -1,15 +1,17 @@
 # Host API Reference
 
-Functions available to Lua drivers via the `host` table, implemented by each
-linux-edge host: FTW (gopher-lua) and Blixt L1 (luajit).
+Functions available to Lua drivers via the `host` table in FTW (gopher-lua).
+Blixt L1 (luajit) runs its own drivers, not these, but its host API is the
+naming reference and some drivers here came from it. Where the two hosts
+behave differently, this page says so.
 
-Two hosts, two dialects, both correct. FTW spells several functions the way
-its Go binding always has (`modbus_write`, `millis`); Blixt L1 spells them
-`write` and `now_ms`. Neither is the "real" name — each is the real API of a
-shipping host, and a host that wants the other's drivers adds aliases, which
-FTW did in about thirty lines. `spec/host-api-profile.json` maps the two under
-`ftw_to_blixt`, and `tools/host_api_check.py` enforces the one rule that
-matters: a driver must not call a name no host provides.
+Two dialects, both correct. FTW spells several functions the way its Go
+binding always has (`modbus_write`, `millis`); Blixt L1 spells them `write`
+and `now_ms`. Neither is the "real" name — each is the real API of a shipping
+host. FTW accepts both, through aliases added in about thirty lines.
+`spec/host-api-profile.json` maps the two under `ftw_to_blixt`, and
+`tools/host_api_check.py` enforces the one rule that matters: a driver must
+not call a name no host provides.
 
 ## Core
 
