@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### easee_cloud 1.5.4: a charger FTW steers stands down at start again
+
+Since 1.5.2 the stand-down at driver start did nothing until Core had sent an
+order in the run. On a site where FTW steers the charger that left two gaps:
+
+- FTW starts after a crash while the car charges. The car kept the last
+  current FTW offered until Core's first order, which waits for a poll that
+  reads the charger. If Easee's reads fail, no order comes and the car keeps
+  charging.
+- FTW starts after a clean stop, which pauses the charger. The new run did not
+  know about the pause, so Core's order set the current but sent no resume.
+
+Core now sets `config._loadpoint` at start when a loadpoint uses the driver
+(srcfl/ftw#2253). With it the driver pauses the charger and sets 0 A at
+start, as 1.5.1 did, and Core's first order resumes the car. A charger with no
+loadpoint is still left alone. A Core that does not send the key gets the
+1.5.3 behaviour. Covered by harness tests and a simulated Easee; not yet
+verified on hardware.
+
 ### heishamon 0.8.3
 
 The driver no longer empties `DRIVER.controls` when `control: false` is set.

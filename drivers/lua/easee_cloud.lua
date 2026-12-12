@@ -29,7 +29,7 @@ DRIVER = {
   id           = "easee_cloud",
   name         = "Easee Cloud",
   manufacturer = "Easee",
-  version      = "1.5.3",
+  version      = "1.5.4",
   protocols    = { "http" },
   capabilities = { "ev" },
   description  = "Easee Home/Charge via Cloud REST API. No local protocol needed.",
@@ -68,10 +68,12 @@ local pending_amp_resend_at_ms = 0
 local last_reassert_ms = -1e12  -- when a poll last re-sent the order as a command
 local REASSERT_MS = 10000
 local last_amps_set = nil
--- core_steers is true once Core has sent this driver an order in this run.
--- Until then another controller may own the charger (Easee's own schedule, an
--- electricity retailer's smart charging), so a stand-down has nothing to hand
--- back and must not pause it. See driver_default_mode.
+-- core_steers is true when Core steers this charger: a loadpoint uses the
+-- driver (config._loadpoint, which Core sets at start), or Core has sent an
+-- order in this run. Otherwise another controller may own the charger (Easee's
+-- own schedule, an electricity retailer's smart charging), and a stand-down
+-- must not pause it. A Core that predates _loadpoint sends nothing, so there
+-- only an order counts. See driver_default_mode.
 local core_steers = false
 
 -- paused_state tracks whether the LAST command we successfully sent was
@@ -1117,6 +1119,7 @@ end
 function driver_init(config)
     host.set_make("Easee")
 
+    core_steers = config ~= nil and config._loadpoint == true
     email = config and config.email
     password = config and config.password
     charger_serial = config and config.serial
@@ -1816,10 +1819,15 @@ function driver_default_mode()
     -- current to 0 A. Missing serial/auth is not an error — nothing to
     -- release yet.
     --
-    -- Core also calls this when the driver starts, on every restart. A site
-    -- with no loadpoint only reads the charger: Core never orders anything,
-    -- so nothing would lift a 0 A order again, and driver_poll would re-send
-    -- it each time another controller raised the limit.
+    -- Core also calls this when the driver starts, on every restart. Easee
+    -- keeps the last current FTW offered. After a crash the car still draws
+    -- it, and Core sends no order until a poll has read the charger. After a
+    -- clean stop the charger is paused: standing down again sets
+    -- paused_state, so Core's first order resumes it.
+    --
+    -- A site with no loadpoint only reads the charger: Core never orders
+    -- anything, so nothing would lift a 0 A order again, and driver_poll
+    -- would re-send it each time another controller raised the limit.
     if not core_steers then return end
     if not charger_serial or not email or not password then
         return
