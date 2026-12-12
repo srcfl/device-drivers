@@ -67,7 +67,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "acuvim"
-            version: "0.4.3"
+            version: "0.4.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1095,7 +1095,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "pixii"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter]
             control: true
         firmware_versions: ""
@@ -1667,7 +1667,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_pv"
-            version: "1.2.4"
+            version: "1.2.5"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1678,7 +1678,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_legacy"
-            version: "0.3.4"
+            version: "0.3.5"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1850,7 +1850,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.2"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1861,7 +1861,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.2"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1872,7 +1872,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.2"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1883,7 +1883,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.2"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1894,7 +1894,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.2"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""

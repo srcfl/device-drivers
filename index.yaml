@@ -56,14 +56,14 @@ drivers:
     size_bytes: 5625
     sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
   - name: "acuvim"
-    version: "0.4.3"
+    version: "0.4.4"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 17436
-    sha256: "3c82c1286a0a21c5ed644aef39a28dac523135f8729ecf84e9e8ec2400a8438f"
+    size_bytes: 17414
+    sha256: "0609b97521ecbd2ebcb51fc3e61fbb4fbf7aa6347c400f6d9b2a302775785013"
   - name: "alfen"
     version: "1.1.2"
     tier: community
@@ -556,14 +556,14 @@ drivers:
     size_bytes: 19344
     sha256: "29f2bd2f73c0d39d809839ca60b40c3e4281f1dda267ba2b26e66bd9ab80c27b"
   - name: "pixii"
-    version: "2.2.0"
+    version: "2.2.1"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter]
     control: true
-    size_bytes: 37257
-    sha256: "d475f68d9812ca3afd6e00d130c5e38ead01b9d95083aab9fb81f4ca88d82143"
+    size_bytes: 37631
+    sha256: "9814696ad395977bd1edfe96cf496d40dd04563c9f6b4e6ae6773e8ffe1af2aa"
   - name: "pixii_pv"
     version: "0.3.3"
     tier: core
@@ -704,23 +704,23 @@ drivers:
     size_bytes: 22947
     sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
   - name: "solaredge_legacy"
-    version: "0.3.4"
+    version: "0.3.5"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 19667
-    sha256: "9b6c52a1e37c227f150e8ffaa0539ab2143c5e88bb9246c469801599401500b7"
+    size_bytes: 19681
+    sha256: "0b9931e17e5c5964c73d6fc9cf067b7f282ac98330d46927a574365f34788903"
   - name: "solaredge_pv"
-    version: "1.2.4"
+    version: "1.2.5"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 14079
-    sha256: "a3ce27daeb7d445b1be9e30d846dd74d5277372de07b34a0b3f0ee92c26d771f"
+    size_bytes: 14093
+    sha256: "d1a9c29805e798f9ed322573294cb875a2466f2977947a82e363c3aba181d393"
   - name: "solax"
     version: "1.2.1"
     tier: community
@@ -768,14 +768,14 @@ drivers:
     size_bytes: 21186
     sha256: "c12c86b342e0a7f1dcc52c62835aea1ed9522566af1c80806727d3456da12819"
   - name: "sungrow"
-    version: "1.7.2"
+    version: "1.7.3"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 63477
-    sha256: "61cf714caa6e042a13d779ca3e0fa6f7dbff3bf3a34411cbdcdc3f0e201ec029"
+    size_bytes: 64358
+    sha256: "55fcbae824cf7712a2a6ec422abb83a535dc5d925aeacaf40f20dfbd173206b7"
   - name: "tesla_cloud"
     version: "0.2.1"
     tier: community
