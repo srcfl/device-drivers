@@ -148,7 +148,7 @@ DRIVER = {
     id = "konja-261-svk",
     name = "Konja MG 261 kWh / 125 kW C&I BESS (SvK)",
     manufacturer = "Konja Power",
-    version = "0.5.0",
+    version = "0.5.1",
     protocols = { "modbus" },
     capabilities = { "battery", "meter" },
     read_only = false,
@@ -361,12 +361,12 @@ local function check_readback_sign(commanded_srcful_w, measured_srcful_w)
     sign_check_done = true
     local same = (commanded_srcful_w > 0) == (measured_srcful_w > 0)
     if same then
-        host.log(string.format(
+        host.log("info", string.format(
             "sign check PASSED: commanded %+dW, measured %+.0fW — the assumed " ..
             "'+ = discharge' convention on the readback registers holds (Q3 settled).",
             commanded_srcful_w, measured_srcful_w))
     else
-        host.log(string.format(
+        host.log("error", string.format(
             "*** SIGN CHECK FAILED *** commanded %+dW but measured %+.0fW — the " ..
             "readback registers (8047/8056/8055) appear to use the OPPOSITE sign " ..
             "to the setpoint register. Telemetry is being reported inverted. " ..
@@ -432,7 +432,7 @@ local function check_meter_placement(committed_w, delivered_w, meter_w)
     local delta = meter_w - MS.baseline_w
     local mag   = math.abs(delivered_w)
     if math.abs(delta) < mag * 0.3 then
-        host.log(string.format(
+        host.log("error", string.format(
             "*** METER PLACEMENT: CT IS NOT AT THE GRID CONNECTION *** cabinet " ..
             "delivered %+.0fW but the meter (4088) moved only %+.0fW from its " ..
             "%.0fW idle baseline. The ADL400 does not see the cabinet's own " ..
@@ -441,14 +441,14 @@ local function check_meter_placement(committed_w, delivered_w, meter_w)
             "Settles OPEN QUESTION Q9.",
             delivered_w, delta, MS.baseline_w))
     elseif (delta > 0) == (delivered_w > 0) then
-        host.log(string.format(
+        host.log("info", string.format(
             "meter placement/sign PASSED: cabinet delivered %+.0fW and the meter " ..
             "(4088) moved %+.0fW from its %.0fW idle baseline — the CT IS at the " ..
             "grid connection and '+ = import' holds, so meter.ac_W is emitted " ..
             "un-negated and is safe as the site grid meter. Settles Q9 and Q10.",
             delivered_w, delta, MS.baseline_w))
     else
-        host.log(string.format(
+        host.log("error", string.format(
             "*** METER SIGN INVERTED *** cabinet delivered %+.0fW but the meter " ..
             "(4088) moved %+.0fW from its %.0fW idle baseline — reg 4088 signs " ..
             "'+ = EXPORT', the opposite of the Forward/Reverse energy registers " ..
@@ -611,10 +611,10 @@ local function write_u16(label, addr, value)
     u = u % 0x10000
     local ok = host_write_ok(host.write, addr, u)
     if ok then
-        host.log(string.format("[%s] reg %d = %d", label, addr, value))
+        host.log("info", string.format("[%s] reg %d = %d", label, addr, value))
         return true
     end
-    host.log(string.format("[%s] FAIL reg %d = %d", label, addr, value))
+    host.log("error", string.format("[%s] FAIL reg %d = %d", label, addr, value))
     return false
 end
 
@@ -626,13 +626,13 @@ local function write_setpoint_konja_w(label, konja_w)
     local hi, lo = f32_to_words(scaled)
     local ok = host_write_ok(host.write_registers, R.SLAVE_POWER, { hi, lo })
     if ok then
-        host.log(string.format(
+        host.log("info", string.format(
             "[%s] FC16 reg %d..%d = %.2f (%.3f kW, konja %+dW) hi=0x%04X lo=0x%04X",
             label, R.SLAVE_POWER, R.SLAVE_POWER + 1, scaled,
             konja_w / 1000.0, konja_w, hi, lo))
         return true
     end
-    host.log(string.format("[%s] FC16 setpoint FAILED (konja %+dW)", label, konja_w))
+    host.log("error", string.format("[%s] FC16 setpoint FAILED (konja %+dW)", label, konja_w))
     return false
 end
 
@@ -673,11 +673,11 @@ function driver_init(config)
     config = config or {}
     if type(config.battery_rated_w) == "number" and config.battery_rated_w > 0 then
         battery_rated_w = math.floor(config.battery_rated_w)
-        host.log("config: battery_rated_w = " .. battery_rated_w .. " W")
+        host.log("info", "config: battery_rated_w = " .. battery_rated_w .. " W")
     end
     if type(config.battery_capacity_wh) == "number" and config.battery_capacity_wh > 0 then
         battery_capacity_wh = math.floor(config.battery_capacity_wh)
-        host.log("config: battery_capacity_wh = " .. battery_capacity_wh .. " Wh")
+        host.log("info", "config: battery_capacity_wh = " .. battery_capacity_wh .. " Wh")
     end
     if type(config.battery_soc_min_pct) == "number" then
         soc_min_pct = math.floor(config.battery_soc_min_pct)
@@ -692,10 +692,10 @@ function driver_init(config)
        and config.ffr_slew_rate_pct_per_s > 0 then
         ffr_slew_rate_pct_per_s_default = config.ffr_slew_rate_pct_per_s
         ffr_slew_rate_pct_per_s         = config.ffr_slew_rate_pct_per_s
-        host.log(string.format("config: ffr_slew_rate_pct_per_s = %.2f %%/s (default)",
-                               ffr_slew_rate_pct_per_s))
+        host.log("info", string.format("config: ffr_slew_rate_pct_per_s = %.2f %%/s (default)",
+                                       ffr_slew_rate_pct_per_s))
     end
-    host.log("config: SoC band = " .. soc_min_pct .. "%-" .. soc_max_pct .. "%")
+    host.log("info", "config: SoC band = " .. soc_min_pct .. "%-" .. soc_max_pct .. "%")
 
     -- SN: PCS Module SN Code, 8064..8079. "Each word represents two
     -- letters; high byte = 1st letter, low byte = 2nd letter" — exactly
@@ -708,7 +708,7 @@ function driver_init(config)
             sn = host.decode_string(sn_regs, 1, 16)
             if sn and #sn > 0 then break end
         end
-        host.log("SN read attempt " .. attempt .. " failed, retrying...")
+        host.log("warn", "SN read attempt " .. attempt .. " failed, retrying...")
         host.sleep(500)
         sn = nil
     end
@@ -717,11 +717,11 @@ function driver_init(config)
         -- proxied by the EMS and may be blank on a cabinet whose PCS
         -- has not finished handshaking. Telemetry + control do not
         -- depend on it, and provides.static only needs *a* value.
-        host.log("WARN: PCS SN block (8064-8079) unreadable/blank — using placeholder")
+        host.log("warn", "WARN: PCS SN block (8064-8079) unreadable/blank — using placeholder")
         sn = "KONJA-261-UNKNOWN"
     end
     host.set_sn(sn)
-    host.log("SN: " .. sn)
+    host.log("info", "SN: " .. sn)
 
     -- PCS 8255/8256 are "Maximum Charging / Discharging Power",
     -- Read/WRITE settings (PCS sheet r144/r145) — a CONFIGURED LIMIT,
@@ -732,12 +732,12 @@ function driver_init(config)
     -- below our cap (below).
     local ok_r, rr = pcall(host.modbus_read, R.PCS_MAX_CHG_P, 2, "holding")
     if ok_r and rr then
-        host.log(string.format(
+        host.log("info", string.format(
             "PCS configured limits: max_charge=%.1fkW (8255) max_discharge=%.1fkW (8256) " ..
             "— settings, not nameplate",
             (s16(rr[1]) or 0) / 10.0, (s16(rr[2]) or 0) / 10.0))
     else
-        host.log("WARN: PCS 8255-8256 (max charge/discharge power) unreadable")
+        host.log("warn", "WARN: PCS 8255-8256 (max charge/discharge power) unreadable")
     end
 
     -- Rated power comes from config, or from capacity x C-rate, or it
@@ -746,14 +746,14 @@ function driver_init(config)
         rated_w = battery_rated_w
     elseif battery_capacity_wh > 0 then
         rated_w = math.floor(battery_capacity_wh * battery_max_c_rate)
-        host.log("rated_w not configured — falling back to capacity x C-rate")
+        host.log("warn", "rated_w not configured — falling back to capacity x C-rate")
     else
         rated_w = 0
-        host.log("WARN: no battery_rated_w and no battery_capacity_wh — rated=0 " ..
-                 "(fail-closed; l1 will clamp every setpoint to 0)")
+        host.log("warn", "WARN: no battery_rated_w and no battery_capacity_wh — rated=0 " ..
+                         "(fail-closed; l1 will clamp every setpoint to 0)")
     end
     host.set_rated_w(math.floor(rated_w))
-    host.log("rated=" .. rated_w .. "W")
+    host.log("info", "rated=" .. rated_w .. "W")
 
     -- What did reg 344/345 hold before we touched it? This is the
     -- evidence for whether the setpoint register is retentive (the
@@ -763,7 +763,7 @@ function driver_init(config)
     local ok_sp, spr = pcall(host.modbus_read, R.SLAVE_POWER, 2, "holding")
     if ok_sp and spr and spr[1] and spr[2] then
         local held = f32_from_words(spr[1], spr[2])
-        host.log(string.format(
+        host.log("info", string.format(
             "reg 344/345 held hi=0x%04X lo=0x%04X on startup (decodes to %s reg-units " ..
             "= %.0f W if the assumed word order is right) — evidence for Q11 retentiveness",
             spr[1], spr[2], tostring(held), (held or 0) * 10))
@@ -780,16 +780,16 @@ function driver_init(config)
         local max_chg = f32_from_words(lr[3], lr[4])
         local min_dis = f32_from_words(lr[5], lr[6])
         local min_chg = f32_from_words(lr[7], lr[8])
-        host.log(string.format(
+        host.log("info", string.format(
             "EMS power envelope: max_dis=%.2fkW max_chg=%.2fkW min_dis=%.2fkW min_chg=%.2fkW",
             (max_dis or 0) / 100, (max_chg or 0) / 100,
             (min_dis or 0) / 100, (min_chg or 0) / 100))
         if (min_dis or 0) > 0 or (min_chg or 0) > 0 then
-            host.log("WARN: EMS minimum charge/discharge power is NON-ZERO — " ..
-                     "small setpoints may be swallowed (FCR-N linearity risk)")
+            host.log("warn", "WARN: EMS minimum charge/discharge power is NON-ZERO — " ..
+                             "small setpoints may be swallowed (FCR-N linearity risk)")
         end
     else
-        host.log("WARN: EMS 304-311 (power envelope) unreadable")
+        host.log("warn", "WARN: EMS 304-311 (power envelope) unreadable")
     end
 
     -- Max-power envelope vs. our own cap. If the EMS ceiling is below
@@ -799,7 +799,7 @@ function driver_init(config)
     local cap = setpoint_cap_w()
     local function warn_ceiling(what, ceiling_w)
         if ceiling_w and ceiling_w > 0 and cap > 0 and ceiling_w < cap then
-            host.log(string.format(
+            host.log("warn", string.format(
                 "WARN: %s = %.1fkW is BELOW the setpoint cap %.1fkW — " ..
                 "SvK activations will be clipped", what, ceiling_w / 1000, cap / 1000))
         end
@@ -832,24 +832,24 @@ function driver_init(config)
         for _, c in ipairs(competing) do
             local v = at(c[1])
             if v and v ~= 0 then
-                host.log(string.format(
+                host.log("warn", string.format(
                     "WARN: EMS reg %d ACTIVE (=%d) — %s", c[1], v, c[2]))
             end
         end
         local grid_mode = at(301)
         if grid_mode and grid_mode ~= 1 * EMS_SCALE and grid_mode ~= 1 then
-            host.log(string.format(
+            host.log("warn", string.format(
                 "WARN: EMS 301 grid-connected/islanded = %d (want grid-connected)", grid_mode))
         end
         -- SoC envelope + hysteresis: precision 0.0001 ⇒ raw 9500 = 95 %.
         local smax, smin = at(312), at(313)
         local hmax, hmin = at(314), at(315)
-        host.log(string.format(
+        host.log("info", string.format(
             "EMS SoC envelope: max=%.1f%% min=%.1f%% hysteresis(max/min)=%.1f/%.1f%%",
             (smax or 0) / 100, (smin or 0) / 100, (hmax or 0) / 100, (hmin or 0) / 100))
         if smax and smin then
             if smax / 100 < soc_max_pct or smin / 100 > soc_min_pct then
-                host.log(string.format(
+                host.log("warn", string.format(
                     "WARN: EMS SoC band %.1f-%.1f%% is NARROWER than the configured " ..
                     "%d-%d%% — the EMS will clamp before the arbitrator does " ..
                     "(endurance tests will stop early)",
@@ -857,7 +857,7 @@ function driver_init(config)
             end
         end
     else
-        host.log("WARN: EMS 301-334 (competing authority block) unreadable")
+        host.log("warn", "WARN: EMS 301-334 (competing authority block) unreadable")
     end
 
     -- ── Cabinet meter (0.3.0) ──────────────────────────────────────
@@ -870,25 +870,25 @@ function driver_init(config)
         local v2 = (mr[M.L2_V] or 0) / 10.0
         local v3 = (mr[M.L3_V] or 0) / 10.0
         local tw = i32_be(mr[M.TOTAL_W], mr[M.TOTAL_W + 1])
-        host.log(string.format(
+        host.log("info", string.format(
             "cabinet meter (ADL400 @ 4060-4089): %.1f/%.1f/%.1f V, %.2f Hz, " ..
             "total active power (4088) = %s W",
             v1, v2, v3, (mr[M.HZ] or 0) / 100.0, tostring(tw)))
         if v1 <= 0 and v2 <= 0 and v3 <= 0 then
-            host.log("WARN: cabinet meter reads 0 V on all three phases — the " ..
-                     "ADL400 is absent or not communicating (check EMS reg 13, " ..
-                     "meter_comm). `meter` will NOT be emitted.")
+            host.log("warn", "WARN: cabinet meter reads 0 V on all three phases — the " ..
+                             "ADL400 is absent or not communicating (check EMS reg 13, " ..
+                             "meter_comm). `meter` will NOT be emitted.")
         else
-            host.log("NOTE: this driver emits `meter` from a CONTROLLABLE device. " ..
-                     "In l1 that becomes the SITE GRID METER (feeding the fuse " ..
-                     "clamp and export protection) unless site.meter or " ..
-                     "site.grid_meter_device names something else — pick the " ..
-                     "intended grid meter in the dashboard. Reg 4088 is emitted " ..
-                     "UN-NEGATED (+ = import); the placement/sign verdict is " ..
-                     "logged on the first decisive setpoint.")
+            host.log("warn", "NOTE: this driver emits `meter` from a CONTROLLABLE device. " ..
+                             "In l1 that becomes the SITE GRID METER (feeding the fuse " ..
+                             "clamp and export protection) unless site.meter or " ..
+                             "site.grid_meter_device names something else — pick the " ..
+                             "intended grid meter in the dashboard. Reg 4088 is emitted " ..
+                             "UN-NEGATED (+ = import); the placement/sign verdict is " ..
+                             "logged on the first decisive setpoint.")
         end
     else
-        host.log("WARN: cabinet meter block 4060-4089 unreadable — no `meter` emit")
+        host.log("warn", "WARN: cabinet meter block 4060-4089 unreadable — no `meter` emit")
     end
 
     host.set_warmup_s(2)
@@ -934,46 +934,46 @@ local encoding_verified = false
 
 local function verify_setpoint_encoding()
     local want_hi, want_lo = f32_to_words(PROBE_REG_UNITS)
-    host.log(string.format(
+    host.log("info", string.format(
         "encoding self-test: writing %.2f reg-units (=%.0f W) to %d/%d as hi=0x%04X lo=0x%04X",
         PROBE_REG_UNITS, PROBE_REG_UNITS * 10, R.SLAVE_POWER, R.SLAVE_POWER + 1,
         want_hi, want_lo))
 
     local ok_w = host_write_ok(host.write_registers, R.SLAVE_POWER, { want_hi, want_lo })
     if not ok_w then
-        host.log("encoding self-test FAILED: could not write 344/345 (FC16 rejected). " ..
-                 "Control DISABLED — driver stays telemetry-only.")
+        host.log("error", "encoding self-test FAILED: could not write 344/345 (FC16 rejected). " ..
+                          "Control DISABLED — driver stays telemetry-only.")
         return false
     end
 
     local ok_r, rr = pcall(host.modbus_read, R.SLAVE_POWER, 2, "holding")
     if not ok_r or not rr or rr[1] == nil or rr[2] == nil then
-        host.log("encoding self-test FAILED: could not read back 344/345 (FC03). " ..
-                 "Control DISABLED — driver stays telemetry-only.")
+        host.log("error", "encoding self-test FAILED: could not read back 344/345 (FC03). " ..
+                          "Control DISABLED — driver stays telemetry-only.")
         return false
     end
 
-    host.log(string.format("encoding self-test: read back hi=0x%04X lo=0x%04X",
-                           rr[1], rr[2]))
+    host.log("info", string.format("encoding self-test: read back hi=0x%04X lo=0x%04X",
+                                   rr[1], rr[2]))
     host_write_ok(host.write_registers, R.SLAVE_POWER, { 0, 0 })   -- always leave at 0
 
     if rr[1] == want_hi and rr[2] == want_lo then
-        host.log("encoding self-test PASSED: IEEE-754 big-endian, high word at " ..
-                 "the lower address, FC16 write / FC03 read confirmed on this unit.")
+        host.log("info", "encoding self-test PASSED: IEEE-754 big-endian, high word at " ..
+                         "the lower address, FC16 write / FC03 read confirmed on this unit.")
         return true
     end
 
     -- Diagnose the most likely alternative so the report writes itself.
     local swapped = f32_from_words(rr[2], rr[1])
     if rr[1] == want_lo and rr[2] == want_hi then
-        host.log(string.format(
+        host.log("error", string.format(
             "encoding self-test FAILED: words are SWAPPED (low word at the lower " ..
             "address). The driver's f32_to_words assumes the int32/uint32 rule. " ..
             "Control DISABLED — do not guess; confirm with Konja (question Q8), " ..
             "then ship a driver version that swaps. (swapped decode = %s)",
             tostring(swapped)))
     else
-        host.log(string.format(
+        host.log("error", string.format(
             "encoding self-test FAILED: read back neither the written words nor " ..
             "their swap — reg 344/345 may not be plain IEEE-754, or the EMS " ..
             "rewrites it. Control DISABLED. Report both word pairs to Konja."))
@@ -1018,9 +1018,9 @@ local function arm_remote_mode()
     end
     if not encoding_verified then
         control_initialized = false
-        host.log("INIT ABORTED: setpoint encoding unverified — refusing to arm. " ..
-                 "Telemetry continues; control stays disabled until the encoding " ..
-                 "is confirmed (OPEN QUESTION Q8).")
+        host.log("error", "INIT ABORTED: setpoint encoding unverified — refusing to arm. " ..
+                          "Telemetry continues; control stays disabled until the encoding " ..
+                          "is confirmed (OPEN QUESTION Q8).")
         return false
     end
 
@@ -1032,15 +1032,15 @@ local function arm_remote_mode()
         slew_committed_w = 0
         slew_last_write_ms = now_ms()
         self_heal_disagree_since_ms = 0
-        host.log("Sleeping 1000ms for EMS external control to settle")
+        host.log("info", "Sleeping 1000ms for EMS external control to settle")
         host.sleep(1000)
         local ok_v, vr = pcall(host.modbus_read, R.MODE_SETTING, 1, "holding")
         local ok_e, er = pcall(host.modbus_read, R.EXT_CONTROL, 1, "holding")
-        host.log(string.format("post-arm readback: mode(300)=%s ext_ctrl(343)=%s",
+        host.log("info", string.format("post-arm readback: mode(300)=%s ext_ctrl(343)=%s",
             (ok_v and vr and tostring(vr[1])) or "?",
             (ok_e and er and tostring(er[1])) or "?"))
     else
-        host.log("INIT FAIL: could not put EMS under external control")
+        host.log("error", "INIT FAIL: could not put EMS under external control")
     end
     return ok
 end
@@ -1086,7 +1086,7 @@ local function bundle_read(addr, count, kind, label)
     end
     if ok and regs ~= nil then
         if misses >= BUNDLE_MISSES_BEFORE_SKIP then
-            host.log("poll: " .. label .. " block " .. addr .. " is answering again")
+            host.log("info", "poll: " .. label .. " block " .. addr .. " is answering again")
         end
         bundle_misses[addr] = 0
         return true, regs
@@ -1094,7 +1094,7 @@ local function bundle_read(addr, count, kind, label)
     misses = misses + 1
     bundle_misses[addr] = misses
     if misses == BUNDLE_MISSES_BEFORE_SKIP then
-        host.log("poll: " .. label .. " block " .. addr .. " failed " .. misses
+        host.log("warn", "poll: " .. label .. " block " .. addr .. " failed " .. misses
             .. " reads in a row; probing every " .. BUNDLE_RETRY_EVERY .. " polls")
     end
     return false, nil
@@ -1150,15 +1150,15 @@ function driver_poll()
         local pw = string.format("derate=%d/4096 flag=%d op=0x%04X grid=%s",
             dk, dflg, pcs[P.OP_STATUS] or 0, tostring(gs))
         if pw ~= last_pcs_status_word then
-            host.log("PCS status: " .. pw)
+            host.log("info", "PCS status: " .. pw)
             if dflg ~= 0 then
-                host.log(string.format(
+                host.log("warn", string.format(
                     "WARN: PCS DERATING active (flag=%d, factor %.3f) — " ..
                     "1=IGBT over-temp, 2=ambient, 3=both. Output is capped.",
                     dflg, dk / 4096.0))
             end
             if gs ~= nil and gs ~= 4 then
-                host.log(string.format(
+                host.log("warn", string.format(
                     "WARN: PCS 8063 = %d, not 4 (grid-connected operation) — " ..
                     "0=shutdown 1=power-on 2=standby 3=off-grid 5=fault 6=debug", gs))
             end
@@ -1193,7 +1193,7 @@ function driver_poll()
         elseif soc_raw and soc_raw > 1000 and soc_raw <= 10000 then
             soc_pct = soc_raw / 100.0
             if poll_count % 200 == 1 then
-                host.log("WARN: SoC raw " .. soc_raw .. " > 1000 — assuming 0.0001 scaling; verify with Konja")
+                host.log("warn", "WARN: SoC raw " .. soc_raw .. " > 1000 — assuming 0.0001 scaling; verify with Konja")
             end
         end
         -- This poll's values only: a BMS block that did not answer
@@ -1208,7 +1208,7 @@ function driver_poll()
             bms[B.CHG_DIS_ST] or 0, bms[B.OP_STATUS] or 0,
             forbid or 0, tostring(bms[B.FAULT_ST]))
         if bw ~= last_bms_status_word then
-            host.log("BMS status: " .. bw)
+            host.log("info", "BMS status: " .. bw)
             last_bms_status_word = bw
         end
     end
@@ -1223,7 +1223,7 @@ function driver_poll()
         soc_pct = last_good_soc_pct
         soc_invalid_polls = soc_invalid_polls + 1
         if soc_invalid_polls % 100 == 1 then
-            host.log(string.format(
+            host.log("warn", string.format(
                 "WARN: SoC read invalid for %d polls — holding last good %.1f%%",
                 soc_invalid_polls, soc_pct))
         end
@@ -1242,7 +1242,7 @@ function driver_poll()
             -- max_step is math.huge when the cap is unknown (fail-open);
             -- math.floor(inf) is not integer-representable, so format
             -- it as a float to stay safe under Lua 5.4/5.5.
-            host.log(string.format(
+            host.log("info", string.format(
                 "slew: %dW → %dW (target=%dW, step<=%.0fW, elapsed=%dms)",
                 slew_committed_w, next_w, slew_target_w,
                 max_step, elapsed_ms))
@@ -1310,11 +1310,11 @@ function driver_poll()
                     local ok_ec, ecr = pcall(host.modbus_read, R.EXT_CONTROL, 1, "holding")
                     if ok_ec and ecr and ecr[1] ~= nil then
                         have_authority = (ecr[1] == 1 * EMS_SCALE) or (ecr[1] == 1)
-                        host.log(string.format(
+                        host.log("info", string.format(
                             "self-heal probe: 343 External Control reads %d ⇒ authority=%s",
                             ecr[1], tostring(have_authority)))
                     else
-                        host.log("self-heal probe: could not read 343 — assuming authority lost")
+                        host.log("warn", "self-heal probe: could not read 343 — assuming authority lost")
                     end
 
                     if have_authority == true then
@@ -1325,7 +1325,7 @@ function driver_poll()
                         -- the output. Rewrite the setpoint once in
                         -- case the EMS dropped just that register,
                         -- then back off for another dwell.
-                        host.log(string.format(
+                        host.log("warn", string.format(
                             "self-heal: authority intact (343=1) but only %.0fW of %dW " ..
                             "delivered — delivery shortfall (derate / BMS forbid / SoC). " ..
                             "Rewriting setpoint, NOT re-arming.",
@@ -1338,7 +1338,7 @@ function driver_poll()
                         -- Re-arm AT the committed setpoint; never via
                         -- a 0 W intermediate, which would be a visible
                         -- notch mid-activation.
-                        host.log(string.format(
+                        host.log("warn", string.format(
                             "self-heal: committed=%dW but measured=%.0fW for %.1fs — re-arm at setpoint",
                             slew_committed_w, meas_w,
                             (now - self_heal_disagree_since_ms) / 1000.0))
@@ -1378,7 +1378,7 @@ function driver_poll()
                 local remote = ar[R.LOCAL_REMOTE - R.MODE_SETTING + 1]
                 local extc = ar[R.EXT_CONTROL - R.MODE_SETTING + 1]
                 if mode ~= want or remote ~= want or extc ~= want then
-                    host.log(string.format(
+                    host.log("warn", string.format(
                         "WARN: external control lost (300=%s 337=%s 343=%s, want %d) — re-arming",
                         tostring(mode), tostring(remote), tostring(extc), want))
                     if remote ~= want then write_u16("re-arm", R.LOCAL_REMOTE, want) end
@@ -1429,7 +1429,7 @@ function driver_poll()
             local word = string.format("sys=%s grid=%s faults=[%s]",
                 tostring(ems[1]), tostring(ems[2]), table.concat(faults, ","))
             if word ~= last_ems_status_word then
-                host.log("EMS status: " .. word)
+                host.log("info", "EMS status: " .. word)
                 last_ems_status_word = word
             end
         end
@@ -1517,9 +1517,9 @@ function driver_poll()
             })
         elseif not MS.dead_logged then
             MS.dead_logged = true
-            host.log("cabinet meter reads 0 V on all phases — suppressing the " ..
-                     "`meter` emit rather than reporting a fabricated 0 W grid " ..
-                     "(check EMS reg 13 meter_comm)")
+            host.log("warn", "cabinet meter reads 0 V on all phases — suppressing the " ..
+                             "`meter` emit rather than reporting a fabricated 0 W grid " ..
+                             "(check EMS reg 13 meter_comm)")
         end
     end
 
@@ -1530,7 +1530,7 @@ end
 -- Control — battery power setpoint via the EMS Slave Power Setting.
 -- ---------------------------------------------------------------------
 local function deinit_safe_revert()
-    host.log("CMD: deinit → safe revert (slew BYPASSED)")
+    host.log("info", "CMD: deinit → safe revert (slew BYPASSED)")
     control_initialized = false
     last_commanded_w = 0
     slew_target_w = 0
@@ -1561,14 +1561,14 @@ local function deinit_safe_revert()
     -- the tidier revert and this can change.
     local ok = write_setpoint_konja_w("deinit", 0)
     if ok then
-        host.log("deinit: setpoint 0 W, external control LEFT ENGAGED " ..
-                 "(343=1) so the EMS cannot resume its own strategy")
+        host.log("info", "deinit: setpoint 0 W, external control LEFT ENGAGED " ..
+                         "(343=1) so the EMS cannot resume its own strategy")
     end
     return ok
 end
 
 function driver_command(action, power_w, ctx)
-    host.log("CMD: action=" .. tostring(action) .. " power_w=" .. tostring(power_w or 0))
+    host.log("info", "CMD: action=" .. tostring(action) .. " power_w=" .. tostring(power_w or 0))
 
     if action == "init" then
         return arm_remote_mode()
@@ -1584,21 +1584,21 @@ function driver_command(action, power_w, ctx)
         local pct = power_w or 0
         if pct <= 0 then
             ffr_slew_rate_pct_per_s = ffr_slew_rate_pct_per_s_default
-            host.log(string.format("set_slew_rate: reset to default %.2f %%/s",
-                                   ffr_slew_rate_pct_per_s))
+            host.log("info", string.format("set_slew_rate: reset to default %.2f %%/s",
+                                           ffr_slew_rate_pct_per_s))
         else
             ffr_slew_rate_pct_per_s = pct
-            host.log(string.format("set_slew_rate: %.2f %%/s (was default %.2f %%/s)",
-                                   ffr_slew_rate_pct_per_s, ffr_slew_rate_pct_per_s_default))
+            host.log("info", string.format("set_slew_rate: %.2f %%/s (was default %.2f %%/s)",
+                                           ffr_slew_rate_pct_per_s, ffr_slew_rate_pct_per_s_default))
         end
         return true
     end
 
     if action == "battery" then
         if not control_initialized then
-            host.log("CMD: auto-arming EMS external control (first battery call)")
+            host.log("info", "CMD: auto-arming EMS external control (first battery call)")
             if not arm_remote_mode() then
-                host.log("CMD FAIL: external-control arm failed")
+                host.log("error", "CMD FAIL: external-control arm failed")
                 return false
             end
         end
@@ -1624,7 +1624,7 @@ function driver_command(action, power_w, ctx)
             -- write-based, and our polling already satisfies it).
             local dir = (target_w > 0 and "charge")
                 or (target_w < 0 and "discharge") or "stop"
-            host.log(string.format(
+            host.log("info", string.format(
                 "CMD: %s %dW (activation/hold, slew bypassed)", dir, target_w))
             local ok = write_setpoint_konja_w("battery", s2k(target_w))
             if ok then
@@ -1638,7 +1638,7 @@ function driver_command(action, power_w, ctx)
             -- Deactivation: register the target; driver_poll steps
             -- `committed_w` toward it at the configured rate. Return
             -- true — the slew is a control policy, not a fault.
-            host.log(string.format(
+            host.log("info", string.format(
                 "CMD: deactivate registered, target=%dW (committed=%dW, " ..
                 "slew %.1f%%/s, ~%.1fs to reach target)",
                 target_w, slew_committed_w, ffr_slew_rate_pct_per_s,
@@ -1648,7 +1648,7 @@ function driver_command(action, power_w, ctx)
         end
     end
 
-    host.log("CMD FAIL: unknown action '" .. tostring(action) .. "'")
+    host.log("error", "CMD FAIL: unknown action '" .. tostring(action) .. "'")
     return false
 end
 
@@ -1665,14 +1665,14 @@ function driver_default_mode()
     if default_mode_refusals >= DEFAULT_MODE_REFUSALS_BEFORE_STOP then
         return false
     end
-    host.log("CMD: default_mode → safe revert (slew BYPASSED)")
+    host.log("info", "CMD: default_mode → safe revert (slew BYPASSED)")
     local ok = deinit_safe_revert()
     if ok then
         default_mode_refusals = 0
     else
         default_mode_refusals = default_mode_refusals + 1
         if default_mode_refusals == DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-            host.log("default_mode: EMS refused the 0 W revert "
+            host.log("error", "default_mode: EMS refused the 0 W revert "
                 .. default_mode_refusals .. " times in a row; not reissuing it "
                 .. "unprompted (EMS comms watchdog forces 0 W independently)")
         end

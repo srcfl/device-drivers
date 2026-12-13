@@ -1,5 +1,5 @@
 name: "kstar"
-version: "1.3.1"
+version: "1.3.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -31,9 +31,9 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 11516
+size_bytes: 11524
 dkb_id: ""
-sha256: "eefee3a42766502577c1f4a37f2ef441b8e2d8b93b6567334fb6c40b02c592e8"
+sha256: "a7270740fd8b9b79d6e8cbb646a34072f319b70335322d3e94abb076fc55a8a2"
 signature: ""
 
 bytecode_sha256: ""

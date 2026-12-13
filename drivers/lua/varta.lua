@@ -14,7 +14,7 @@ DRIVER = {
   id           = "varta",
   name         = "VARTA storage",
   manufacturer = "VARTA",
-  version      = "1.1.3",
+  version      = "1.1.4",
   protocols    = { "modbus" },
   capabilities = { "battery", "meter" },
   read_only    = true,
@@ -169,7 +169,7 @@ function driver_poll()
 end
 
 function driver_command(action, power_w, cmd)
-    host.log("VARTA control not yet implemented: " .. action)
+    host.log("warn", "VARTA control not yet implemented: " .. action)
     return false
 end
 

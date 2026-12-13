@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### deye-svk 0.2.5: starts from FTW's own copy
+
+Every `host.log` call now gives a level. FTW reads a level and a message and
+raises on a call with one argument, so `driver_init` stopped at the serial
+number in 0.2.4 and earlier. The signed channel hid this: the prefix it puts
+before each driver accepts one argument. FTW's bundled copy and a local copy
+run without that prefix. 0.2.5 starts, polls and takes commands in FTW's Lua
+host against a simulated inverter. It has not run on a real inverter in FTW.
+
+### Twelve drivers: every log call gives a level
+
+50-125k-svk 0.3.1, 50-125k-svk-ac-slew 0.3.1, 50-125k-svk-slew 0.2.1, acuvim
+0.4.5, alphaess 1.3.2, hello 1.1.3, konja-261-svk 0.5.1, kstar 1.3.2, p1_meter
+2.0.3, shelly 1.1.3, solax 1.2.2 and varta 1.1.4 had the same fault. As local
+copies in FTW, acuvim, hello, shelly and the four SvK drivers failed in
+`driver_init`, and p1_meter failed on a telegram it could not decrypt.
+alphaess, kstar, solax and varta made the call only when they refuse a command,
+and FTW sends none to a read-only driver. Only the log calls change. acuvim
+still fails in `driver_poll` in FTW, which has no `host.decode_f32_be`.
+
+`spec/host-api.md` now says `host.log(level, message)`, the test host refuses a
+call without both, and `make check` names the line of any driver that makes one.
+
 ### easee_cloud 1.5.4: a charger FTW steers stands down at start again
 
 Since 1.5.2 the stand-down at driver start did nothing until Core had sent an

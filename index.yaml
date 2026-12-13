@@ -1,32 +1,32 @@
 version: 1
 drivers:
   - name: "50-125k-svk-ac-slew"
-    version: "0.3.0"
+    version: "0.3.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 42743
-    sha256: "acc1b774ea9397ae2e274f2fcf2bcca3784b5aa7b8858b33cd4f9e09038688fa"
+    size_bytes: 43069
+    sha256: "fb881fa6840cac25232ba6a83f3fcac25802f0375d41f05a8e8b5b06d31c0a30"
   - name: "50-125k-svk-slew"
-    version: "0.2.0"
+    version: "0.2.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 40049
-    sha256: "f59e4a7b002d1541d78c630a23284a89709aae575f9a58ff9adac38c775e6aeb"
+    size_bytes: 40375
+    sha256: "1b3410c8b4cec63ba71a70057107ad3d34bad82d7017020e0093c80b9f5131c4"
   - name: "50-125k-svk"
-    version: "0.3.0"
+    version: "0.3.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 28384
-    sha256: "3a43ff8afa2bd02b8ba476137871d0eca97de72c1fe4622b8a267aeae3ddfad1"
+    size_bytes: 28654
+    sha256: "73a39d15a56ea76cd946017f470a9b705ff19f0214767e69efa96acdd4b9afb2"
   - name: "abb_meter"
     version: "1.0.7"
     tier: community
@@ -56,14 +56,14 @@ drivers:
     size_bytes: 5625
     sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
   - name: "acuvim"
-    version: "0.4.4"
+    version: "0.4.5"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 17414
-    sha256: "0609b97521ecbd2ebcb51fc3e61fbb4fbf7aa6347c400f6d9b2a302775785013"
+    size_bytes: 17470
+    sha256: "cf9aa2f9fdee567317ddb14a1cdd3d827e62067e52c0f520971635dcc69cc042"
   - name: "alfen"
     version: "1.1.2"
     tier: community
@@ -75,14 +75,14 @@ drivers:
     size_bytes: 24051
     sha256: "297418652c17311bec05c10a9d012ff65d7b639df94d1eda9bb633d162c995b3"
   - name: "alphaess"
-    version: "1.3.1"
+    version: "1.3.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 12965
-    sha256: "f6188e87c4808d4582d0f8cc469eeb426e8e3056505e7ab44701578e9d99d3d6"
+    size_bytes: 12973
+    sha256: "ac5a9e963e7ac3f7d6b831ffc1f18086dcfb4538347694f767000c8e4be11882"
   - name: "ambibox"
     version: "1.2.0"
     tier: core
@@ -178,14 +178,14 @@ drivers:
     size_bytes: 13957
     sha256: "d225e65fac94e54db3bd7e65a95c003f4f93801e71243b8638968baed135d6c4"
   - name: "deye-svk"
-    version: "0.2.4"
+    version: "0.2.5"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 23181
-    sha256: "fa150497dd56065c6bb5a52f5d7ed9221e919fbf3accd932b5c65d6bb7c678d3"
+    size_bytes: 23388
+    sha256: "3943871efea37ea27c2c10460edd983ae9677ed7397b2fa501d9548d668fd3ce"
   - name: "deye"
     version: "2.2.1"
     tier: core
@@ -357,14 +357,14 @@ drivers:
     size_bytes: 12003
     sha256: "f3afb07c8632636c5e93d158931933950109a18faa25254027915f800ae1b2d3"
   - name: "hello"
-    version: "1.1.2"
+    version: "1.1.3"
     tier: community
     protocol: ""
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 1362
-    sha256: "4f273fa6aaff3bb462c3ac141f1773a2b6985421633d002578ce647726aa0ba9"
+    size_bytes: 1418
+    sha256: "68a86ddc70e324b8aaba8ce223c1f673039b1712d2284c0eadd75f590b81b251"
   - name: "home_assistant_charger"
     version: "0.1.0"
     tier: community
@@ -414,14 +414,14 @@ drivers:
     size_bytes: 25273
     sha256: "93c1961c80b2ab74fdd3dabb03cb3a73d1d09eae74782de5214ee8bfd435b5fb"
   - name: "konja-261-svk"
-    version: "0.5.0"
+    version: "0.5.1"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter]
     control: true
-    size_bytes: 92817
-    sha256: "92df3a159b47ee167cc52bbd645f1233639022a542b4faf12e62c5720cecf89b"
+    size_bytes: 93603
+    sha256: "cc22386a2d16e18038a017bd38b8439250424005a319949bded57c71440e9c8e"
   - name: "kostal"
     version: "2.2.2"
     tier: community
@@ -432,14 +432,14 @@ drivers:
     size_bytes: 19946
     sha256: "a0d25a5bd1bec2e3bd1d80563ec18eaa4934869bdf7c83043117d03e8c5d4a3b"
   - name: "kstar"
-    version: "1.3.1"
+    version: "1.3.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 11516
-    sha256: "eefee3a42766502577c1f4a37f2ef441b8e2d8b93b6567334fb6c40b02c592e8"
+    size_bytes: 11524
+    sha256: "a7270740fd8b9b79d6e8cbb646a34072f319b70335322d3e94abb076fc55a8a2"
   - name: "lk_arc"
     version: "0.1.1"
     tier: community
@@ -547,14 +547,14 @@ drivers:
     size_bytes: 9203
     sha256: "87922aa6c9735f4caae38b7c92f6e42d53cc78a21cfd08cc1d9b0d88f48f924c"
   - name: "p1_meter"
-    version: "2.0.2"
+    version: "2.0.3"
     tier: core
     protocol: serial
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 19344
-    sha256: "29f2bd2f73c0d39d809839ca60b40c3e4281f1dda267ba2b26e66bd9ab80c27b"
+    size_bytes: 19352
+    sha256: "3f371597123b9405b48ea0dab88ca638daed39a0e563a4d48c75f758eedb17fa"
   - name: "pixii"
     version: "2.2.1"
     tier: core
@@ -631,14 +631,14 @@ drivers:
     size_bytes: 5024
     sha256: "d879dd48e0ab6bf42547745659798473267e52bdaa84c93b94b5a6dc9969ac4c"
   - name: "shelly"
-    version: "1.1.2"
+    version: "1.1.3"
     tier: community
     protocol: http
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 11878
-    sha256: "ca209373857d72f26e75a2c215a85279b6cc905647b947e1bb05ded9c76c61fd"
+    size_bytes: 11911
+    sha256: "009979b7793817af0590388bd3f8fc05304a2ea73aec6d57c15ee78e54a0d152"
   - name: "siemens_pac"
     version: "1.0.6"
     tier: community
@@ -722,14 +722,14 @@ drivers:
     size_bytes: 14093
     sha256: "d1a9c29805e798f9ed322573294cb875a2466f2977947a82e363c3aba181d393"
   - name: "solax"
-    version: "1.2.1"
+    version: "1.2.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 12228
-    sha256: "064e7288cab20a7a456a423709f9b46328aeb108c48c826add364bb86e0126a1"
+    size_bytes: 12236
+    sha256: "5bcd0ced0dc9eb2d810a8332b631bc27d2366af3079585163fa6012c6f5e33ba"
   - name: "solinteg"
     version: "1.2.1"
     tier: community
@@ -846,14 +846,14 @@ drivers:
     size_bytes: 50958
     sha256: "699729824bcc3a434c476af37edad433d3a06d4e396d4479fb7988dfb1374647"
   - name: "varta"
-    version: "1.1.3"
+    version: "1.1.4"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter]
     control: false
-    size_bytes: 5800
-    sha256: "c81756709f59c26adcfb7a15b65f9d7e424a905ecf5287760718dc5049376851"
+    size_bytes: 5808
+    sha256: "0cc696865265c52beb0614f29be900f666ea0bb998d7db1a4c20c4988ccea7b1"
   - name: "victron"
     version: "2.2.3"
     tier: community

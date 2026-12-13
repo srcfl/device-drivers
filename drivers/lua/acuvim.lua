@@ -106,7 +106,7 @@ DRIVER = {
     id = "acuvim",
     name = "Accuenergy Acuvim II meter",
     manufacturer = "Accuenergy",
-    version = "0.4.4",
+    version = "0.4.5",
     protocols = { "modbus" },
     capabilities = { "meter" },
     read_only = true,
@@ -173,15 +173,15 @@ function driver_init(config)
             local s = host.decode_string(regs, 1, 16)
             if s and s ~= "" then model = s; break end
         end
-        host.log("Acuvim II: model read attempt " .. attempt .. " failed, retrying...")
+        host.log("warn", "Acuvim II: model read attempt " .. attempt .. " failed, retrying...")
         host.sleep(500)
     end
     if model then
         host.set_model(model)
-        host.log("Acuvim II: model = " .. model)
+        host.log("info", "Acuvim II: model = " .. model)
     else
         host.set_model("Acuvim II")
-        host.log("Acuvim II: model reg 0xC364 unavailable, using default")
+        host.log("warn", "Acuvim II: model reg 0xC364 unavailable, using default")
     end
 
     -- Serial number — 16 registers (32 ASCII chars) at 0xC384.
@@ -192,17 +192,17 @@ function driver_init(config)
             local s = host.decode_string(regs, 1, 16)
             if s and s ~= "" then sn = s; break end
         end
-        host.log("Acuvim II: SN read attempt " .. attempt .. " failed, retrying...")
+        host.log("warn", "Acuvim II: SN read attempt " .. attempt .. " failed, retrying...")
         host.sleep(500)
     end
     if sn then
         host.set_sn(sn)
-        host.log("Acuvim II: SN = " .. sn)
+        host.log("info", "Acuvim II: SN = " .. sn)
     else
         -- Don't fail init — a missing SN shouldn't block telemetry on a
         -- working meter.  l1 logs a static-provided warning.
         host.set_sn("UNKNOWN")
-        host.log("Acuvim II: SN unavailable (reg 0xC384 not responding)")
+        host.log("warn", "Acuvim II: SN unavailable (reg 0xC384 not responding)")
     end
 
     return true
@@ -250,7 +250,7 @@ function driver_poll()
         else
             energy_absent_strikes = energy_absent_strikes + 1
             if energy_absent_strikes == ENERGY_ABSENT_LIMIT then
-                host.log("acuvim: energy block 0x4048 absent after "
+                host.log("warn", "acuvim: energy block 0x4048 absent after "
                     .. ENERGY_ABSENT_LIMIT .. " reads — kWh fields disabled")
             end
         end

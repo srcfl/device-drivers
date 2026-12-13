@@ -23,7 +23,7 @@ DRIVER = {
   id           = "kstar",
   name         = "KSTAR inverter",
   manufacturer = "KSTAR",
-  version      = "1.3.1",
+  version      = "1.3.2",
   protocols    = { "modbus" },
   capabilities = { "pv", "battery", "meter" },
   read_only    = true,
@@ -281,7 +281,7 @@ function driver_poll()
 end
 
 function driver_command(action, power_w, cmd)
-    host.log("KSTAR control not yet implemented: " .. action)
+    host.log("warn", "KSTAR control not yet implemented: " .. action)
     return false
 end
 

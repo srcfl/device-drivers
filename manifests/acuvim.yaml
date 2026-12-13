@@ -1,5 +1,5 @@
 name: "acuvim"
-version: "0.4.4"
+version: "0.4.5"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -24,9 +24,9 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 17414
+size_bytes: 17470
 dkb_id: "acuvim"
-sha256: "0609b97521ecbd2ebcb51fc3e61fbb4fbf7aa6347c400f6d9b2a302775785013"
+sha256: "cf9aa2f9fdee567317ddb14a1cdd3d827e62067e52c0f520971635dcc69cc042"
 signature: ""
 
 bytecode_sha256: ""

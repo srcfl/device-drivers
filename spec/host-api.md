@@ -13,8 +13,10 @@ matters: a driver must not call a name no host provides.
 
 ## Core
 
-### `host.log(message)`
-Log a message to the gateway's log system.
+### `host.log(level, message)`
+Log a message to the gateway's log system. `level` is `"debug"`, `"info"`,
+`"warn"` or `"error"`. Always pass both: FTW raises on a call with one
+argument, and that ends the `driver_init` or `driver_poll` it sits in.
 
 ### `host.now_ms()`
 Returns current uptime in milliseconds (integer).
