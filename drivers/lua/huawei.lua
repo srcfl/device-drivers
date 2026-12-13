@@ -28,7 +28,7 @@ DRIVER = {
   id           = "huawei",
   name         = "Huawei SUN2000 Hybrid Inverter",
   manufacturer = "Huawei",
-  version      = "2.2.1",
+  version      = "2.2.2",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -79,30 +79,58 @@ end
 -- poll, and the stale-telemetry watchdog takes the driver offline. The site
 -- then reports nothing at all, which is worse than reporting one field less.
 --
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- Three attempts absorb a transient blip; after that a register is asked
+-- again every five minutes rather than never. Core keeps a poll fresh when
+-- the device refuses one read and others answer, so one refused read in sixty
+-- polls is cheap, and a register that answers again is back within minutes
+-- instead of after a restart.
 --
 -- The meter power register (37113) deliberately does NOT go through here:
 -- when it fails the driver emits nothing at all, so it never claims the
 -- device is fine while paying for a failed read. Giving up on it would
 -- silence the driver for good after three transient blips instead of
--- letting it recover the moment the meter answers again.
+-- letting it recover the moment the meter answers again. It is read first,
+-- and every other register is asked only once it has answered: an inverter
+-- asleep or held by another Modbus client at start-up then uses up no tries.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Huawei: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
+    failures = failures + 1
     read_failures[addr] = failures
     if failures == GIVE_UP_AFTER then
         host.log("info", string.format(
-            "Huawei: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
+            "Huawei: register %d did not answer %d times; asking again " ..
+            "every %d minutes", addr, GIVE_UP_AFTER,
+            math.floor(RETRY_EVERY_MS / 60000)))
     end
     return nil
 end
@@ -141,25 +169,69 @@ end
 -- Telemetry polling
 ----------------------------------------------------------------------------
 
-function driver_poll()
-    -- Read serial number once (register 30015, 10 registers, ASCII).
-    if not sn_read then
-        local sn_regs = probe_read(30015, 10, "holding")
-        if sn_regs then
-            local sn = decode_ascii(sn_regs, 10)
-            if string.len(sn) > 0 then
-                host.set_sn(sn)
-                sn_read = true
-                host.log("info", "Huawei SUN2000: SN=" .. sn)
-            end
+-- Serial number (register 30015, 10 registers, ASCII). FTW Core keys the
+-- device on it. Read last in a poll whose meter read answered: a timeout here
+-- starts the host's reconnect backoff, which would skip any read after it.
+local function read_serial()
+    if sn_read then return end
+    local sn_regs = probe_read(30015, 10, "holding")
+    if sn_regs then
+        local sn = decode_ascii(sn_regs, 10)
+        if string.len(sn) > 0 then
+            host.set_sn(sn)
+            sn_read = true
+            host.log("info", "Huawei SUN2000: SN=" .. sn)
         end
     end
+end
+
+-- Meter total power: 37113-37114, I32 BE, watts. Asked on every poll.
+-- Logs once when it stops answering and once when it answers again.
+local meter_silent = false
+
+local function read_meter_power()
+    local ok, regs = pcall(host.modbus_read, 37113, 2, "holding")
+    if ok and complete(regs, 2) then
+        if meter_silent then
+            host.log("info", "Huawei: meter power answers again")
+            meter_silent = false
+        end
+        return regs
+    end
+    if not meter_silent then
+        host.log("warn", "Huawei: meter power read failed, skipping all emits")
+        meter_silent = true
+    end
+    return nil
+end
+
+local function metric(name, value)
+    if value ~= nil then host.emit_metric(name, value) end
+end
+
+local function negate(v)
+    if v == nil then return nil end
+    return -v
+end
+
+function driver_poll()
+    -- Meter total power first.
+    -- Huawei sign: positive = export, negative = import. Negate for site convention.
+    -- If this read fails, skip ALL emits so the watchdog catches staleness —
+    -- emitting PV/battery while meter is down would keep the driver "healthy"
+    -- but give the control loop a stale grid reading. Nothing else is asked
+    -- in such a poll, so a silent inverter does not use up their tries.
+    local mw_regs = read_meter_power()
+    if mw_regs == nil then return 5000 end
+    local meter_w = host.decode_i32_be(mw_regs[1], mw_regs[2])
+
+    -- A field whose register did not answer is left out, never sent as 0.
 
     -- ---- PV ----
 
     -- PV1 V/A: 32016-32017, I16 × 0.1 V, I16 × 0.01 A
     local pv1_regs = probe_read(32016, 2, "holding")
-    local pv1_v, pv1_a = 0, 0
+    local pv1_v, pv1_a = nil, nil
     if pv1_regs then
         pv1_v = host.decode_i16(pv1_regs[1]) * 0.1
         pv1_a = host.decode_i16(pv1_regs[2]) * 0.01
@@ -167,7 +239,7 @@ function driver_poll()
 
     -- PV2 V/A: 32018-32019, I16 × 0.1 V, I16 × 0.01 A
     local pv2_regs = probe_read(32018, 2, "holding")
-    local pv2_v, pv2_a = 0, 0
+    local pv2_v, pv2_a = nil, nil
     if pv2_regs then
         pv2_v = host.decode_i16(pv2_regs[1]) * 0.1
         pv2_a = host.decode_i16(pv2_regs[2]) * 0.01
@@ -175,7 +247,7 @@ function driver_poll()
 
     -- Input power (PV total): 32064-32065, I32 BE × 0.001 kW → × 1000 for W
     local pvw_regs = probe_read(32064, 2, "holding")
-    local pv_w = 0
+    local pv_w = nil
     if pvw_regs then
         pv_w = host.decode_i32_be(pvw_regs[1], pvw_regs[2]) * 0.001 * 1000
     end
@@ -190,7 +262,7 @@ function driver_poll()
 
     -- PV lifetime yield: 32106-32107, U32 BE × 0.01 kWh → × 1000 for Wh
     local yield_regs = probe_read(32106, 2, "holding")
-    local pv_gen_wh = 0
+    local pv_gen_wh = nil
     if yield_regs then
         pv_gen_wh = host.decode_u32_be(yield_regs[1], yield_regs[2]) * 0.01 * 1000
     end
@@ -200,28 +272,28 @@ function driver_poll()
     -- Battery power: 37001-37002, I32 BE, watts
     -- Huawei sign: positive = charging, negative = discharging (matches site convention).
     local bw_regs = probe_read(37001, 2, "holding")
-    local bat_w = 0
+    local bat_w = nil
     if bw_regs then
         bat_w = host.decode_i32_be(bw_regs[1], bw_regs[2])
     end
 
     -- Battery bus voltage: 37003, U16 × 0.1 V
     local bv_regs = probe_read(37003, 1, "holding")
-    local bat_v = 0
+    local bat_v = nil
     if bv_regs then
         bat_v = bv_regs[1] * 0.1
     end
 
     -- Battery SoC: 37004, U16 × 0.1 percent (convert to 0-1 fraction).
     local bsoc_regs = probe_read(37004, 1, "holding")
-    local bat_soc = 0
+    local bat_soc = nil
     if bsoc_regs then
         bat_soc = bsoc_regs[1] * 0.1 / 100
     end
 
     -- Battery current: 37021, I16 × 0.1 A
     local ba_regs = probe_read(37021, 1, "holding")
-    local bat_a = 0
+    local bat_a = nil
     if ba_regs then
         bat_a = host.decode_i16(ba_regs[1]) * 0.1
     end
@@ -237,7 +309,7 @@ function driver_poll()
     -- (37700-37755) is not.
     if not esu1_rated and (bw_regs or bsoc_regs) then
         local rated_regs = probe_read(37007, 4, "holding")
-        if rated_regs and rated_regs[4] ~= nil then
+        if rated_regs then
             esu1_rated =
                 positive_w(host.decode_u32_be(rated_regs[1], rated_regs[2])) or
                 positive_w(host.decode_u32_be(rated_regs[3], rated_regs[4]))
@@ -275,11 +347,9 @@ function driver_poll()
     local avail_charge_w, avail_discharge_w = nil, nil
     if esu1_rated then
         local lim_regs = probe_read(37046, 4, "holding")
-        if lim_regs and lim_regs[2] ~= nil then
+        if lim_regs then
             avail_charge_w = plausible_power_w(
                 host.decode_u32_be(lim_regs[1], lim_regs[2]))
-        end
-        if lim_regs and lim_regs[4] ~= nil then
             avail_discharge_w = plausible_power_w(
                 host.decode_u32_be(lim_regs[3], lim_regs[4]))
         end
@@ -287,7 +357,7 @@ function driver_poll()
 
     -- Battery charge/discharge lifetime energy: 37066-37069, U32 BE × 0.01 kWh pairs.
     local benergy_regs = probe_read(37066, 4, "holding")
-    local bat_charge_wh, bat_discharge_wh = 0, 0
+    local bat_charge_wh, bat_discharge_wh = nil, nil
     if benergy_regs then
         bat_charge_wh    = host.decode_u32_be(benergy_regs[1], benergy_regs[2]) * 0.01 * 1000
         bat_discharge_wh = host.decode_u32_be(benergy_regs[3], benergy_regs[4]) * 0.01 * 1000
@@ -297,7 +367,7 @@ function driver_poll()
 
     -- Per-phase voltage: 37101-37106, I32 BE × 0.1 pairs (L1 V, L2 V, L3 V)
     local lv_regs = probe_read(37101, 6, "holding")
-    local l1_v, l2_v, l3_v = 0, 0, 0
+    local l1_v, l2_v, l3_v = nil, nil, nil
     if lv_regs then
         l1_v = host.decode_i32_be(lv_regs[1], lv_regs[2]) * 0.1
         l2_v = host.decode_i32_be(lv_regs[3], lv_regs[4]) * 0.1
@@ -306,35 +376,23 @@ function driver_poll()
 
     -- Per-phase current: 37107-37112, I32 BE × 0.01 pairs (L1 A, L2 A, L3 A)
     local la_regs = probe_read(37107, 6, "holding")
-    local l1_a, l2_a, l3_a = 0, 0, 0
+    local l1_a, l2_a, l3_a = nil, nil, nil
     if la_regs then
         l1_a = host.decode_i32_be(la_regs[1], la_regs[2]) * 0.01
         l2_a = host.decode_i32_be(la_regs[3], la_regs[4]) * 0.01
         l3_a = host.decode_i32_be(la_regs[5], la_regs[6]) * 0.01
     end
 
-    -- Meter total power: 37113-37114, I32 BE, watts.
-    -- Huawei sign: positive = export, negative = import. Negate for site convention.
-    -- If this read fails, skip ALL emits so the watchdog catches staleness —
-    -- emitting PV/battery while meter is down would keep the driver "healthy"
-    -- but give the control loop a stale grid reading.
-    local ok_mw, mw_regs = pcall(host.modbus_read, 37113, 2, "holding")
-    if not ok_mw or not mw_regs then
-        host.log("warn", "Huawei: meter power read failed, skipping all emits")
-        return 5000
-    end
-    local meter_w = host.decode_i32_be(mw_regs[1], mw_regs[2])
-
     -- Grid frequency: 37118, I16 × 0.01 Hz
     local hz_regs = probe_read(37118, 1, "holding")
-    local hz = 0
+    local hz = nil
     if hz_regs then
         hz = host.decode_i16(hz_regs[1]) * 0.01
     end
 
     -- Export/Import lifetime energy: 37119-37122, I32 BE × 0.01 kWh pairs
     local energy_regs = probe_read(37119, 4, "holding")
-    local export_wh, import_wh = 0, 0
+    local export_wh, import_wh = nil, nil
     if energy_regs then
         export_wh = host.decode_i32_be(energy_regs[1], energy_regs[2]) * 0.01 * 1000
         import_wh = host.decode_i32_be(energy_regs[3], energy_regs[4]) * 0.01 * 1000
@@ -342,84 +400,85 @@ function driver_poll()
 
     -- Per-phase power: 37132-37137, I32 BE pairs, watts (Huawei sign).
     local lpw_regs = probe_read(37132, 6, "holding")
-    local l1_w, l2_w, l3_w = 0, 0, 0
+    local l1_w, l2_w, l3_w = nil, nil, nil
     if lpw_regs then
         l1_w = host.decode_i32_be(lpw_regs[1], lpw_regs[2])
         l2_w = host.decode_i32_be(lpw_regs[3], lpw_regs[4])
         l3_w = host.decode_i32_be(lpw_regs[5], lpw_regs[6])
     end
 
-    -- ---- All reads succeeded — emit everything ----
+    -- ---- Emit what answered ----
 
-    -- PV telemetry (site convention: generation is negative).
-    host.emit("pv", {
-        w           = -pv_w,
-        mppt1_v     = pv1_v,
-        mppt1_a     = pv1_a,
-        mppt2_v     = pv2_v,
-        mppt2_a     = pv2_a,
-        lifetime_wh = pv_gen_wh,
-        temp_c      = inv_temp,
-    })
-    host.emit_metric("pv_mppt1_v",      pv1_v)
-    host.emit_metric("pv_mppt1_a",      pv1_a)
-    host.emit_metric("pv_mppt2_v",      pv2_v)
-    host.emit_metric("pv_mppt2_a",      pv2_a)
-    if inv_temp ~= nil then
-        host.emit_metric("inverter_temp_c", inv_temp)
+    -- PV telemetry (site convention: generation is negative). Sent only when
+    -- the PV input power answered: 0 W would read as panels in the dark.
+    if pv_w ~= nil then
+        host.emit("pv", {
+            w           = -pv_w,
+            mppt1_v     = pv1_v,
+            mppt1_a     = pv1_a,
+            mppt2_v     = pv2_v,
+            mppt2_a     = pv2_a,
+            lifetime_wh = pv_gen_wh,
+            temp_c      = inv_temp,
+        })
     end
+    metric("pv_mppt1_v",      pv1_v)
+    metric("pv_mppt1_a",      pv1_a)
+    metric("pv_mppt2_v",      pv2_v)
+    metric("pv_mppt2_a",      pv2_a)
+    metric("inverter_temp_c", inv_temp)
 
-    -- Battery telemetry. A field set to nil is left out of the table.
-    host.emit("battery", {
-        w                     = bat_w,
-        v                     = bat_v,
-        a                     = bat_a,
-        soc                   = bat_soc,
-        temp_c                = bat_temp,
-        charge_wh             = bat_charge_wh,
-        discharge_wh          = bat_discharge_wh,
-        available_charge_W    = avail_charge_w,
-        available_discharge_W = avail_discharge_w,
-    })
-    host.emit_metric("battery_dc_v",    bat_v)
-    host.emit_metric("battery_dc_a",    bat_a)
-    if bat_temp ~= nil then
-        host.emit_metric("battery_temp_c", bat_temp)
+    -- Battery telemetry, sent only when battery power answered: 0 W and 0 %
+    -- would read as an empty battery the planner could dispatch into. A
+    -- field set to nil is left out of the table.
+    if bat_w ~= nil then
+        host.emit("battery", {
+            w                     = bat_w,
+            v                     = bat_v,
+            a                     = bat_a,
+            soc                   = bat_soc,
+            temp_c                = bat_temp,
+            charge_wh             = bat_charge_wh,
+            discharge_wh          = bat_discharge_wh,
+            available_charge_W    = avail_charge_w,
+            available_discharge_W = avail_discharge_w,
+        })
     end
-    if avail_charge_w ~= nil then
-        host.emit_metric("battery_available_charge_w", avail_charge_w)
-    end
-    if avail_discharge_w ~= nil then
-        host.emit_metric("battery_available_discharge_w", avail_discharge_w)
-    end
+    metric("battery_dc_v",    bat_v)
+    metric("battery_dc_a",    bat_a)
+    metric("battery_temp_c", bat_temp)
+    metric("battery_available_charge_w", avail_charge_w)
+    metric("battery_available_discharge_w", avail_discharge_w)
 
     -- Negate meter power + per-phase power + per-phase current to site convention
     -- (positive = import from grid).
     host.emit("meter", {
         w         = -meter_w,
-        l1_w      = -l1_w,
-        l2_w      = -l2_w,
-        l3_w      = -l3_w,
+        l1_w      = negate(l1_w),
+        l2_w      = negate(l2_w),
+        l3_w      = negate(l3_w),
         l1_v      = l1_v,
         l2_v      = l2_v,
         l3_v      = l3_v,
-        l1_a      = -l1_a,
-        l2_a      = -l2_a,
-        l3_a      = -l3_a,
+        l1_a      = negate(l1_a),
+        l2_a      = negate(l2_a),
+        l3_a      = negate(l3_a),
         hz        = hz,
         import_wh = import_wh,
         export_wh = export_wh,
     })
-    host.emit_metric("meter_l1_w", -l1_w)
-    host.emit_metric("meter_l2_w", -l2_w)
-    host.emit_metric("meter_l3_w", -l3_w)
-    host.emit_metric("meter_l1_v", l1_v)
-    host.emit_metric("meter_l2_v", l2_v)
-    host.emit_metric("meter_l3_v", l3_v)
-    host.emit_metric("meter_l1_a", -l1_a)
-    host.emit_metric("meter_l2_a", -l2_a)
-    host.emit_metric("meter_l3_a", -l3_a)
-    host.emit_metric("grid_hz",    hz)
+    metric("meter_l1_w", negate(l1_w))
+    metric("meter_l2_w", negate(l2_w))
+    metric("meter_l3_w", negate(l3_w))
+    metric("meter_l1_v", l1_v)
+    metric("meter_l2_v", l2_v)
+    metric("meter_l3_v", l3_v)
+    metric("meter_l1_a", negate(l1_a))
+    metric("meter_l2_a", negate(l2_a))
+    metric("meter_l3_a", negate(l3_a))
+    metric("grid_hz",    hz)
+
+    read_serial()
 
     return 5000
 end

@@ -23,7 +23,7 @@ DRIVER = {
   id           = "ferroamp_modbus",
   name         = "Ferroamp EnergyHub (Modbus)",
   manufacturer = "Ferroamp",
-  version      = "2.2.2",
+  version      = "2.2.3",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -103,37 +103,77 @@ end
 
 -- A register the EnergyHub never answers costs a failed read on every poll for
 -- as long as the driver keeps asking. The host counts those failures against
--- the poll whether or not the pcall caught them, so a driver that keeps
--- reporting telemetry while permanently failing one read gets the whole site
--- marked offline. Give a register three chances, then leave it alone until
--- restart. Three rather than one: a single failure is not proof, the link may
--- just have been slow.
+-- the poll whether or not the pcall caught them. Three tries absorb a
+-- transient blip; after that a register is asked again every five minutes
+-- rather than never. Core keeps a poll fresh when the EnergyHub refuses one
+-- read and others answer, so one refused read in sixty polls is cheap, and a
+-- register that answers again is back within minutes instead of after a
+-- restart.
 --
--- Only the poll path goes through here. driver_command writes, it never reads,
--- so a poll-time give-up can never veto a battery or curtail setpoint.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an EnergyHub that is off, restarting or held by
+-- another Modbus client, and says nothing about any one register: the driver
+-- keeps asking and picks the EnergyHub up on the first poll it answers. Up to
+-- 2.2.2 such a start used up every try, and the driver sent nothing until
+-- restart.
+--
+-- Only the poll path goes through here; driver_command reads nothing.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- A reply shorter than the read did not deliver every register asked for.
+-- Every word is checked, not just the first or the last.
+local function complete(regs, count)
+    if type(regs) ~= "table" then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Ferroamp Modbus: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Ferroamp Modbus: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
 end
 
--- A reply shorter than the read did not deliver every register asked for.
-local function complete(regs, count)
-    return regs ~= nil and regs[count] ~= nil
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Ferroamp Modbus: register %d did not answer %d times; " ..
+                    "asking again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 ----------------------------------------------------------------------------
@@ -148,7 +188,7 @@ function driver_init(config)
     host.log("info", "Ferroamp Modbus: init complete (Unit ID 1, port 502)")
 end
 
-function driver_poll()
+local function poll_once()
     --------------------------------------------------------------------------
     -- Meter (grid connection point)
     --------------------------------------------------------------------------
@@ -272,6 +312,14 @@ function driver_poll()
     return 5000
 end
 
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
+end
+
 ----------------------------------------------------------------------------
 -- Read-only boundary
 ----------------------------------------------------------------------------
@@ -289,4 +337,6 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

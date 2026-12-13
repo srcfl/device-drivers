@@ -71,7 +71,7 @@ DRIVER = {
   id           = "ctek",
   name         = "CTEK Chargestorm (API v1)",
   manufacturer = "CTEK",
-  version      = "0.3.4",
+  version      = "0.3.5",
   protocols    = { "modbus" },
   capabilities = { "ev" },
   description  = "CTEK Chargestorm Connected 2/3 via Modbus/TCP Automation API v1 (CSOS ≥ 4.9.3). Full telemetry + current-limit control.",
@@ -126,27 +126,54 @@ local sn_read = false
 -- caught the error. Enough of them and the site is marked offline and reports
 -- nothing at all, which is worse than reporting one field less. So stop asking
 -- once a register has proved it is not there. Three tries, because one failure
--- proves nothing -- the link may just have been slow.
+-- proves nothing -- the link may just have been slow. After three misses a
+-- register is asked again every five minutes rather than never: Core keeps a
+-- poll fresh when the device refuses one read and others answer, so one
+-- refused read in sixty polls is cheap, and a register that answers again is
+-- back within minutes.
 --
 -- Only driver_poll routes through this. The two reads in driver_init run once
 -- each and cost nothing per poll, and the control path (driver_command) only
 -- writes, so nothing here can veto a later command.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "CTEK: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
+    failures = failures + 1
     read_failures[addr] = failures
     if failures == GIVE_UP_AFTER then
         host.log("info", string.format(
-            "CTEK: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
+            "CTEK: register %d did not answer %d times; asking again " ..
+            "every %d minutes", addr, GIVE_UP_AFTER,
+            math.floor(RETRY_EVERY_MS / 60000)))
     end
     return nil
 end
@@ -180,6 +207,45 @@ local function decode_ascii(regs, n)
         if lo >= 32 and lo < 127 then s = s .. string.char(lo) end
     end
     return s
+end
+
+-- The telemetry block is the reading. It is asked on every poll and never
+-- given up: a charger that was off, or held by another Modbus client, is read
+-- again on the first poll it answers. While it is silent the driver sends
+-- nothing, never 0 W, and the other registers are not asked, so a silent
+-- charger does not use up their tries.
+local telemetry_silent = false
+
+local function read_telemetry()
+    local ok, regs = pcall(host.modbus_read, REG_TELEMETRY, 9, "holding")
+    if ok and complete(regs, 9) then
+        if telemetry_silent then
+            host.log("info", "CTEK: telemetry block answers again")
+            telemetry_silent = false
+        end
+        return regs
+    end
+    if not telemetry_silent then
+        host.log("warn", "CTEK: telemetry block read failed; sending "
+            .. "nothing until it answers")
+        telemetry_silent = true
+    end
+    return nil
+end
+
+-- Serial number. FTW Core keys the device on it. Asked last in a poll whose
+-- telemetry answered: a timeout here starts the host's reconnect backoff,
+-- which would skip any read after it.
+local function read_serial()
+    if sn_read then return end
+    local sn_regs = probe_read(REG_SERIAL_BASE, 6, "holding")
+    if sn_regs then
+        local sn = decode_ascii(sn_regs, 6)
+        if #sn > 0 then
+            host.set_sn(sn)
+            sn_read = true
+        end
+    end
 end
 
 local function write_setpoint(amps)
@@ -246,40 +312,19 @@ function driver_init(config)
 end
 
 function driver_poll()
-    -- One-shot serial read. Keys device identity to the EVSE serial so
-    -- battery/other models keyed on device_id stay stable across driver
-    -- renames.
-    if not sn_read then
-        local sn_regs = probe_read(REG_SERIAL_BASE, 6, "holding")
-        if sn_regs then
-            local sn = decode_ascii(sn_regs, 6)
-            if #sn > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
-        end
-    end
-
     -- Telemetry block: 9 registers in one transaction so the energy
     -- counter, per-phase current + voltage, and total power all come
     -- from a consistent snapshot.
-    local tel = probe_read(REG_TELEMETRY, 9, "holding")
-    local ev_w     = 0
-    local i_l1, i_l2, i_l3 = 0, 0, 0
-    local v_l1, v_l2, v_l3 = 0, 0, 0
-    local lifetime_wh = 0
-    if tel then
-        lifetime_wh = host.decode_u32_be(tel[1], tel[2])
-        i_l1        = (tel[3] or 0) / 1000
-        i_l2        = (tel[4] or 0) / 1000
-        i_l3        = (tel[5] or 0) / 1000
-        v_l1        = (tel[6] or 0) / 10
-        v_l2        = (tel[7] or 0) / 10
-        v_l3        = (tel[8] or 0) / 10
-        ev_w        = tel[9] or 0
-    else
-        host.log("warn", "CTEK: telemetry block read failed")
-    end
+    local tel = read_telemetry()
+    if tel == nil then return 5000 end
+    local lifetime_wh = host.decode_u32_be(tel[1], tel[2])
+    local i_l1        = tel[3] / 1000
+    local i_l2        = tel[4] / 1000
+    local i_l3        = tel[5] / 1000
+    local v_l1        = tel[6] / 10
+    local v_l2        = tel[7] / 10
+    local v_l3        = tel[8] / 10
+    local ev_w        = tel[9]
 
     -- Control setpoints: charging limit (current target) + max
     -- assignment (upper bound the charger will honour). The Chargestorm
@@ -325,6 +370,8 @@ function driver_poll()
     host.emit_metric("ev_l3_v",           v_l3)
     host.emit_metric("ev_power_w",        ev_w)
     host.emit_metric("ev_lifetime_wh",    lifetime_wh)
+
+    read_serial()
 
     return 5000
 end

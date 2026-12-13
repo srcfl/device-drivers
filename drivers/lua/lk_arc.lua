@@ -76,7 +76,7 @@ DRIVER = {
   id           = "lk_arc",
   name         = "LK Systems LK Arc",
   manufacturer = "LK Systems",
-  version      = "0.1.0",
+  version      = "0.1.1",
   protocols    = { "modbus" },
   capabilities = { "heatpump" },
   read_only    = true,
@@ -180,14 +180,18 @@ end
 
 local function emit_zone(n, input, holding, actuators)
     local p = "zone_" .. n .. "_"
+    -- A paired thermostat the gateway has not heard from since it started
+    -- reads temperature 0 with battery 255 and signal 127: no reading, where
+    -- 0.0 °C would look like one. Seen on 0.53.0 and 0.54.0.
+    local heard = not (input[3] == 255 and s16(input[4]) == 127)
     -- The documented range is -100.0..100.0 °C; outside it is not a reading.
     local t = s16(input[1])
-    if t ~= nil and t >= -1000 and t <= 1000 then emit(p .. "temp_c", t / 10, "°C") end
+    if heard and t ~= nil and t >= -1000 and t <= 1000 then emit(p .. "temp_c", t / 10, "°C") end
     local rh = input[2]
-    if rh ~= nil and rh <= 1000 then emit(p .. "humidity_pct", rh / 10, "%") end
+    if heard and rh ~= nil and rh <= 1000 then emit(p .. "humidity_pct", rh / 10, "%") end
     local batt = input[3]
     if batt ~= nil and batt <= 100 then emit(p .. "battery_pct", batt, "%") end
-    emit(p .. "signal_dbm", s16(input[4]), "dBm")
+    if heard then emit(p .. "signal_dbm", s16(input[4]), "dBm") end
 
     local mask = input[8]
     if mask ~= nil and actuators then

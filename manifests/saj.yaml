@@ -1,5 +1,5 @@
 name: "saj"
-version: "1.3.0"
+version: "1.4.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -39,9 +39,9 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 19078
+size_bytes: 23825
 dkb_id: ""
-sha256: "d55036eebece4d004085b0fbcf11ab1f477914e04efd8efabfa13815b4ad0d2a"
+sha256: "5f4410698f1d9808baa9815619e72013cd63c15f13d9c83bcd49cae2a0ff3384"
 signature: ""
 
 bytecode_sha256: ""

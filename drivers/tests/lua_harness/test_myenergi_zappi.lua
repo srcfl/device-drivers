@@ -295,6 +295,23 @@ assert(last_write() == 1, "11.04 kW is 16 A on three phases")
 driver_command("ev_set_current", 10000, { voltage = 230 })
 assert(last_write() == 4, "14 A on three phases is not all of 16 A")
 
+-- Own load balancing: Fast from 6 A per phase; the zappi sets its current.
+boot({ hub_serial = "12345678", api_key = "k", max_a = 16, phases = 3, own_load_balancing = true })
+set({ pst = "B1" })
+at(1000)
+driver_poll()
+driver_command("ev_set_current", 11040, { voltage = 230, max_amps_per_phase = 20, cap_amps_per_phase = 6 })
+assert(last_write() == 1, "room for 6 A per phase starts it")
+driver_command("ev_set_current", 11040, { voltage = 230, cap_amps_per_phase = 5.9 })
+assert(last_write() == 4, "less than 6 A per phase stops it")
+driver_command("ev_set_current", 4140, { voltage = 230 })
+assert(last_write() == 1, "4140 W is 6 A on three phases")
+driver_command("ev_set_current", 4000, { voltage = 230 })
+assert(last_write() == 4, "a lower order stops it")
+at(40000)
+assert(driver_command("ev_start", 0, { cap_amps_per_phase = 6 }) == true and last_write() == 1, "a start under a 6 A cap")
+assert(driver_command("ev_start", 0, { cap_amps_per_phase = 5 }) == false and last_write() == 4, "a 5 A cap stops it")
+
 -- Resume without a fresh order: nothing when no cap is known, else Fast
 -- when the last cap allows max_a.
 boot()

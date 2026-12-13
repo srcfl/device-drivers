@@ -157,4 +157,81 @@ load(true)
 body = data(1, math.floor(host.unix_ms()/1000))
 driver_poll()
 assert(latest() and latest().soc == 0.01, "1 % as 0.01, got " .. tostring(latest() and latest().soc))
-print("Tesla BLE recovery: cold boot, source age, errors, restart budget and wake-only refresh pass")
+-- Which car is plugged in: the cable from charge_state, as tesla_cloud reads
+-- it. Values as Elly, a Model Y on an IEC cable, reported them through the
+-- proxy on 12 December 2026, and Tesla's documented values with no cable.
+local function cable(fields)
+  -- Minutes apart: the mock's JSON keeps a Unix-seconds timestamp to 128 s.
+  now = now + 300000
+  local cs = {battery_level=17, charge_limit_soc=50, timestamp=math.floor(host.unix_ms()/1000)}
+  for k, v in pairs(fields) do cs[k] = v end
+  body = host.json_encode({response={response={charge_state=cs}}})
+  driver_poll()
+  return latest()
+end
+load(true)
+assert(cable({conn_charge_cable="IEC", charge_port_latch="Engaged", charging_state="Stopped"}).plugged == true)
+assert(cable({conn_charge_cable="<invalid>", charge_port_latch="Disengaged", charging_state="Disconnected"}).plugged == false)
+-- Without the cable field the charging state says it.
+assert(cable({charging_state="Charging"}).plugged == true)
+assert(cable({charging_state="Disconnected"}).plugged == false)
+-- Neither: unknown, so Core hears nothing about the cable.
+assert(cable({}).plugged == nil)
+-- A busy proxy replays the last read's cable with its own old timestamp.
+local plugged_at = cable({conn_charge_cable="IEC", charging_state="Stopped"}).soc_observed_at_ms
+now = now + 60000
+body, request_err = nil, "HTTP 503"
+driver_poll()
+assert(latest().plugged == true and latest().soc_fresh == false and latest().soc_observed_at_ms == plugged_at)
+-- A reading over Bluetooth was made at the site. A replay says so of its own
+-- old time, and never says the car is away.
+assert(latest().at_site == true)
+
+-- Plug-in read. Core sends plug_in at a plug-in it cannot name. The proxy
+-- still serves the read from before the plug-in: read again every 10 s until
+-- one is newer than the command, then go back to the minute. No wake.
+-- The harness keeps time to 131.072 s, so the cached read is two such steps
+-- old: older than the command, and still within the five minutes.
+local function reading()
+  body = host.json_encode({response={response={charge_state={battery_level=15, charge_limit_soc=80,
+    timestamp=math.floor(host.unix_ms()/1000), conn_charge_cable="IEC", charging_state="Stopped"}}}})
+end
+load(true)
+reading()
+assert(driver_poll() == 60000)
+now = now + 262144
+assert(driver_command("plug_in") == true and host._poll_interval_ms == 1000)
+local plug_in_at = host.unix_ms()
+assert(driver_poll() == 10000, "a cached read from before the plug-in was taken as the answer")
+assert(latest().soc_observed_at_ms < plug_in_at)
+reading()
+assert(driver_poll() == 60000)
+assert(latest().soc_observed_at_ms >= plug_in_at and latest().plugged == true and latest().at_site == true)
+assert(#posts == 0, "a plug-in read woke the car")
+-- The proxy's cache outlives the reads: four in all, then the minute again.
+load(true)
+reading()
+driver_poll()
+now = now + 262144
+assert(driver_command("plug_in") == true)
+gets = {}
+for i = 1, 4 do
+  assert(driver_poll() == (i < 4 and 10000 or 60000), "read " .. i)
+end
+assert(driver_poll() == 60000 and #gets == 5 and #posts == 0)
+-- A car asleep or out of reach is not the car a cable went into: one
+-- attempt, the usual three-minute backoff, no wake, and no more reads at
+-- 10 s when the proxy answers again from its cache.
+load(true)
+reading()
+driver_poll()
+now = now + 262144
+assert(driver_command("plug_in") == true)
+gets, request_err = {}, "HTTP 503 busy"
+assert(driver_poll() == 180000 and #gets == 1 and #posts == 0)
+request_err = nil
+assert(driver_poll() == 60000, "a busy answer did not end the plug-in reads")
+-- Before init the command is refused.
+driver_cleanup()
+assert(driver_command("plug_in") == false)
+print("Tesla BLE recovery: cold boot, source age, errors, restart budget, wake-only refresh, cable, place and plug-in read pass")

@@ -1,5 +1,5 @@
 name: "solinteg"
-version: "1.2.0"
+version: "1.2.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -52,12 +52,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 10729
+size_bytes: 13484
 dkb_id: "solinteg"
-sha256: "ffa7d8654ea8ecd6e990bcc5ac76f8926632541a78ff697b8f9cba1d29ea77da"
+sha256: "87273f51f2f5c1fbe3c317e4132d0d8226ee839633da8b43ae87d07f85385435"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the inverter again after a silent start and leaves out fields whose register did not answer."

@@ -10,7 +10,7 @@ DRIVER = {
   id           = "kostal",
   name         = "Kostal Plenticore",
   manufacturer = "Kostal",
-  version      = "2.2.1",
+  version      = "2.2.2",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -44,58 +44,120 @@ end
 --
 -- The host counts every failed host.modbus_read against the poll whether or
 -- not this driver caught the error — "driver_poll: N of M modbus reads
--- failed". So a register retried on every poll costs a failed poll on every
--- poll, and the stale-telemetry watchdog takes the driver offline. The site
--- then reports nothing at all, which is worse than reporting one field less.
+-- failed". So a register retried on every poll costs a failed read on every
+-- poll. Three tries absorb a transient blip; after that a register is asked
+-- again every five minutes rather than never. Core keeps a poll fresh when
+-- the inverter refuses one read and others answer, so one refused read in
+-- sixty polls is cheap, and a register that answers again is back within
+-- minutes instead of after a restart.
 --
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Kostal: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Kostal: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
 end
 
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Kostal: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
+end
+
 -- Read a single holding register as signed i16 (e.g. scale factors).
--- Returns the decoded value, or the default if the read fails.
-local function read_i16(addr, default)
+-- Returns the decoded value, or nil if the read fails.
+local function read_i16(addr)
     local regs = probe_read(addr, 1, "holding")
     if regs then
         return host.decode_i16(regs[1])
     end
-    return default
+    return nil
 end
 
 -- Read a single holding register as unsigned u16.
-local function read_u16(addr, default)
+local function read_u16(addr)
     local regs = probe_read(addr, 1, "holding")
     if regs then
         return regs[1]
     end
-    return default
+    return nil
 end
 
 -- Read a u32 big-endian pair (SunSpec standard word order).
-local function read_u32_be(addr, default)
+local function read_u32_be(addr)
     local regs = probe_read(addr, 2, "holding")
-    if regs and regs[2] then
+    if regs then
         return host.decode_u32_be(regs[1], regs[2])
     end
-    return default
+    return nil
+end
+
+-- A value times its scale factor, or nil when either did not answer or the
+-- factor is -32768, SunSpec's "not implemented".
+local function scaled(raw, sf)
+    if raw == nil or sf == nil or sf == -32768 then return nil end
+    return apply_sf(raw, sf)
+end
+
+local function negate(v)
+    if v == nil then return nil end
+    return -v
+end
+
+local function metric(name, value)
+    if value ~= nil then host.emit_metric(name, value) end
 end
 
 ----------------------------------------------------------------------------
@@ -182,7 +244,7 @@ local function plausible_power_w(v)
 end
 
 -- Learn the word order and whether a battery is fitted. Both are settings,
--- so each is read until it answers once (bounded by probe_read) and kept
+-- so each is read until it answers once (paced by probe_read) and kept
 -- for the run; a change on the inverter takes effect after a driver
 -- restart, which reads them again.
 local function learn_battery_setup()
@@ -215,104 +277,93 @@ function driver_init(config)
     host.log("info", "Kostal: initialised, SunSpec Modbus TCP (holding registers)")
 end
 
-function driver_poll()
-    -- -----------------------------------------------------------------
-    -- Serial number (SunSpec Common Model 1: SN at regs 40052-40067,
-    -- 16 regs = 32 chars ASCII. NOTE: 40004-40019 is Md (manufacturer),
-    -- 40020-40035 is Opt (model string) — NOT serial number.)
-    -- -----------------------------------------------------------------
-    if not sn_read then
-        local sn_regs = probe_read(40052, 16, "holding")
-        if sn_regs then
-            local sn = ""
-            for i = 1, 16 do
-                local hi = math.floor(sn_regs[i] / 256)
-                local lo = sn_regs[i] % 256
-                if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
-                if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
-            end
-            if string.len(sn) > 0 then
-                host.set_sn(sn)
-                sn_read = true
-            end
-        end
+local function read_serial()
+    -- SunSpec Common Model 1: SN at regs 40052-40067, 16 regs = 32 chars
+    -- ASCII. NOTE: 40004-40019 is Md (manufacturer), 40020-40035 is Opt
+    -- (model string) — NOT serial number.
+    local sn_regs = probe_read(40052, 16, "holding")
+    if not sn_regs then return end
+    local sn = ""
+    for i = 1, 16 do
+        local hi = math.floor(sn_regs[i] / 256)
+        local lo = sn_regs[i] % 256
+        if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
+        if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
     end
+    if string.len(sn) > 0 then
+        host.set_sn(sn)
+        sn_read = true
+    end
+end
 
+-- A field whose register or scale factor did not answer is left out, never
+-- sent as zero. PV, battery and meter go out only when their power answered.
+local function poll_once()
     -- -----------------------------------------------------------------
     -- Scale factors (SunSpec inverter model 103)
     -- -----------------------------------------------------------------
-    local ac_power_sf = read_i16(40084, 0)  -- AC power SF
-    local hz_sf       = read_i16(40086, 0)  -- Hz SF
-    local energy_sf   = read_i16(40095, 0)  -- Lifetime energy SF
-    local temp_sf     = read_i16(40106, nil)  -- Heatsink temp SF
+    local ac_power_sf = read_i16(40084)  -- AC power SF
+    local hz_sf       = read_i16(40086)  -- Hz SF
+    local energy_sf   = read_i16(40095)  -- Lifetime energy SF
+    local temp_sf     = read_i16(40106)  -- Heatsink temp SF
 
     -- MPPT scale factors (SunSpec model 160, base 40253)
-    local mppt_a_sf   = read_i16(40255, 0)  -- DCA_SF (+2 from base)
-    local mppt_v_sf   = read_i16(40256, 0)  -- DCV_SF (+3 from base)
+    local mppt_a_sf   = read_i16(40255)  -- DCA_SF (+2 from base)
+    local mppt_v_sf   = read_i16(40256)  -- DCV_SF (+3 from base)
 
     -- -----------------------------------------------------------------
     -- PV (SunSpec inverter model 103)
     -- -----------------------------------------------------------------
-    local ac_w_raw = read_i16(40083, 0)
-    local ac_w     = apply_sf(ac_w_raw, ac_power_sf)
-
-    local hz_raw = read_u16(40085, 0)
-    local hz     = apply_sf(hz_raw, hz_sf)
-
-    local lifetime_raw = read_u32_be(40093, 0)
-    local lifetime_wh  = apply_sf(lifetime_raw, energy_sf)
+    local ac_w        = scaled(read_i16(40083), ac_power_sf)
+    local hz          = scaled(read_u16(40085), hz_sf)
+    local lifetime_wh = scaled(read_u32_be(40093), energy_sf)
 
     -- Inverter temperature: value and scale factor both have to answer, and
     -- -32768 (0x8000) is SunSpec's "not implemented". Left out otherwise:
     -- 0 °C is a reading, not a placeholder.
-    local temp_raw = read_i16(40103, nil)
+    local temp_raw = read_i16(40103)
     local temp_c   = nil
-    if temp_raw ~= nil and temp_sf ~= nil
-        and temp_raw ~= -32768 and temp_sf ~= -32768 then
-        temp_c = plausible_temp_c(apply_sf(temp_raw, temp_sf))
+    if temp_raw ~= -32768 then
+        temp_c = plausible_temp_c(scaled(temp_raw, temp_sf))
     end
 
     -- MPPT1: module 1 current @ 40260, voltage @ 40261
-    local mppt1_a = apply_sf(read_u16(40260, 0), mppt_a_sf)
-    local mppt1_v = apply_sf(read_u16(40261, 0), mppt_v_sf)
+    local mppt1_a = scaled(read_u16(40260), mppt_a_sf)
+    local mppt1_v = scaled(read_u16(40261), mppt_v_sf)
 
     -- MPPT2: module 2 current @ 40280, voltage @ 40281
-    local mppt2_a = apply_sf(read_u16(40280, 0), mppt_a_sf)
-    local mppt2_v = apply_sf(read_u16(40281, 0), mppt_v_sf)
+    local mppt2_a = scaled(read_u16(40280), mppt_a_sf)
+    local mppt2_v = scaled(read_u16(40281), mppt_v_sf)
 
     -- PV emit: w is always negative (generation leaves the array)
-    host.emit("pv", {
-        w           = -ac_w,
-        mppt1_v     = mppt1_v,
-        mppt1_a     = mppt1_a,
-        mppt2_v     = mppt2_v,
-        mppt2_a     = mppt2_a,
-        lifetime_wh = lifetime_wh,
-        temp_c      = temp_c,
-    })
-    host.emit_metric("pv_mppt1_v",      mppt1_v)
-    host.emit_metric("pv_mppt1_a",      mppt1_a)
-    host.emit_metric("pv_mppt2_v",      mppt2_v)
-    host.emit_metric("pv_mppt2_a",      mppt2_a)
-    if temp_c ~= nil then
-        host.emit_metric("inverter_temp_c", temp_c)
+    if ac_w ~= nil then
+        host.emit("pv", {
+            w           = -ac_w,
+            mppt1_v     = mppt1_v,
+            mppt1_a     = mppt1_a,
+            mppt2_v     = mppt2_v,
+            mppt2_a     = mppt2_a,
+            lifetime_wh = lifetime_wh,
+            temp_c      = temp_c,
+        })
     end
-    host.emit_metric("grid_hz",         hz)
+    metric("pv_mppt1_v",      mppt1_v)
+    metric("pv_mppt1_a",      mppt1_a)
+    metric("pv_mppt2_v",      mppt2_v)
+    metric("pv_mppt2_a",      mppt2_a)
+    metric("inverter_temp_c", temp_c)
+    metric("grid_hz",         hz)
 
     -- -----------------------------------------------------------------
     -- Battery (SunSpec storage model 124 — Kostal custom offsets)
     -- -----------------------------------------------------------------
     -- SoC @ 40137, %; battery power @ 40138, i16 W (+ = charge, - = discharge)
-    local bat_soc_raw = read_u16(40137, 0)
-    local bat_soc     = bat_soc_raw / 100.0    -- percent → 0-1 fraction
+    local bat_soc_raw = read_u16(40137)
+    local bat_soc     = bat_soc_raw and bat_soc_raw / 100.0 or nil
 
-    local bat_w = 0
-    local bw_regs = probe_read(40138, 1, "holding")
-    if bw_regs then
-        -- Kostal reports battery power with EMS-compatible sign already:
-        -- positive = charging, negative = discharging.
-        bat_w = host.decode_i16(bw_regs[1])
-    end
+    -- Kostal reports battery power with EMS-compatible sign already:
+    -- positive = charging, negative = discharging.
+    local bat_w = read_i16(40138)
 
     -- What the battery can do now; see the register list near the top.
     -- Each field is left out when its read fails, when the word order is
@@ -327,94 +378,103 @@ function driver_poll()
         avail_discharge_w = plausible_power_w(kostal_float(lim_regs, 3))
     end
 
-    host.emit("battery", {
-        w                     = bat_w,
-        soc                   = bat_soc,
-        temperature_C         = bat_temp,
-        available_charge_W    = avail_charge_w,
-        available_discharge_W = avail_discharge_w,
-    })
-    if bat_temp ~= nil then
-        host.emit_metric("battery_temp_c", bat_temp)
+    if bat_w ~= nil then
+        host.emit("battery", {
+            w                     = bat_w,
+            soc                   = bat_soc,
+            temperature_C         = bat_temp,
+            available_charge_W    = avail_charge_w,
+            available_discharge_W = avail_discharge_w,
+        })
     end
-    if avail_charge_w ~= nil then
-        host.emit_metric("battery_available_charge_w", avail_charge_w)
-    end
-    if avail_discharge_w ~= nil then
-        host.emit_metric("battery_available_discharge_w", avail_discharge_w)
-    end
+    metric("battery_temp_c",                bat_temp)
+    metric("battery_available_charge_w",    avail_charge_w)
+    metric("battery_available_discharge_w", avail_discharge_w)
 
     -- -----------------------------------------------------------------
     -- Meter (SunSpec meter model 203 — Kostal custom offsets)
     -- -----------------------------------------------------------------
-    local meter_w_sf      = read_i16(40210, 0)  -- total W SF (also phase W SF)
-    local meter_a_sf      = read_i16(40194, 0)  -- per-phase A SF
-    local meter_v_sf      = read_i16(40203, 0)  -- per-phase V SF
-    local meter_energy_sf = read_i16(40242, 0)  -- meter energy SF
+    local meter_w_sf      = read_i16(40210)  -- total W SF (also phase W SF)
+    local meter_a_sf      = read_i16(40194)  -- per-phase A SF
+    local meter_v_sf      = read_i16(40203)  -- per-phase V SF
+    local meter_energy_sf = read_i16(40242)  -- meter energy SF
 
     -- Total grid power: 40100, I16 (Kostal reports meter W at inverter 40100)
-    local meter_w_raw = read_i16(40100, 0)
     -- SunSpec convention at this map negates vs site convention (+ = export).
     -- Flip to site convention: + = import, - = export.
-    local meter_w = -apply_sf(meter_w_raw, meter_w_sf)
+    local meter_w = negate(scaled(read_i16(40100), meter_w_sf))
 
     -- Per-phase current: 40191-40193, I16
-    local l1_a, l2_a, l3_a = 0, 0, 0
+    local l1_a, l2_a, l3_a = nil, nil, nil
     local la_regs = probe_read(40191, 3, "holding")
     if la_regs then
-        l1_a = -apply_sf(host.decode_i16(la_regs[1]), meter_a_sf)
-        l2_a = -apply_sf(host.decode_i16(la_regs[2]), meter_a_sf)
-        l3_a = -apply_sf(host.decode_i16(la_regs[3]), meter_a_sf)
+        l1_a = negate(scaled(host.decode_i16(la_regs[1]), meter_a_sf))
+        l2_a = negate(scaled(host.decode_i16(la_regs[2]), meter_a_sf))
+        l3_a = negate(scaled(host.decode_i16(la_regs[3]), meter_a_sf))
     end
 
     -- Per-phase voltage: 40196-40198, I16
-    local l1_v, l2_v, l3_v = 0, 0, 0
+    local l1_v, l2_v, l3_v = nil, nil, nil
     local lv_regs = probe_read(40196, 3, "holding")
     if lv_regs then
-        l1_v = apply_sf(host.decode_i16(lv_regs[1]), meter_v_sf)
-        l2_v = apply_sf(host.decode_i16(lv_regs[2]), meter_v_sf)
-        l3_v = apply_sf(host.decode_i16(lv_regs[3]), meter_v_sf)
+        l1_v = scaled(host.decode_i16(lv_regs[1]), meter_v_sf)
+        l2_v = scaled(host.decode_i16(lv_regs[2]), meter_v_sf)
+        l3_v = scaled(host.decode_i16(lv_regs[3]), meter_v_sf)
     end
 
     -- Per-phase power: 40207-40209, I16
-    local l1_w, l2_w, l3_w = 0, 0, 0
+    local l1_w, l2_w, l3_w = nil, nil, nil
     local lw_regs = probe_read(40207, 3, "holding")
     if lw_regs then
-        l1_w = -apply_sf(host.decode_i16(lw_regs[1]), meter_w_sf)
-        l2_w = -apply_sf(host.decode_i16(lw_regs[2]), meter_w_sf)
-        l3_w = -apply_sf(host.decode_i16(lw_regs[3]), meter_w_sf)
+        l1_w = negate(scaled(host.decode_i16(lw_regs[1]), meter_w_sf))
+        l2_w = negate(scaled(host.decode_i16(lw_regs[2]), meter_w_sf))
+        l3_w = negate(scaled(host.decode_i16(lw_regs[3]), meter_w_sf))
     end
 
     -- Energy counters: 40226-40227 export, 40234-40235 import, U32 BE
-    local export_wh = apply_sf(read_u32_be(40226, 0), meter_energy_sf)
-    local import_wh = apply_sf(read_u32_be(40234, 0), meter_energy_sf)
+    local export_wh = scaled(read_u32_be(40226), meter_energy_sf)
+    local import_wh = scaled(read_u32_be(40234), meter_energy_sf)
 
-    host.emit("meter", {
-        w         = meter_w,
-        l1_w      = l1_w,
-        l2_w      = l2_w,
-        l3_w      = l3_w,
-        l1_v      = l1_v,
-        l2_v      = l2_v,
-        l3_v      = l3_v,
-        l1_a      = l1_a,
-        l2_a      = l2_a,
-        l3_a      = l3_a,
-        hz        = hz,
-        import_wh = import_wh,
-        export_wh = export_wh,
-    })
-    host.emit_metric("meter_l1_w", l1_w)
-    host.emit_metric("meter_l2_w", l2_w)
-    host.emit_metric("meter_l3_w", l3_w)
-    host.emit_metric("meter_l1_v", l1_v)
-    host.emit_metric("meter_l2_v", l2_v)
-    host.emit_metric("meter_l3_v", l3_v)
-    host.emit_metric("meter_l1_a", l1_a)
-    host.emit_metric("meter_l2_a", l2_a)
-    host.emit_metric("meter_l3_a", l3_a)
+    if meter_w ~= nil then
+        host.emit("meter", {
+            w         = meter_w,
+            l1_w      = l1_w,
+            l2_w      = l2_w,
+            l3_w      = l3_w,
+            l1_v      = l1_v,
+            l2_v      = l2_v,
+            l3_v      = l3_v,
+            l1_a      = l1_a,
+            l2_a      = l2_a,
+            l3_a      = l3_a,
+            hz        = hz,
+            import_wh = import_wh,
+            export_wh = export_wh,
+        })
+    end
+    metric("meter_l1_w", l1_w)
+    metric("meter_l2_w", l2_w)
+    metric("meter_l3_w", l3_w)
+    metric("meter_l1_v", l1_v)
+    metric("meter_l2_v", l2_v)
+    metric("meter_l3_v", l3_v)
+    metric("meter_l1_a", l1_a)
+    metric("meter_l2_a", l2_a)
+    metric("meter_l3_a", l3_a)
+
+    -- The serial last, and only once the inverter has answered this poll:
+    -- a read that times out makes the host skip the rest of the poll.
+    if not sn_read and poll_answered then read_serial() end
 
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 ----------------------------------------------------------------------------
@@ -436,4 +496,7 @@ end
 function driver_cleanup()
     float_low_word_first = nil
     battery_present = nil
+    sn_read = false
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

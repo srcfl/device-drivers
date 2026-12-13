@@ -374,3 +374,93 @@ def test_out_of_range_limits_and_temperatures_are_dropped():
     assert out["BAT_TEMP"] == "nil"          # 150.0 C
     assert out["M_battery_temp_c"] == "nil"
     assert out["M_inverter_temp_c"] == "nil"  # -60.0 C
+
+
+# --- BMS block all zero, pack fitted (H2 firmware, HS3) ----------------------
+#
+# Some H2-family firmware leaves the BMS block at zero while a pack runs.
+# The inverter's own DC-side voltage (0x4069) then says whether a pack is
+# there, and BatEnergyPercent (0x406F) carries the SoC. Values from a live
+# HS3 on 2026-12-05: 449.0 V, 0.02 A, 77.80 %.
+
+INV_BAT_REGS = 16489  # 0x4069 BatVolt, 0x406A BatCurr
+
+
+def _inverter_side(volts_raw: int, amps_vendor: int, pct_raw: int) -> str:
+    return (
+        f"host._modbus_registers.holding[{INV_BAT_REGS}] = "
+        f"{_lua_list([volts_raw, _i16(amps_vendor)])}\n"
+        f"host._modbus_registers.holding[16494][2] = {pct_raw}\n")
+
+
+INV_REPORT = '''
+local m = host._metrics["saj_battery_from_inverter"]
+print("M_FROM_INV " .. tostring(m and m.value))
+'''
+
+
+def test_zero_bms_block_reads_pack_from_inverter_side():
+    out = poll_once(_inverter_side(4490, 2, 7780) + "\n", pack=False)
+    assert out["BAT_EMITS"] == "1"
+    assert float(out["BAT_W"]) == 1800
+    assert math.isclose(float(out["BAT_V"]), 449.0, rel_tol=1e-5)
+    assert math.isclose(float(out["BAT_A"]), -0.02, rel_tol=1e-5)
+    assert math.isclose(float(out["BAT_SOC"]), 0.778, rel_tol=1e-5)
+    assert math.isclose(float(out["BAT_TEMP"]), 25.4, rel_tol=1e-5)
+    assert float(out["BAT_CHG_WH"]) == BAT_CHARGE_RAW * 10
+    # The current limits sit in the block that reads zero: no figure.
+    assert out["BAT_AVAIL_CHG_W"] == "nil"
+    assert out["BAT_AVAIL_DIS_W"] == "nil"
+
+
+def test_zero_bms_block_marks_the_inverter_path():
+    out = run_lua(f'''
+{fixture_registers(pack=False)}
+{_inverter_side(4490, 2, 7780)}
+dofile("{DRIVER}")
+driver_init({{}})
+driver_poll()
+{INV_REPORT}
+''')
+    assert out["M_FROM_INV"] == "1"
+
+
+def test_pv_only_reads_zero_volts_and_stays_silent():
+    out = poll_once(_inverter_side(0, 0, 0), pack=False)
+    assert out["BAT_EMITS"] == "0"
+    assert out["PV_EMITS"] == "1"
+
+
+def test_low_inverter_voltage_is_not_a_pack():
+    out = poll_once(_inverter_side(120, 0, 5000), pack=False)  # 12.0 V
+    assert out["BAT_EMITS"] == "0"
+
+
+def test_empty_pack_on_the_inverter_path_reports_zero_soc():
+    out = poll_once(_inverter_side(4517, -129, 0), pack=False)
+    assert out["BAT_EMITS"] == "1"
+    assert float(out["BAT_SOC"]) == 0
+    assert math.isclose(float(out["BAT_A"]), 1.29, rel_tol=1e-5)
+
+
+def test_out_of_range_energy_percent_is_left_out():
+    out = poll_once(_inverter_side(4490, 0, 12000), pack=False)
+    assert out["BAT_EMITS"] == "1"
+    assert out["BAT_SOC"] == "nil"
+
+
+def test_bms_pack_does_not_ask_the_inverter_side():
+    out = run_lua(f'''
+{fixture_registers()}
+dofile("{DRIVER}")
+driver_init({{}})
+driver_poll()
+local reads = 0
+for _, call in ipairs(host._calls) do
+    if call.func == "modbus_read" and call.args[1] == {INV_BAT_REGS} then
+        reads = reads + 1
+    end
+end
+print("INV_READS " .. tostring(reads))
+''')
+    assert out["INV_READS"] == "0"

@@ -8,7 +8,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "abb_meter"
-            version: "1.0.6"
+            version: "1.0.7"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -32,7 +32,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "atmoce"
-            version: "1.1.1"
+            version: "1.1.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -43,7 +43,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "atmoce"
-            version: "1.1.1"
+            version: "1.1.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -54,7 +54,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "atmoce"
-            version: "1.1.1"
+            version: "1.1.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -67,7 +67,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "acuvim"
-            version: "0.4.3"
+            version: "0.4.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -80,7 +80,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "acrel"
-            version: "1.0.4"
+            version: "1.0.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -93,7 +93,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -109,7 +109,7 @@ manufacturers:
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -135,7 +135,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "alphaess"
-            version: "1.3.0"
+            version: "1.3.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -146,7 +146,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "alphaess"
-            version: "1.3.0"
+            version: "1.3.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -183,11 +183,11 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctc_ecozenith"
-            version: "0.1.0"
+            version: "0.2.0"
             ders: [heatpump]
             control: false
         firmware_versions: "display 2024-07-19"
-        notes: "Read-only heat-pump telemetry over Modbus TCP (BMS), function code 3, register numbers as listed by CTC. The controller does not answer an address it lacks, so only documented i250 registers are read. Reports no compressor electrical power. Ran in FTW on one i255 on 2026-11-10 and 2026-11-11; not run on an i250."
+        notes: "Read-only heat-pump telemetry over Modbus TCP (BMS), function code 3, register numbers as listed by CTC. The controller does not answer an address it lacks, so only documented i250 registers are read. Reports no compressor electrical power; with the owner's rating the driver estimates it, and the heat to the house and hot water. Ran in FTW on one i255 on 2026-11-10 and 2026-11-11; not run on an i250."
   - name: "CTEK"
     model_families:
       - name: "CTEK Chargestorm (API v1)"
@@ -196,7 +196,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek"
-            version: "0.3.4"
+            version: "0.3.5"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -207,7 +207,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek_v2"
-            version: "0.3.4"
+            version: "0.3.5"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -218,7 +218,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek_hybrid"
-            version: "0.3.3"
+            version: "0.3.4"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -231,7 +231,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "carlo_gavazzi"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -244,7 +244,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "chint"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -257,7 +257,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "circutor"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -270,7 +270,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -281,7 +281,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -292,7 +292,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -303,7 +303,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -314,7 +314,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye-svk"
-            version: "0.2.3"
+            version: "0.2.5"
             ders: [battery]
             control: true
         firmware_versions: ""
@@ -340,7 +340,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "easee_cloud"
-            version: "1.5.1"
+            version: "1.5.4"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -366,7 +366,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "etrel"
-            version: "1.1.1"
+            version: "1.1.2"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -395,7 +395,7 @@ manufacturers:
             control: true
           - protocol: modbus
             driver: "ferroamp_modbus"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -432,7 +432,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -443,7 +443,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -454,7 +454,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -465,7 +465,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -476,7 +476,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -487,7 +487,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius_smart_meter"
-            version: "2.1.3"
+            version: "2.1.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -509,11 +509,24 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.1"
+            version: "2.3.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
         notes: "Three-phase hybrid inverter, tested"
+  - name: "GARO"
+    model_families:
+      - name: "GLB"
+        variants: [GLB+]
+        regions: []
+        protocols:
+          - protocol: http
+            driver: "garo_glb"
+            version: "0.1.0"
+            ders: [ev]
+            control: false
+        firmware_versions: "8.4"
+        notes: "Telemetry only. Status read from the local REST API; no control."
   - name: "Ginlong Solis"
     model_families:
       - name: "Solis string inverter"
@@ -522,7 +535,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis_string"
-            version: "1.1.3"
+            version: "1.1.4"
             ders: [pv]
             control: false
         firmware_versions: ""
@@ -535,7 +548,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -546,7 +559,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -557,7 +570,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -568,7 +581,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -579,7 +592,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -590,7 +603,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -616,7 +629,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "home_assistant_charger"
-            version: "0.1.0"
+            version: "0.2.0"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -702,7 +715,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -713,7 +726,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -724,7 +737,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -735,7 +748,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -746,7 +759,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -759,7 +772,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -772,7 +785,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "janitza"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -785,7 +798,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kstar"
-            version: "1.3.0"
+            version: "1.3.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -796,7 +809,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kstar"
-            version: "1.3.0"
+            version: "1.3.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -809,7 +822,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -825,7 +838,7 @@ manufacturers:
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -838,7 +851,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -849,7 +862,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -862,7 +875,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "keba"
-            version: "1.1.1"
+            version: "1.1.2"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -875,7 +888,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "konja-261-svk"
-            version: "0.5.0"
+            version: "0.5.1"
             ders: [battery, meter]
             control: true
         firmware_versions: ""
@@ -888,7 +901,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -899,7 +912,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -910,7 +923,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -921,7 +934,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -934,7 +947,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "lk_arc"
-            version: "0.1.0"
+            version: "0.1.1"
             ders: [heatpump]
             control: false
         firmware_versions: "gateway software 0.53.0"
@@ -947,7 +960,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -958,7 +971,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -969,7 +982,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1006,7 +1019,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "myuplink"
-            version: "1.2.4"
+            version: "1.2.5"
             ders: [heatpump]
             control: false
         firmware_versions: ""
@@ -1019,7 +1032,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1058,7 +1071,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "heishamon"
-            version: "0.8.1"
+            version: "0.8.3"
             ders: [heatpump]
             control: true
         firmware_versions: ""
@@ -1082,7 +1095,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "pixii"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [battery, meter]
             control: true
         firmware_versions: ""
@@ -1108,7 +1121,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.3.0"
+            version: "1.4.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1119,7 +1132,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.3.0"
+            version: "1.4.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1130,7 +1143,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.3.0"
+            version: "1.4.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1141,7 +1154,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj-emanager"
-            version: "0.1.2"
+            version: "0.1.3"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1154,7 +1167,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1165,7 +1178,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma_pv"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [pv, meter]
             control: true
         firmware_versions: ""
@@ -1176,7 +1189,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1187,7 +1200,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1198,7 +1211,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1209,7 +1222,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1220,7 +1233,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1231,7 +1244,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1244,7 +1257,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1255,7 +1268,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1268,7 +1281,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1295,6 +1308,11 @@ manufacturers:
             version: "0.1.0"
             ders: [heatpump]
             control: false
+          - protocol: http
+            driver: "wiser_room"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: false
         firmware_versions: "4.50.4"
         notes: "Read-only over the hub's local HTTPS API (SECRET header, self-signed certificate pinned via tls_pin_sha256). Tested with smoke alarms and three Renova CFMT 16 A floor thermostats; radiator valves (iTRV) and room stats are not seen on hardware. Schneider publishes no document for this local API, so there is no upstream_docs entry to watch; the driver names the community library it follows. Ran in FTW through POST /api/drivers/test, and in the owner's FTW heat shadow run from 2026-11-21 (srcfl/ftw#2041)."
       - name: "iEM3xxx/PM5xxx"
@@ -1303,7 +1321,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "schneider_meter"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1316,7 +1334,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "schrack_ev"
-            version: "1.1.0"
+            version: "1.1.1"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -1329,7 +1347,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1340,7 +1358,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1351,7 +1369,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1362,7 +1380,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1373,7 +1391,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1384,7 +1402,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1395,7 +1413,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1406,7 +1424,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1417,7 +1435,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1428,7 +1446,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1439,7 +1457,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1450,7 +1468,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.2"
+            version: "1.1.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1463,7 +1481,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "siemens_pac"
-            version: "1.0.5"
+            version: "1.0.6"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1476,7 +1494,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sigenergy"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1487,7 +1505,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sigenergy"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1498,7 +1516,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sigenergy"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1509,7 +1527,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sigenergy"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1522,7 +1540,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "socomec"
-            version: "1.0.4"
+            version: "1.0.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1535,7 +1553,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sofar"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1546,7 +1564,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sofar"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1557,7 +1575,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sofar"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1570,7 +1588,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1581,7 +1599,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1592,7 +1610,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1603,7 +1621,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.0"
+            version: "1.2.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1616,7 +1634,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1627,7 +1645,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1638,7 +1656,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1649,7 +1667,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_pv"
-            version: "1.2.3"
+            version: "1.2.5"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1660,7 +1678,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_legacy"
-            version: "0.3.4"
+            version: "0.3.5"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1671,7 +1689,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.1"
+            version: "2.1.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1684,7 +1702,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1695,7 +1713,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1706,7 +1724,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1717,7 +1735,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1728,7 +1746,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solinteg"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1741,7 +1759,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1752,7 +1770,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1763,7 +1781,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1774,17 +1792,17 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "50-125k-svk-ac-slew"
-            version: "0.3.0"
+            version: "0.3.1"
             ders: [battery]
             control: true
           - protocol: modbus
             driver: "50-125k-svk-slew"
-            version: "0.2.0"
+            version: "0.2.1"
             ders: [battery]
             control: true
           - protocol: modbus
             driver: "50-125k-svk"
-            version: "0.3.0"
+            version: "0.3.1"
             ders: [battery]
             control: true
         firmware_versions: ""
@@ -1795,7 +1813,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1806,7 +1824,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.1"
+            version: "2.2.2"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1832,7 +1850,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.1"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1843,7 +1861,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.1"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1854,7 +1872,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.1"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1865,7 +1883,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.1"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1876,7 +1894,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.1"
+            version: "1.7.3"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1889,7 +1907,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "tesla_vehicle"
-            version: "0.2.6"
+            version: "0.4.0"
             ders: [vehicle]
             control: true
         firmware_versions: ""
@@ -1905,6 +1923,17 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "Read-only. FTW reads the car's charge level, charge limit, charging state and charge cable from the official Tesla Fleet API. FTW cannot control the car through it: Tesla accepts a command only when it is signed with a key paired to the car, and this driver cannot sign. Use tesla_vehicle (BLE proxy) to start the car's charge, or a charger FTW can control. Grant the optional vehicle_location scope to report the car's distance from the site; the coordinates stay in the driver. Does not wake the car. Not yet run against a car."
+      - name: "Tesla Vehicle (Fleet API, signed commands)"
+        variants: [Model 3, Model Y]
+        regions: [CN, EU, NA]
+        protocols:
+          - protocol: http
+            driver: "tesla_fleet"
+            version: "0.1.0"
+            ders: [vehicle]
+            control: true
+        firmware_versions: ""
+        notes: "Reads like tesla_cloud and sends charge_start, charge_stop, set_charging_amps and set_charge_limit, signed by Tesla's vehicle-command proxy that the owner runs on the same machine (command_url). Needs the vehicle_charging_cmds scope and the app's virtual key in the car. Wakes go through the host's wake budget. Not yet run against a car."
       - name: "Tesla Vehicle (TeslaMate)"
         variants: [Model 3, Model Y]
         regions: []
@@ -1948,7 +1977,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.2"
+            version: "1.1.4"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
@@ -1959,7 +1988,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.2"
+            version: "1.1.4"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
@@ -1970,7 +1999,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.2"
+            version: "1.1.4"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
@@ -1988,7 +2017,7 @@ manufacturers:
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2006,7 +2035,7 @@ manufacturers:
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2019,7 +2048,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2041,7 +2070,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2052,7 +2081,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2065,7 +2094,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2081,7 +2110,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2097,7 +2126,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2113,7 +2142,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2129,7 +2158,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.2"
+            version: "2.2.3"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2160,7 +2189,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "wallbox"
-            version: "1.1.0"
+            version: "1.1.1"
             ders: [ev]
             control: false
         firmware_versions: ""
@@ -2223,7 +2252,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "myenergi_zappi"
-            version: "0.1.0"
+            version: "0.2.0"
             ders: [ev]
             control: true
         firmware_versions: ""

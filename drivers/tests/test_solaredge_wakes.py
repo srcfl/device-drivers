@@ -1,0 +1,178 @@
+"""solaredge: the inverter is read again once it answers, without a restart.
+
+Up to 2.1.1 every read went through a guard that left a register alone until
+restart after three misses. An inverter asleep or held by another Modbus
+client at start-up used up every try, and the driver then sent nothing until
+FTW restarted it. A scale factor that did not answer read as 0 and was
+accepted after five polls, so after such a start every value went out
+unscaled. A register that did not answer was sent as zero.
+
+Since 2.1.2 a miss counts only in a poll where another read answered, and a
+register given up is asked again every five minutes. A scale factor stays
+unknown until it answers, and a value without its factor is left out. PV and
+meter go out only when their power answered. The serial is read last.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+LUA = ROOT / "lua55"
+HARNESS = ROOT / "drivers" / "tests" / "lua_harness"
+DRIVER = ROOT / "drivers" / "lua" / "solaredge.lua"
+
+pytestmark = pytest.mark.skipif(
+    not LUA.exists(), reason="run make check to build ./lua55")
+
+REFUSAL = "modbus exception function=0x03 code=0x02"
+TRANSPORT = "modbus transport failure: i/o timeout"
+SF_MINUS_1 = 0xFFFF
+SF_MINUS_2 = 0xFFFE
+
+SITE = {
+    40083: 31500, 40084: SF_MINUS_1,     # AC 3150.0 W
+    40085: 5001, 40086: SF_MINUS_2,      # 50.01 Hz
+    40140: 850, 40141: 3900,             # MPPT1 raw
+    40123: SF_MINUS_2, 40124: SF_MINUS_1,  # 8.50 A, 390.0 V
+    40100: 12000, 40101: SF_MINUS_1,     # meter 1200.0 W out → -1200 W
+    40196: 2301, 40197: 2302, 40198: 2303, 40203: SF_MINUS_1,
+}
+
+
+def run(body: str, registers: dict[int, int] | None = None) -> dict[str, str]:
+    regs = SITE | (registers or {})
+    setup = "\n".join(
+        f"host._modbus_registers.input[{addr}] = {value}"
+        for addr, value in regs.items())
+    script = f'''
+package.path = "{HARNESS}/?.lua;" .. package.path
+require("host_mock")
+host.reset()
+host._millis_step = 0
+host._millis_counter = 1000000
+{setup}
+dofile("{DRIVER}")
+local function poll(n)
+  for i = 1, n do
+    host._millis_counter = host._millis_counter + 5000
+    local ok, err = pcall(driver_poll)
+    if not ok then print("POLL_ERROR " .. tostring(err)) os.exit(1) end
+  end
+end
+local function report(tag)
+  for _, der in ipairs({{"pv", "meter"}}) do
+    local list = host._emitted[der] or {{}}
+    print(tag .. "." .. der .. ".count " .. #list)
+    if #list > 0 then
+      for k, v in pairs(list[#list]) do
+        if type(v) ~= "table" then print(tag .. "." .. der .. "." .. k .. " " .. tostring(v)) end
+      end
+    end
+  end
+  for name, m in pairs(host._metrics) do print(tag .. ".metric." .. name .. " " .. tostring(m.value)) end
+end
+{body}
+'''
+    result = subprocess.run([str(LUA), "-e", script],
+                            capture_output=True, text=True, cwd=ROOT)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return dict(line.split(" ", 1)
+                for line in result.stdout.strip().splitlines() if " " in line)
+
+
+def test_solaredge_picks_the_inverter_up_again() -> None:
+    result = subprocess.run(
+        [str(LUA), "drivers/tests/lua_harness/test_wakes_after_silence.lua",
+         "drivers/lua/solaredge.lua"],
+        capture_output=True, text=True, cwd=ROOT)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok" in result.stdout
+
+
+def test_solaredge_scales_values_after_a_silent_start() -> None:
+    # Ten silent polls: more than the five the old driver gave its scale
+    # factors before it accepted them as 0.
+    out = run(f'''
+host._modbus_read_error = "{TRANSPORT}"
+driver_init({{}})
+poll(10)
+report("asleep")
+host._modbus_read_error = nil
+poll(1)
+report("awake")
+''')
+    assert out["asleep.pv.count"] == "0"
+    assert out["asleep.meter.count"] == "0"
+    assert float(out["awake.pv.w"]) == pytest.approx(-3150.0)
+    assert float(out["awake.pv.mppt1_a"]) == pytest.approx(8.5)
+    assert float(out["awake.pv.mppt1_v"]) == pytest.approx(390.0)
+    assert float(out["awake.meter.w"]) == pytest.approx(-1200.0)
+    assert float(out["awake.meter.hz"]) == pytest.approx(50.01)
+
+
+def test_solaredge_value_without_its_scale_factor_is_left_out() -> None:
+    marks = "\n".join(f'host._modbus_read_fail_addresses[{a}] = "{REFUSAL}"'
+                      for a in (40124, 40086, 40203))
+    out = run(f'''
+{marks}
+driver_init({{}})
+poll(2)
+report("p")
+''')
+    for key in ("pv.mppt1_v", "metric.pv_mppt1_v", "meter.hz",
+                "metric.grid_hz", "meter.l1_v", "metric.meter_l1_v"):
+        assert f"p.{key}" not in out, key
+    assert float(out["p.pv.mppt1_a"]) == pytest.approx(8.5)
+
+
+def test_solaredge_scale_factor_that_answers_late_is_used() -> None:
+    out = run(f'''
+host._modbus_read_fail_addresses[40084] = "{REFUSAL}"
+driver_init({{}})
+poll(2)
+report("missing")
+host._modbus_read_fail_addresses[40084] = nil
+poll(1)
+report("late")
+''')
+    assert out["missing.pv.count"] == "0"
+    assert float(out["late.pv.w"]) == pytest.approx(-3150.0)
+
+
+@pytest.mark.parametrize("failed, kind", [(40083, "pv"), (40084, "pv"),
+                                           (40100, "meter"), (40101, "meter")])
+def test_solaredge_stream_left_out_when_its_power_does_not_answer(
+        failed: int, kind: str) -> None:
+    out = run(f'''
+host._modbus_read_fail_addresses[{failed}] = "{REFUSAL}"
+driver_init({{}})
+poll(1)
+report("p")
+''')
+    other = "meter" if kind == "pv" else "pv"
+    assert out[f"p.{kind}.count"] == "0"
+    assert out[f"p.{other}.count"] == "1"
+
+
+def test_solaredge_fields_that_do_not_answer_are_left_out() -> None:
+    marks = "\n".join(f'host._modbus_read_fail_addresses[{a}] = "{REFUSAL}"'
+                      for a in (40085, 40093, 40103, 40140, 40160, 40191,
+                                40196, 40207, 40226, 40234))
+    out = run(f'''
+{marks}
+driver_init({{}})
+poll(1)
+report("p")
+''')
+    for key in ("pv.mppt1_a", "pv.mppt2_v", "pv.lifetime_wh", "pv.temp_c",
+                "meter.hz", "meter.l1_a", "meter.l1_v", "meter.l1_w",
+                "meter.import_wh", "meter.export_wh", "metric.grid_hz",
+                "metric.inverter_temp_c", "metric.meter_l1_w",
+                "metric.meter_l1_v", "metric.pv_mppt1_a"):
+        assert f"p.{key}" not in out, key
+    assert float(out["p.pv.w"]) == pytest.approx(-3150.0)
+    assert float(out["p.meter.w"]) == pytest.approx(-1200.0)

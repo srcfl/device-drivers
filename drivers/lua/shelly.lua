@@ -302,18 +302,18 @@ function driver_init(config)
         if mapping then
             device_type = mapping.type
             channel_count = mapping.channels
-            host.log("Shelly detected: " .. info.app .. " -> " .. device_type .. " (" .. channel_count .. " ch)")
+            host.log("info", "Shelly detected: " .. info.app .. " -> " .. device_type .. " (" .. channel_count .. " ch)")
             return
         end
     end
 
     -- Fallback: probe endpoints
-    host.log("Shelly app name not recognized, probing endpoints")
+    host.log("info", "Shelly app name not recognized, probing endpoints")
     device_type, channel_count = detect_by_probing()
     if device_type then
-        host.log("Shelly probed: " .. device_type .. " (" .. channel_count .. " ch)")
+        host.log("info", "Shelly probed: " .. device_type .. " (" .. channel_count .. " ch)")
     else
-        host.log("Shelly: no supported device detected")
+        host.log("error", "Shelly: no supported device detected")
     end
 end
 

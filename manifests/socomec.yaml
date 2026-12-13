@@ -1,5 +1,5 @@
 name: "socomec"
-version: "1.0.4"
+version: "1.0.5"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 3818
+size_bytes: 5830
 dkb_id: ""
-sha256: "acceec60de05166d1760314850227d33c57b26559a1696fc347b035b5f21902b"
+sha256: "7d53e64d45cf6b8a28dc0d5dfe81ac80457914d79b9ce7e604db7a7a5165e5c6"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."

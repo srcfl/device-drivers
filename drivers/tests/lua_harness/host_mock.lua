@@ -131,10 +131,20 @@ end
 -- Basic host functions
 ---------------------------------------------------------------------------
 
+-- FTW Core reads a level and a message and raises on anything else, which
+-- ends the driver_init or driver_poll the call sits in. The mock raises too.
+local function check_log_arg(position, value)
+    if type(value) ~= "string" and type(value) ~= "number" then
+        error(string.format("bad argument #%d to log (string expected, got %s)",
+            position, type(value)), 3)
+    end
+end
+
 function host.log(level, message)
-    local value = message or level
+    check_log_arg(1, level)
+    check_log_arg(2, message)
     record_call("log", level, message)
-    table.insert(host._logs, tostring(value))
+    table.insert(host._logs, tostring(message))
 end
 
 function host.millis()

@@ -49,7 +49,7 @@ DRIVER = {
   id           = "schrack_ev",
   name         = "Schrack i-CHARGE CION",
   manufacturer = "Schrack",
-  version      = "1.1.0",
+  version      = "1.1.1",
   protocols    = { "modbus" },
   capabilities = { "ev" },
   description  = "Schrack i-CHARGE CION Home and Semipublic over Modbus RTU, through a Modbus TCP to RTU gateway. Reads charger state and sets the charging current. The charger reports no power, so FTW cannot see what the car draws. The CION Pro is not covered: connect it to FTW's OCPP central system.",
@@ -85,26 +85,73 @@ local CP = { [65] = "A", [66] = "B", [67] = "C", [68] = "D", [69] = "E", [70] = 
 
 -- The host counts every failed modbus_read against the poll whether or not
 -- Lua caught it. A register the charger does not answer costs a failed read
--- on every poll and takes the site offline. Three tries, then leave it alone.
--- Core reloads the driver once nothing is left to read.
+-- on every poll and takes the site offline. Three tries, then ask every five
+-- minutes rather than never: Core keeps a poll fresh when the charger refuses
+-- one read and others answer, so one refused read in sixty polls is cheap,
+-- and a register that answers again is back within minutes.
+--
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is a charger, or a Modbus TCP to RTU gateway, that is
+-- off, restarting or held by another client, and says nothing about any one
+-- register: the driver keeps asking and picks the charger up on the first
+-- poll it answers. Up to 1.1.0 such a start used up every try, and the
+-- driver sent nothing and never read the model until restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if type(regs) ~= "table" then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and type(regs) == "table" and regs[count] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Schrack: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Schrack: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Schrack: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 local function ascii(regs, first, count)
@@ -290,9 +337,8 @@ local function read_identity()
     if #firmware > 0 then host.log("info", "Schrack: firmware " .. firmware) end
 end
 
-function driver_poll()
+local function poll_once()
     local now = host.millis()
-    read_identity()
 
     local ctl = probe_read(REG_AUTH, 2, "holding")
     local st = probe_read(REG_VOID, 2, "holding")
@@ -384,7 +430,19 @@ function driver_poll()
         command_stalled         = command_stalled,
     })
 
+    -- The model last, and only once the charger has answered this poll: a
+    -- read that times out makes the host skip the rest of the poll.
+    if poll_answered then read_identity() end
+
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 function driver_command(action, power_w, cmd)
@@ -477,4 +535,7 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
+    identity_read = false
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

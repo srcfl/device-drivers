@@ -1,5 +1,5 @@
 name: "pixii"
-version: "2.2.0"
+version: "2.2.1"
 tier: core
 author: "Sourceful Labs AB and community contributors"
 protocol: modbus
@@ -32,9 +32,9 @@ upstream_docs:
     title: "SunSpec model 802: battery charge and control states"
     kind: register_map
     url_stability: stable
-size_bytes: 37257
+size_bytes: 37631
 dkb_id: "pixii"
-sha256: "d475f68d9812ca3afd6e00d130c5e38ead01b9d95083aab9fb81f4ca88d82143"
+sha256: "9814696ad395977bd1edfe96cf496d40dd04563c9f6b4e6ae6773e8ffe1af2aa"
 signature: ""
 
 bytecode_sha256: ""

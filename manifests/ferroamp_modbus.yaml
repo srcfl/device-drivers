@@ -1,5 +1,5 @@
 name: "ferroamp_modbus"
-version: "2.2.2"
+version: "2.2.3"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,15 +15,15 @@ tested_devices:
     notes: "Modbus TCP must be enabled by Ferroamp support. Port 502, Unit ID 1. Word-swapped float32."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 12624
+size_bytes: 14454
 dkb_id: "ferroamp_modbus"
-sha256: "f4f4a8c9809d56a8f27021b4159574b6727a2a4936375f12b3344f2136f5fbd7"
+sha256: "76782ad3a01ba5184a690e4f31f41d5c02404c0db47601d6adf1602f32903b76"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the EnergyHub again after a silent start, and asks a register that stopped answering again every five minutes."
 
 upstream_docs:
   - url: "https://ferroamp.com/wp-content/uploads/2023/04/Ferroamp-Modbus-TCP-Specification-RevD-2.pdf"

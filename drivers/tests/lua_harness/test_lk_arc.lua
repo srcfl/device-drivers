@@ -66,6 +66,18 @@ local function gateway(overrides)
     return driver_poll()
 end
 
+-- A paired thermostat not heard from since the gateway started: 0, 0, 255,
+-- 127. Nothing measured is emitted for it; the next zone still is.
+gateway({ input = { [100] = 0, [101] = 0, [102] = 255, [103] = 127 } })
+for _, k in ipairs({ "temp_c", "humidity_pct", "battery_pct", "signal_dbm" }) do
+    absent("zone_1_" .. k)
+end
+expect("zone_1_setpoint_c", 23.0, "°C")
+expect("zone_2_temp_c", 20.9, "°C")
+-- A real 0.0 °C, with a battery and a signal, is a reading.
+gateway({ input = { [100] = 0 } })
+expect("zone_1_temp_c", 0, "°C")
+
 -- The gateway as it answered.
 local interval = gateway()
 if interval ~= 60000 then fail("poll interval " .. tostring(interval)) end

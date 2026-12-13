@@ -63,6 +63,15 @@
 -- max_a x 240 V x phases (7680 W for 32 A on one phase); Core then plans
 -- for the most the charger can draw.
 --
+-- A start/stop charger that keeps to the main fuse by itself
+-- (config.own_load_balancing = true with on_off: a zappi with its own grid
+-- clamp and grid limit) starts when the order and Core's caps leave at least
+-- min_a, compared at 230 V. Core's order then means run: the charger sets
+-- its own current, up to max_a, and lowers it when the house uses more. Core
+-- still reads the site meter and stops it when the fuse is over its limit.
+-- Set it only when the charger's own grid limit is at least 1 A below FTW's
+-- main fuse.
+--
 -- A changed order is published at once. While Core keeps ordering, the
 -- same order is published again when the charger has not taken it after
 -- 30 s, three times at most, and the driver reports command_stalled after
@@ -73,7 +82,7 @@
 -- host refuses is tried again at most once a minute.
 -- ev_resume and ev_start carry no order. They repeat Core's last order when
 -- it is at most 30 s old. Otherwise they start at min_a (max_a for an on/off
--- charger) when the last cap Core named allows it, and publish nothing when
+-- charger, from a cap of min_a when it balances its own load) when the last cap Core named allows it, and publish nothing when
 -- Core has named no cap in this run; Core's next order then decides. A cap
 -- in the command counts too. When the cap leaves no room they return false,
 -- and stop the charger if FTW left it on.
@@ -108,6 +117,8 @@
 --         min_a: 6         # optional; the least it charges at (default 6)
 --         phases: 1        # optional; 1 for a one-phase installation (default 3)
 --         on_off: true     # optional; it only starts and stops (default false)
+--         own_load_balancing: true  # optional, with on_off; the charger has
+--                          # its own grid clamp and limit (default false)
 --         make: myenergi   # optional
 --         model: zappi     # optional
 --         serial: "12345678"  # optional; binds the readings to one charger
@@ -118,7 +129,7 @@ DRIVER = {
   id           = "home_assistant_charger",
   name         = "Charger (Home Assistant MQTT)",
   manufacturer = "Home Assistant",
-  version      = "0.1.0",
+  version      = "0.2.0",
   protocols    = { "mqtt" },
   capabilities = { "ev" },
   description  = "Any charger Home Assistant can read and steer, through two Home Assistant automations over MQTT. Reads power, cable, charging and session energy, and sets the charging current or starts and stops the charger.",
@@ -170,6 +181,8 @@ local topics_ok = false
 local state_ok = false
 local phases_cfg = 3
 local on_off = false
+-- An on/off charger that lowers its own current to keep to the main fuse.
+local own_balancing = false
 
 -- The last usable reading, and host.millis() when it arrived.
 local reading = nil
@@ -321,7 +334,13 @@ local function order_cap(cmd)
   return math.floor(cap + 0.001)
 end
 
--- Whole amps per phase for a power order. Rounds down and never up.
+-- The least order and cap, in amps per phase, that start an on/off charger.
+local function start_a()
+  return own_balancing and min_a_cfg or max_a_cfg
+end
+
+-- Whole amps per phase for a power order. Rounds down and never up; an
+-- on/off charger gets all of max_a or nothing.
 local function amps_for(power_w, cmd)
   power_w = num(power_w)
   if not power_w or power_w <= 0 or not max_a_cfg then return 0 end
@@ -329,7 +348,7 @@ local function amps_for(power_w, cmd)
   local phases = phases_for(cmd)
   local cap = order_cap(cmd)
   if on_off then
-    if power_w >= max_a_cfg * NOMINAL_V * phases and (not cap or cap >= max_a_cfg) then
+    if power_w >= start_a() * NOMINAL_V * phases and (not cap or cap >= start_a()) then
       return max_a_cfg
     end
     return 0
@@ -430,14 +449,15 @@ local function stalled(now)
 end
 
 -- amps within Core's last cap and config.max_a: 0 when the cap leaves no
--- room for the charger's least current (all of max_a when on/off).
+-- room for the charger's least current (start_a when on/off).
 local function within_cap(amps)
   if amps <= 0 then return 0 end
   if amps > max_a_cfg then amps = max_a_cfg end
-  if cap_a and amps > cap_a then
-    if on_off then return 0 end
-    amps = cap_a
+  if on_off then
+    if cap_a and cap_a < start_a() then return 0 end
+    return amps
   end
+  if cap_a and amps > cap_a then amps = cap_a end
   amps = math.floor(amps)
   if amps < min_a_cfg then return 0 end
   return amps
@@ -499,6 +519,7 @@ function driver_init(config)
   local p = tonumber(config.phases)
   phases_cfg = (p == 1) and 1 or 3
   on_off = config.on_off == true
+  own_balancing = on_off and config.own_load_balancing == true
 
   if type(config.make) == "string" and config.make ~= "" then
     host.set_make(config.make)
@@ -519,7 +540,7 @@ function driver_init(config)
     host.log("error", "home_assistant_charger: subscribe failed: " .. err)
   else
     host.log("info", "home_assistant_charger: subscribed to " .. state_topic ..
-      ", orders to " .. command_topic .. (on_off and " (on/off)" or ""))
+      ", orders to " .. command_topic .. (own_balancing and " (on/off, own load balancing)" or on_off and " (on/off)" or ""))
   end
 end
 

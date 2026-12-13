@@ -8,7 +8,7 @@ DRIVER = {
   id           = "victron",
   name         = "Victron Energy GX",
   manufacturer = "Victron Energy",
-  version      = "2.2.2",
+  version      = "2.2.3",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -52,33 +52,80 @@ PROTOCOL = "modbus"
 -- Absent-register guard
 ----------------------------------------------------------------------------
 -- The host counts every failed modbus_read against the poll whether or not
--- Lua caught it. So a register this driver can live without must stop being
--- read once the GX has made clear it will not answer — otherwise the poll
--- keeps failing, the stale-telemetry watchdog marks the device offline, and
--- the site reports nothing at all instead of one field less. A GX with no
--- battery service, or with no DC-coupled MPPT, is a normal install and must
--- not cost a failed read every five seconds.
+-- Lua caught it. So a register this driver can live without must not be
+-- read on every poll once the GX has made clear it will not answer —
+-- otherwise the poll keeps failing, the stale-telemetry watchdog marks the
+-- device offline, and the site reports nothing at all instead of one field
+-- less. A GX with no battery service, or with no DC-coupled MPPT, is a
+-- normal install and must not cost a failed read every five seconds.
 --
 -- Three strikes rather than one: a single miss is more often a slow link
--- than a missing register. A restart re-probes.
+-- than a missing register. After that a register is asked again every five
+-- minutes rather than never: one refused read in sixty polls is cheap, and
+-- a register that answers again is back within minutes instead of after a
+-- restart.
+--
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is a GX that is booting, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the GX up on the first poll it answers. Up to 2.2.2 such
+-- a start used up every try and the driver sent nothing until restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if type(regs) ~= "table" then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "Victron: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Victron: register %d did not answer %d times; leaving it " ..
-            "alone until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Victron: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 ----------------------------------------------------------------------------
@@ -99,7 +146,7 @@ end
 -- Telemetry polling
 ----------------------------------------------------------------------------
 
-function driver_poll()
+local function poll_once()
     ------------------------------------------------------------------
     -- PV (solar generation)
     ------------------------------------------------------------------
@@ -204,6 +251,14 @@ function driver_poll()
     return 5000
 end
 
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
+end
+
 ----------------------------------------------------------------------------
 -- Control (read-only driver)
 ----------------------------------------------------------------------------
@@ -225,4 +280,6 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

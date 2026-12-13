@@ -1,5 +1,5 @@
 name: "kostal"
-version: "2.2.1"
+version: "2.2.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -41,12 +41,12 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 17818
+size_bytes: 19946
 dkb_id: ""
-sha256: "cb4b68c0f22bdce7f3eb9deed573ed2841c657daa8c6bd8a8247807b38ce1f91"
+sha256: "a0d25a5bd1bec2e3bd1d80563ec18eaa4934869bdf7c83043117d03e8c5d4a3b"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the inverter again after a silent start, and leaves out values whose register or scale factor did not answer."

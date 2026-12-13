@@ -1,5 +1,5 @@
 name: "solaredge_legacy"
-version: "0.3.4"
+version: "0.3.5"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,9 +15,9 @@ tested_devices:
     notes: "SolarEdge K-series (SE7K / SE10K / SE17K / SE25K) PV inverter via Modbus TCP — reads use FC 0x03 holding; curtail writes use FC 0x10 multi-holding on the same Advanced Power Control registers (0xF000/0xF001) as HD-Wave."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 19667
+size_bytes: 19681
 dkb_id: "solaredge_legacy"
-sha256: "9b6c52a1e37c227f150e8ffaa0539ab2143c5e88bb9246c469801599401500b7"
+sha256: "0b9931e17e5c5964c73d6fc9cf067b7f282ac98330d46927a574365f34788903"
 signature: ""
 
 bytecode_sha256: ""

@@ -22,63 +22,115 @@ end
 -- Absent-register guard
 ----------------------------------------------------------------------------
 -- The host counts every failed modbus_read against the poll whether or not
--- Lua caught it. So a register this driver can live without must stop being
--- read once the device has made clear it will not answer — otherwise the
--- poll keeps failing, the stale-telemetry watchdog marks the gateway
+-- Lua caught it. So a register this driver can live without must be read
+-- less often once the device has made clear it will not answer — otherwise
+-- the poll keeps failing, the stale-telemetry watchdog marks the gateway
 -- offline, and the site reports nothing at all instead of one field less.
 --
 -- Three strikes rather than one: a single miss is more often a slow link
--- than a missing register. A restart re-probes.
+-- than a missing register. After that a register is asked again every five
+-- minutes rather than never. Core keeps a poll fresh when the gateway
+-- refuses one read and others answer, and a register that answers again is
+-- back within minutes instead of after a restart.
+--
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is a gateway that is off, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the gateway up on the first poll it answers. Up to 1.1.1
+-- such a start used up every try and the driver sent zeros until restart.
 --
 -- Poll reads only. The control path below writes and never reads, so a
 -- register the poll gave up on cannot veto a later setpoint.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if type(regs) ~= "table" then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "ATMOCE: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "ATMOCE: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "ATMOCE: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 function driver_init(config)
     host.set_make("ATMOCE")
 end
 
-function driver_poll()
+-- A field whose register did not answer is left out, never sent as zero.
+-- PV and meter go out only when their power answered, the battery only when
+-- its power and status answered.
+local function poll_once()
     -- =====================
     -- PV Telemetry
     -- =====================
 
     -- PV Power Output: 60069-60070, U32, kW, gain 1000 (raw = watts)
     local pvw_regs = probe_read(60069, 2, "holding")
-    local pv_w = 0
+    local pv_w
     if pvw_regs then
         pv_w = host.decode_u32_be(pvw_regs[1], pvw_regs[2])
     end
 
     -- Cumulative PV Generation: 60100-60103, U64, kWh, gain 100
     local pvgen_regs = probe_read(60100, 4, "holding")
-    local pv_gen_wh = 0
+    local pv_gen_wh
     if pvgen_regs then
         pv_gen_wh = decode_u64(pvgen_regs[1], pvgen_regs[2], pvgen_regs[3], pvgen_regs[4]) * 10
     end
 
-    host.emit("pv", {
-        W           = -pv_w,
-        total_generation_Wh = pv_gen_wh,
-    })
+    if pv_w ~= nil then
+        host.emit("pv", {
+            W           = -pv_w,
+            total_generation_Wh = pv_gen_wh,
+        })
+    end
 
     -- =====================
     -- Battery Telemetry
@@ -86,36 +138,43 @@ function driver_poll()
 
     -- ESS Charging/Discharging Power: 60071-60072, I32, kW, gain 1000 (raw = watts)
     local bat_regs = probe_read(60071, 2, "holding")
-    local bat_w = 0
+    local bat_w
     if bat_regs then
         bat_w = math.abs(host.decode_i32_be(bat_regs[1], bat_regs[2]))
     end
 
     -- ESS Status: 60067, U16 (1=Charging, 2=Discharging, 99=idle)
     local bst_regs = probe_read(60067, 1, "holding")
-    local ess_status = 99
+    local ess_status
     if bst_regs then
         ess_status = bst_regs[1]
     end
 
-    -- Enforce sign: positive=charging, negative=discharging
-    if ess_status == 2 then
-        bat_w = -bat_w
-    elseif ess_status ~= 1 then
-        bat_w = 0
+    -- Enforce sign: positive=charging, negative=discharging. Without the
+    -- status the sign is unknown, so there is no battery power.
+    if ess_status == nil then
+        bat_w = nil
+    elseif bat_w ~= nil then
+        if ess_status == 2 then
+            bat_w = -bat_w
+        elseif ess_status ~= 1 then
+            bat_w = 0
+        end
     end
 
     -- ESS SOC: 60095, U16, %, gain 1 (0-100)
     local soc_regs = probe_read(60095, 1, "holding")
-    local bat_soc = 0
+    local bat_soc
     if soc_regs then
         bat_soc = soc_regs[1] / 100  -- percent to fraction
     end
 
-    host.emit("battery", {
-        W   = bat_w,
-        SoC_nom_fract = bat_soc,
-    })
+    if bat_w ~= nil then
+        host.emit("battery", {
+            W   = bat_w,
+            SoC_nom_fract = bat_soc,
+        })
+    end
 
     -- =====================
     -- Meter Telemetry
@@ -124,7 +183,7 @@ function driver_poll()
     -- Grid Active Power: 60073-60074, I32, kW, gain 1000 (raw = watts)
     -- ATMOCE: positive=import, negative=export → matches our convention
     local gw_regs = probe_read(60073, 2, "holding")
-    local meter_w = 0
+    local meter_w
     if gw_regs then
         meter_w = host.decode_i32_be(gw_regs[1], gw_regs[2])
     end
@@ -132,7 +191,7 @@ function driver_poll()
     -- Phase V/A: 60089-60094
     -- A_V(U16 g10), A_I(I16 g100), B_V, B_I, C_V, C_I
     local va_regs = probe_read(60089, 6, "holding")
-    local l1_v, l1_a, l2_v, l2_a, l3_v, l3_a = 0, 0, 0, 0, 0, 0
+    local l1_v, l1_a, l2_v, l2_a, l3_v, l3_a
     if va_regs then
         l1_v = va_regs[1] * 0.1
         l1_a = host.decode_i16(va_regs[2]) * 0.01
@@ -144,31 +203,41 @@ function driver_poll()
 
     -- Cumulative Sales (export): 60178-60181, U64, kWh, gain 100
     local exp_regs = probe_read(60178, 4, "holding")
-    local export_wh = 0
+    local export_wh
     if exp_regs then
         export_wh = decode_u64(exp_regs[1], exp_regs[2], exp_regs[3], exp_regs[4]) * 10
     end
 
     -- Cumulative Purchase (import): 60184-60187, U64, kWh, gain 100
     local imp_regs = probe_read(60184, 4, "holding")
-    local import_wh = 0
+    local import_wh
     if imp_regs then
         import_wh = decode_u64(imp_regs[1], imp_regs[2], imp_regs[3], imp_regs[4]) * 10
     end
 
-    host.emit("meter", {
-        W         = meter_w,
-        L1_V      = l1_v,
-        L2_V      = l2_v,
-        L3_V      = l3_v,
-        L1_A      = l1_a,
-        L2_A      = l2_a,
-        L3_A      = l3_a,
-        total_import_Wh = import_wh,
-        total_export_Wh = export_wh,
-    })
+    if meter_w ~= nil then
+        host.emit("meter", {
+            W         = meter_w,
+            L1_V      = l1_v,
+            L2_V      = l2_v,
+            L3_V      = l3_v,
+            L1_A      = l1_a,
+            L2_A      = l2_a,
+            L3_A      = l3_a,
+            total_import_Wh = import_wh,
+            total_export_Wh = export_wh,
+        })
+    end
 
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 function driver_command(action, power_w, cmd)
@@ -213,5 +282,6 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
-    -- nothing to clean up
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
 end

@@ -66,7 +66,7 @@ DRIVER = {
     id = "50-125k-svk",
     name = "Solis S6 50-125 kW C&I hybrid (SvK)",
     manufacturer = "Solis",
-    version = "0.3.0",
+    version = "0.3.1",
     protocols = { "modbus" },
     capabilities = { "battery" },
     read_only = false,
@@ -147,7 +147,7 @@ local function bundle_read(addr, count, kind, label)
     end
     if ok and regs ~= nil then
         if misses >= BUNDLE_MISSES_BEFORE_SKIP then
-            host.log("poll: " .. label .. " block " .. addr .. " is answering again")
+            host.log("info", "poll: " .. label .. " block " .. addr .. " is answering again")
         end
         bundle_misses[addr] = 0
         return true, regs
@@ -155,7 +155,7 @@ local function bundle_read(addr, count, kind, label)
     misses = misses + 1
     bundle_misses[addr] = misses
     if misses == BUNDLE_MISSES_BEFORE_SKIP then
-        host.log("poll: " .. label .. " block " .. addr .. " failed " .. misses
+        host.log("warn", "poll: " .. label .. " block " .. addr .. " failed " .. misses
             .. " reads in a row; probing every " .. BUNDLE_RETRY_EVERY .. " polls")
     end
     return false, nil
@@ -269,7 +269,7 @@ local function read_battery_limits()
     read_temperatures()
     local ok_av, av = pcall(host.modbus_read, 25004, 16, "input")
     if not (ok_av and av) then
-        host.log("WARN: 25004-25019 available-power block unreadable")
+        host.log("warn", "WARN: 25004-25019 available-power block unreadable")
         return
     end
     local function w(i) return within(u32_be(av[i], av[i + 1]), 0, MAX_LIMIT_W) end
@@ -280,7 +280,7 @@ local function read_battery_limits()
     lim.export_w    = w(15) or w(7)
     if not limits_logged then
         limits_logged = true
-        host.log(string.format(
+        host.log("info", string.format(
             "available power (25004-25019), this unit: charge=%s discharge=%s " ..
             "import=%s export=%s W; parallel system: charge=%s discharge=%s " ..
             "import=%s export=%s W",
@@ -298,7 +298,7 @@ local function read_battery_limits()
 end
 
 local function write_seq(label, writes)
-    host.log("[" .. label .. "] writing " .. #writes .. " registers")
+    host.log("info", "[" .. label .. "] writing " .. #writes .. " registers")
     for _, w in ipairs(writes) do
         local addr, val = w[1], w[2]
         local u = val
@@ -306,13 +306,13 @@ local function write_seq(label, writes)
         u = u % 0x10000
         local ok = host_write_ok(host.write, addr, u)
         if not ok then
-            host.log("[" .. label .. "] FAIL reg " .. addr .. " = " .. val)
+            host.log("error", "[" .. label .. "] FAIL reg " .. addr .. " = " .. val)
             return false
         end
-        host.log("[" .. label .. "] reg " .. addr .. " = " .. val)
+        host.log("info", "[" .. label .. "] reg " .. addr .. " = " .. val)
         host.sleep(50)
     end
-    host.log("[" .. label .. "] OK")
+    host.log("info", "[" .. label .. "] OK")
     return true
 end
 
@@ -327,12 +327,12 @@ local function write_batt_s32(label, base_addr, value)
     local lo = v % 65536
     local ok = host_write_ok(host.write_registers, base_addr, { hi, lo })
     if ok then
-        host.log(string.format("[%s] FC16 reg %d..%d = %d (hi=%d lo=%d)",
+        host.log("info", string.format("[%s] FC16 reg %d..%d = %d (hi=%d lo=%d)",
             label, base_addr, base_addr + 1, value, hi, lo))
         host.sleep(50)
         return true
     end
-    host.log("[" .. label .. "] FC16 failed, falling back to 2× FC06")
+    host.log("warn", "[" .. label .. "] FC16 failed, falling back to 2× FC06")
     return write_seq(label, { { base_addr, hi }, { base_addr + 1, lo } })
 end
 
@@ -359,11 +359,11 @@ function driver_init(config)
     config = config or {}
     if type(config.battery_rated_w) == "number" and config.battery_rated_w > 0 then
         battery_rated_w = math.floor(config.battery_rated_w)
-        host.log("config: battery_rated_w = " .. battery_rated_w .. " W")
+        host.log("info", "config: battery_rated_w = " .. battery_rated_w .. " W")
     end
     if type(config.battery_capacity_wh) == "number" and config.battery_capacity_wh > 0 then
         battery_capacity_wh = math.floor(config.battery_capacity_wh)
-        host.log("config: battery_capacity_wh = " .. battery_capacity_wh .. " Wh")
+        host.log("info", "config: battery_capacity_wh = " .. battery_capacity_wh .. " Wh")
     end
     if type(config.battery_soc_min_pct) == "number" then
         soc_min_pct = math.floor(config.battery_soc_min_pct)
@@ -375,7 +375,7 @@ function driver_init(config)
         battery_max_c_rate = config.battery_max_c_rate
     end
     if battery_capacity_wh > 0 then
-        host.log("config: SoC band = " .. soc_min_pct .. "%-" .. soc_max_pct .. "%")
+        host.log("info", "config: SoC band = " .. soc_min_pct .. "%-" .. soc_max_pct .. "%")
     end
 
     -- SN: reg 33004-33019, 16 regs, 32-byte ASCII direct. Retry 3×.
@@ -386,21 +386,21 @@ function driver_init(config)
             sn = host.decode_string(sn_regs, 1, 16)
             if sn and #sn > 0 then break end
         end
-        host.log("SN read attempt " .. attempt .. " failed, retrying...")
+        host.log("warn", "SN read attempt " .. attempt .. " failed, retrying...")
         host.sleep(500)
         sn = nil
     end
     if not sn or #sn == 0 then
-        host.log("INIT FAIL: cannot read serial number after 3 attempts")
+        host.log("error", "INIT FAIL: cannot read serial number after 3 attempts")
         return false
     end
     host.set_sn(sn)
-    host.log("SN: " .. sn)
+    host.log("info", "SN: " .. sn)
 
     local ok_m, mr = pcall(host.modbus_read, 33000, 4, "input")
     if ok_m and mr then
         host.set_model(string.format("S6-3PH-HV(0x%04X)", mr[1] or 0))
-        host.log(string.format("model=0x%04X dsp=0x%04X hmi=0x%04X proto=0x%04X",
+        host.log("info", string.format("model=0x%04X dsp=0x%04X hmi=0x%04X proto=0x%04X",
             mr[1] or 0, mr[2] or 0, mr[3] or 0, mr[4] or 0))
     else
         host.set_model("S6-3PH-HV")
@@ -412,18 +412,18 @@ function driver_init(config)
     if ok_pv and pvr and pvr[1] then
         local v = pvr[1]
         local major = math.floor(v / 256)
-        host.log(string.format("Remote Control Protocol Version = 0x%04X (V%d)",
+        host.log("info", string.format("Remote Control Protocol Version = 0x%04X (V%d)",
             v, major))
         if major ~= 1 then
-            host.log("WARN: protocol major != 1 — V1 control path may not apply")
+            host.log("warn", "WARN: protocol major != 1 — V1 control path may not apply")
         end
     else
-        host.log("WARN: reg 34799 (protocol version) unreadable")
+        host.log("warn", "WARN: reg 34799 (protocol version) unreadable")
     end
 
     rated_w = read_rated_w()
     host.set_rated_w(math.floor(rated_w))
-    host.log("rated=" .. rated_w .. "W (reg 33067 apparent ×10)")
+    host.log("info", "rated=" .. rated_w .. "W (reg 33067 apparent ×10)")
 
     host.set_warmup_s(2)
     return true
@@ -446,12 +446,12 @@ local function arm_remote_mode()
     if ok then
         last_commanded_w = 0
         self_heal_disagree_polls = 0
-        host.log("Sleeping 1000ms for Remote Mode to settle")
+        host.log("info", "Sleeping 1000ms for Remote Mode to settle")
         host.sleep(1000)
         local ok_rs, rs = pcall(host.modbus_read, 25003, 1, "input")
         if ok_rs and rs and rs[1] then
             local ready = (math.floor(rs[1] / 1) % 2) == 1
-            host.log(string.format("post-arm 25003=0x%04X ready=%s",
+            host.log("info", string.format("post-arm 25003=0x%04X ready=%s",
                 rs[1], tostring(ready)))
         end
     end
@@ -511,7 +511,7 @@ function driver_poll()
            and math.abs(bat_w) > SELF_HEAL_FLOOR_W then
             self_heal_disagree_polls = self_heal_disagree_polls + 1
             if self_heal_disagree_polls >= SELF_HEAL_RUN_REQUIRED then
-                host.log(string.format(
+                host.log("warn", string.format(
                     "self-heal: sp=0 but bat_w=%dW for %d polls — re-arm + zero",
                     bat_w, self_heal_disagree_polls))
                 if write_seq("self-heal", { { 44280, ARM_BATTERY } }) then
@@ -570,7 +570,7 @@ end
 -- Control — battery power setpoint via V1 (44280 arm + 44282-83). VERBATIM.
 -- ---------------------------------------------------------------------
 local function deinit_safe_revert()
-    host.log("CMD: deinit → safe revert")
+    host.log("info", "CMD: deinit → safe revert")
     control_initialized = false
     last_commanded_w = 0
     self_heal_disagree_polls = 0
@@ -581,7 +581,7 @@ local function deinit_safe_revert()
 end
 
 function driver_command(action, power_w, ctx)
-    host.log("CMD: action=" .. tostring(action) .. " power_w=" .. tostring(power_w or 0))
+    host.log("info", "CMD: action=" .. tostring(action) .. " power_w=" .. tostring(power_w or 0))
 
     if action == "init" then
         return arm_remote_mode()
@@ -595,9 +595,9 @@ function driver_command(action, power_w, ctx)
 
     if action == "battery" then
         if not control_initialized then
-            host.log("CMD: auto-arming Remote Mode (first battery call)")
+            host.log("info", "CMD: auto-arming Remote Mode (first battery call)")
             if not arm_remote_mode() then
-                host.log("CMD FAIL: Remote Mode arm failed")
+                host.log("error", "CMD FAIL: Remote Mode arm failed")
                 return false
             end
         end
@@ -610,10 +610,10 @@ function driver_command(action, power_w, ctx)
         end
 
         local dir = (w > 0 and "charge") or (w < 0 and "discharge") or "stop"
-        host.log(string.format("CMD: %s %dW → 44280=0x%04X 44282-83=%d",
+        host.log("info", string.format("CMD: %s %dW → 44280=0x%04X 44282-83=%d",
             dir, w, ARM_BATTERY, w))
         if not write_seq("battery", { { 44280, ARM_BATTERY } }) then
-            host.log("CMD FAIL: could not re-assert arm 44280")
+            host.log("error", "CMD FAIL: could not re-assert arm 44280")
             return false
         end
         local ok = write_batt_s32("battery", 44282, w)
@@ -624,7 +624,7 @@ function driver_command(action, power_w, ctx)
         return ok
     end
 
-    host.log("CMD FAIL: unknown action '" .. tostring(action) .. "'")
+    host.log("error", "CMD FAIL: unknown action '" .. tostring(action) .. "'")
     return false
 end
 
@@ -640,14 +640,14 @@ function driver_default_mode()
     if default_mode_refusals >= DEFAULT_MODE_REFUSALS_BEFORE_STOP then
         return false
     end
-    host.log("CMD: default_mode → safe revert (slew BYPASSED)")
+    host.log("info", "CMD: default_mode → safe revert (slew BYPASSED)")
     local ok = deinit_safe_revert()
     if ok then
         default_mode_refusals = 0
     else
         default_mode_refusals = default_mode_refusals + 1
         if default_mode_refusals == DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-            host.log("default_mode: inverter refused the 0 W revert "
+            host.log("error", "default_mode: inverter refused the 0 W revert "
                 .. default_mode_refusals .. " times in a row; not reissuing it "
                 .. "unprompted (44280 arm reverts on its own 5 min timeout)")
         end

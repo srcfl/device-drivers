@@ -1,5 +1,5 @@
 name: "ctek_v2"
-version: "0.3.4"
+version: "0.3.5"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -16,9 +16,10 @@ tested_devices:
     notes: "CTEK Chargestorm Connected 2/3 via Modbus/TCP Automation API v2 (CSOS ≥ 4.9.3). Full telemetry + current-limit control."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 12188
+size_bytes: 13957
 dkb_id: "ctek_v2"
-sha256: "9c3bad039dcf4fbfb0bc0d67e7f0d9e9aae6c4040898b9c8450ee0f8fe8276cd"
+sha256: "d225e65fac94e54db3bd7e65a95c003f4f93801e71243b8638968baed135d6c4"
 signature: ""
 
 bytecode_sha256: ""
+changelog: "Ask the telemetry block on every poll and send nothing, not zeros, while it is silent; ask the control block and serial only once the charger answers, and a register that missed three times again every five minutes."

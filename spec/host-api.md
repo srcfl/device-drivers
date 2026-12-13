@@ -15,8 +15,10 @@ not call a name no host provides.
 
 ## Core
 
-### `host.log(message)`
-Log a message to the gateway's log system.
+### `host.log(level, message)`
+Log a message to the gateway's log system. `level` is `"debug"`, `"info"`,
+`"warn"` or `"error"`. Always pass both: FTW raises on a call with one
+argument, and that ends the `driver_init` or `driver_poll` it sits in.
 
 ### `host.now_ms()`
 Returns current uptime in milliseconds (integer).
@@ -140,6 +142,16 @@ of the car says it is elsewhere, and no other car says the same. A reading
 the car's source made after the plug-in that says `at_site` false or the
 cable out rules the car out. Read the cable and the place at the driver's
 own cadence: never wake a car only to learn them.
+
+A Core with the rule of srcfl/ftw#2264 also names a car without a cable
+time: from a reading made after the plug-in (`soc_observed_at_ms`) that says
+`plugged` and `at_site` are both true, when no other charger has a cable in
+and no other car says the same. A source that reads the car over a local
+link the car must be near, as Bluetooth, may send `at_site: true` with each
+reading it made that way. It never sends `false` for a car it could not
+reach. At a plug-in that Core cannot name, it sends the command `plug_in` to
+the vehicle drivers that declare `telemetry_wake`: read now instead of at
+the next poll, without a wake, and return `true`.
 
 ## Modbus
 

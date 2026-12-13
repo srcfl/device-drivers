@@ -15,7 +15,7 @@ DRIVER = {
   id           = "goodwe",
   name         = "GoodWe hybrid inverter",
   manufacturer = "GoodWe",
-  version      = "2.3.1",
+  version      = "2.3.2",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -38,34 +38,78 @@ PROTOCOL = "modbus"
 -- Register probing
 ----------------------------------------------------------------------------
 
--- Registers this device has stopped answering.
+-- A register the inverter never answers costs a failed read on every poll for
+-- as long as the driver keeps asking. The host counts those failures against
+-- the poll whether or not the pcall caught them. Three tries absorb a
+-- transient blip; after that a register is asked again every five minutes
+-- rather than never. Core keeps a poll fresh when the inverter refuses one
+-- read and others answer, so one refused read in sixty polls is cheap, and a
+-- register that answers again is back within minutes instead of after a
+-- restart.
 --
--- The host counts every failed host.modbus_read against the poll whether or
--- not this driver caught the error — "driver_poll: N of M modbus reads
--- failed". So a register retried on every poll costs a failed poll on every
--- poll, and the stale-telemetry watchdog takes the driver offline. The site
--- then reports nothing at all, which is worse than reporting one field less.
---
--- Three attempts absorb a transient blip; after that we stop asking. A
--- restart re-probes, so firmware that gains the register is picked up.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register: the driver keeps
+-- asking and picks the inverter up on the first poll it answers. Core
+-- reloads a driver with nothing left to read only if an earlier read had
+-- succeeded, so giving up during such a start silenced the driver until
+-- restart.
 local GIVE_UP_AFTER = 3
+local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
+local last_try_ms = {}
+-- Whether a read answered in this poll, and which reads missed. A miss is
+-- counted only once the poll is over and only if something answered.
+local poll_answered = false
+local poll_missed = {}
+
+-- Every register asked for, not just the first. A short reply leaves the rest
+-- nil, and arithmetic on nil ends the whole poll.
+local function complete(regs, count)
+    if regs == nil then return false end
+    for i = 1, count do
+        if regs[i] == nil then return false end
+    end
+    return true
+end
 
 local function probe_read(addr, count, kind)
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return nil end
+    local failures = read_failures[addr] or 0
+    local now_ms = host.millis()
+    if failures >= GIVE_UP_AFTER
+        and now_ms - last_try_ms[addr] < RETRY_EVERY_MS then
+        return nil
+    end
+    last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
-    if ok and regs and regs[1] ~= nil then
+    if ok and complete(regs, count) then
+        poll_answered = true
+        if failures >= GIVE_UP_AFTER then
+            host.log("info", string.format(
+                "GoodWe: register %d answers again", addr))
+        end
         read_failures[addr] = nil
         return regs
     end
-    local failures = (read_failures[addr] or 0) + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "GoodWe: register %d did not answer %d times; leaving it alone " ..
-            "until restart", addr, GIVE_UP_AFTER))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+-- Count this poll's misses, if anything answered, and start the next poll.
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "GoodWe: register %d did not answer %d times; asking " ..
+                    "again every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 ----------------------------------------------------------------------------
@@ -123,8 +167,8 @@ end
 --     older, or while the version is unknown, no meter is sent.
 --   * 36052-36057 are listed in GoodWe's February 2024 table. The goodwe
 --     library reads them only on newer units, so on an older one the read
---     may fail; it is given up after three tries and the rest of the meter
---     still reports.
+--     may fail; after three misses it is asked every five minutes and the
+--     rest of the meter still reports.
 --   * evcc notes that 36017 reads 0 on some newer models (ETA-G20).
 --
 -- What the battery can do now (docs/WRITING-A-DRIVER.md):
@@ -357,12 +401,15 @@ local function poll_battery()
     host.emit_metric("battery_dc_a", amps)
 end
 
--- ARM firmware version (35019), read once. nil until it answers.
+-- ARM firmware version (35019), read once. nil until it answers. Asked only
+-- in a poll where PV, battery or temperature has answered: up to 2.3.1 an
+-- inverter asleep at start-up used up its three tries, and no meter went out
+-- for the session.
 local arm_version = nil
 local old_firmware_logged = false
 
 local function poll_meter()
-    if arm_version == nil then
+    if arm_version == nil and poll_answered then
         local fw = probe_read(35019, 1, "holding")
         if fw and fw[1] ~= nil then arm_version = fw[1] end
     end
@@ -414,7 +461,7 @@ local function poll_meter()
     host.emit("meter", meter)
 end
 
-function driver_poll()
+local function poll_once()
     poll_pv()
     poll_battery()
 
@@ -429,6 +476,14 @@ function driver_poll()
 
     poll_meter()
     return 5000
+end
+
+function driver_poll()
+    -- Reads made by a command since the last poll do not count.
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
 end
 
 ----------------------------------------------------------------------------
@@ -448,5 +503,8 @@ function driver_default_mode()
 end
 
 function driver_cleanup()
-    -- Read-only driver: nothing to clean up.
+    -- Read-only driver: no device state to restore.
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
+    arm_version, old_firmware_logged = nil, false
 end

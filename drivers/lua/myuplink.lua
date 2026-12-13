@@ -48,7 +48,7 @@ DRIVER = {
   id           = "myuplink",
   name         = "MyUplink Heat Pump (telemetry)",
   manufacturer = "MyUplink (NIBE, Bosch, Atlantic, Daikin, ...)",
-  version      = "1.2.4",
+  version      = "1.2.5",
   protocols    = { "http" },
   capabilities = { "apicreds" },
   -- Says what the header, the description and driver_command have always
@@ -253,20 +253,25 @@ local function fetch_all_points()
     return data, by_id, nil
 end
 
-local function decode_temp(pt)
-    if not pt then return nil end
-    local raw = tonumber(pt.value)
-    if not raw then return nil end
+local function point_number(pt)
+    local value = pt and tonumber(pt.value)
+    if value == nil or value ~= value or value == math.huge or value == -math.huge then
+        return nil
+    end
+    return value
+end
+
+local function temperature_value(raw)
+    -- An unavailable NIBE sensor can arrive as -32768 or already scaled
+    -- to -3276.8. Both mean no temperature reading.
+    if raw == nil or raw == -32768 or raw == -3276.8 then return nil end
     if math.abs(raw) > 100 then return raw / 10 end  -- NIBE °C×10 encoding
     return raw
 end
 
--- Apply the NIBE °C×10 convention ONLY to temperature-unit points, so
--- non-temperature points (Hz, GM, %, counts) are emitted raw. (The sub-10 °C
--- ambiguity is a known, separately-tracked decode issue.)
-local function scale_value(raw, unit)
-    if unit == "°C" and math.abs(raw) > 100 then return raw / 10 end
-    return raw
+local function emit_temperature(metric, pt)
+    local value = temperature_value(point_number(pt))
+    if value ~= nil then host.emit_metric(metric, value, "°C") end
 end
 
 -- Fold vendor unit strings so "kW " / "KW" still convert. Empty → already SI.
@@ -402,16 +407,17 @@ local function read_and_emit()
 
     -- Canonical headline metrics: stable names the dashboard card + history
     -- depend on, mapped from fixed parameter IDs.
-    if by_id[PARAM_POWER] then
-        local raw = tonumber(by_id[PARAM_POWER].value) or 0
-        -- MyUplink points report the unit in "parameterUnit" (not "unit").
-        local unit = by_id[PARAM_POWER].parameterUnit or by_id[PARAM_POWER].unit or ""
-        local power_w, out_unit = to_watts(raw, unit)
+    local power_point = by_id[PARAM_POWER]
+    local power = point_number(power_point)
+    if power ~= nil then
+        -- MyUplink names its unit field "parameterUnit".
+        local unit = power_point.parameterUnit or power_point.unit or ""
+        local power_w, out_unit = to_watts(power, unit)
         host.emit_metric("hp_power_w", power_w, out_unit)
     end
-    if by_id[PARAM_HW_TEMP]      then host.emit_metric("hp_hw_top_temp_c",  decode_temp(by_id[PARAM_HW_TEMP])      or 0, "°C") end
-    if by_id[PARAM_INDOOR_TEMP]  then host.emit_metric("hp_indoor_temp_c",  decode_temp(by_id[PARAM_INDOOR_TEMP])  or 0, "°C") end
-    if by_id[PARAM_OUTDOOR_TEMP] then host.emit_metric("hp_outdoor_temp_c", decode_temp(by_id[PARAM_OUTDOOR_TEMP]) or 0, "°C") end
+    emit_temperature("hp_hw_top_temp_c", by_id[PARAM_HW_TEMP])
+    emit_temperature("hp_indoor_temp_c", by_id[PARAM_INDOOR_TEMP])
+    emit_temperature("hp_outdoor_temp_c", by_id[PARAM_OUTDOOR_TEMP])
 
     -- Everything else → hp_<sanitized name> with its unit, so the UI can
     -- auto-group (temperatures / power / frequency / state / …). Skip the
@@ -424,13 +430,14 @@ local function read_and_emit()
     for _, pt in ipairs(data) do
         local pid = tostring(pt.parameterId or "")
         if pt.parameterId and not canonical[pid] then
-            local raw = tonumber(pt.value)
-            if raw ~= nil then
-                local unit = pt.parameterUnit or pt.unit or ""
+            local unit = pt.parameterUnit or pt.unit or ""
+            local value = point_number(pt)
+            -- Other units can legitimately carry the same signed values.
+            if unit == "°C" then value = temperature_value(value) end
+            if value ~= nil then
                 local name = sanitize_metric_name(pt.parameterName, pid)
                 if seen[name] then name = name .. "_" .. pid end
                 seen[name] = true
-                local value = scale_value(raw, unit)
                 local folded = fold_unit(unit)
                 if folded == "kw" or folded == "w" then
                     value, unit = to_watts(value, unit)

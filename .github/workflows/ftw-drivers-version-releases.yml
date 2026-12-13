@@ -1,0 +1,104 @@
+name: ftw-drivers-version-releases
+
+# Copies every artifact the signed beta and stable manifests reference
+# (current and history) into its own per-version release, tagged
+# <id>-<version>. GitHub limits content-creating API calls per hour, so each
+# run copies a bounded batch and the hourly schedule continues until nothing
+# is missing. When the last batch lands, a beta publication repoints the
+# manifests' history at the per-version releases, and once every URL in both
+# manifests is per-version this workflow disables itself.
+#
+# Nothing here deletes or overwrites a release or an asset: drivers-beta and
+# drivers-stable stay exactly as they are.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_releases:
+        description: Most per-version releases to create in this run
+        type: number
+        required: true
+        default: 150
+  schedule:
+    - cron: "23 * * * *"
+
+permissions:
+  contents: write
+  # Lets the last batch start the republication and disable this workflow.
+  actions: write
+
+concurrency:
+  group: ftw-drivers-version-releases
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: copy referenced artifacts into per-version releases
+    runs-on: ubuntu-latest
+    env:
+      FTW_DRIVER_KEY_ID: ftw-drivers-2026-01
+      FTW_DRIVER_SIGNING_PUBLIC_KEY: MX+j27UBkyM099hTyJlmMLK9qlTTDUJsaK/vH12fFKc=
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Require main
+        run: test "${GITHUB_REF}" = "refs/heads/main"
+
+      - name: Set up Python
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install locked build tools
+        run: uv sync --frozen --extra package
+
+      - name: Download signed channel manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for channel in beta stable; do
+            mkdir -p "${RUNNER_TEMP}/${channel}"
+            gh release download "drivers-${channel}" --repo "${GITHUB_REPOSITORY}" \
+              --pattern manifest.json --dir "${RUNNER_TEMP}/${channel}" --clobber
+          done
+
+      - name: Copy a batch into per-version releases
+        id: migrate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_RELEASES: ${{ inputs.max_releases || 150 }}
+        run: |
+          set -euo pipefail
+          report="$(uv run --no-sync python tools/ftw_version_releases.py migrate \
+            --manifest "${RUNNER_TEMP}/beta/manifest.json" \
+            --manifest "${RUNNER_TEMP}/stable/manifest.json" \
+            --max-releases "${MAX_RELEASES}" \
+            --key-id "${FTW_DRIVER_KEY_ID}")"
+          echo "${report}"
+          echo "migrated=$(jq -r .migrated <<<"${report}")" >> "${GITHUB_OUTPUT}"
+          {
+            echo "### Per-version driver releases"
+            echo '```json'
+            jq . <<<"${report}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Repoint the manifests once everything is copied
+        if: steps.migrate.outputs.remaining == '0' && steps.migrate.outputs.legacy_urls != '0' && (steps.migrate.outputs.migrated != '0' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run ftw-drivers-release.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref main \
+            -f channel=beta
+
+      - name: Stop the schedule when every URL is per-version
+        if: steps.migrate.outputs.remaining == '0' && steps.migrate.outputs.legacy_urls == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable ftw-drivers-version-releases.yml --repo "${GITHUB_REPOSITORY}"

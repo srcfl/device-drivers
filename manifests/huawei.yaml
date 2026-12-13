@@ -1,5 +1,5 @@
 name: "huawei"
-version: "2.2.1"
+version: "2.2.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -43,12 +43,12 @@ tested_devices:
     notes: "C&I aggregator gateway, Modbus TCP server"
     min_driver_version: "1.3.0"
 min_host_version: "2.0.0"
-size_bytes: 17992
+size_bytes: 20060
 dkb_id: "huawei_sun2000"
-sha256: "4194da5e354b64aec4af4bd69f694b8ca9e2bcf50e109a9aa2d4e6e1fac9fc9d"
+sha256: "ea39489cf08c1a1d4233c19678933050bbea367d87391b67b5dfb700b5ba1596"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Read the meter power first and the other registers only once it answers, ask a register that missed three times again every five minutes, and leave out any field whose register did not answer instead of sending 0."

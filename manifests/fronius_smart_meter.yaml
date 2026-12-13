@@ -1,5 +1,5 @@
 name: "fronius_smart_meter"
-version: "2.1.3"
+version: "2.1.4"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: ""
     min_driver_version: "1.1.0"
 min_host_version: "2.0.0"
-size_bytes: 8075
+size_bytes: 10459
 dkb_id: "fronius_smart_meter"
-sha256: "65ec75d903be602bb705b1d750f628d3e448ac0a99ddb61e5a5268f01997d072"
+sha256: "a5d1137576b05823cabe3f0763240f5a1dc1785580414212fe3e7f7e15c3350d"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Reads the meter again after a silent start, leaves out NaN fields instead of sending 0, and decodes floats right where Lua integers are 32 bits."
