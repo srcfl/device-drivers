@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### home_assistant_charger 0.2.0, myenergi_zappi 0.2.0: a charger that balances its own load
+
+A charger that only starts and stops waited until its full current fitted under
+the main fuse. A zappi with its own grid clamp does not need that: it starts at
+6 A and sets its current after what the house uses. On a three-phase, 16 A
+zappi that meant no charging as soon as the house left less than 16 A.
+
+With `own_load_balancing: true` the driver starts the charger when Core's order
+and caps leave 6 A per phase (`min_a` for the Home Assistant driver), and stops
+it below that. The message to Home Assistant is still `max_a` or 0, so the two
+automations stay as they are. The owner sets it only when the charger has its
+own clamp on the main supply and a grid limit at least 1 A below FTW's main
+fuse. Without the setting both drivers work as before. Needs a Core that knows
+the setting (srcfl/ftw, the release after 0.190); an earlier Core still waits
+for the full step. Covered by the Lua harness; not yet run against a zappi.
+
 ### deye-svk 0.2.5: starts from FTW's own copy
 
 Every `host.log` call now gives a level. FTW reads a level and a message and

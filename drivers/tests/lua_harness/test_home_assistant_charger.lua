@@ -245,6 +245,48 @@ assert(amps_sent() == 32, "the cap lifted")
 driver_command("ev_pause", 0, {})
 assert(driver_command("ev_resume", 0, {}) == true and amps_sent() == 32, "a resume starts at max_a")
 
+-- On/off with its own load balancing: starts from 6 A per phase, and the
+-- charger sets its current. The message is still max_a or 0.
+local OWN = { state_topic = STATE, command_topic = COMMAND, max_a = 16, on_off = true, own_load_balancing = true }
+boot(OWN)
+at(1000)
+send(message())
+driver_command("ev_set_current", 11040, { voltage = 230, max_amps_per_phase = 20, cap_amps_per_phase = 6 })
+assert(amps_sent() == 16, "room for 6 A per phase starts it")
+driver_command("ev_set_current", 11040, { voltage = 230, max_amps_per_phase = 20, cap_amps_per_phase = 5.99 })
+assert(amps_sent() == 0, "less than 6 A per phase stops it")
+driver_command("ev_set_current", 4140, { voltage = 250 })
+assert(amps_sent() == 16, "4140 W is 6 A on three phases, compared at 230 V")
+driver_command("ev_set_current", 4000, { voltage = 230 })
+assert(amps_sent() == 0, "a lower order stops it")
+driver_command("ev_set_current", 11040, { voltage = 230, cap_amps_per_phase = 7 })
+assert(amps_sent() == 16, "a 7 A cap starts it")
+at(40000)
+assert(driver_command("ev_start", 0, {}) == true and amps_sent() == 16, "no fresh order: the last 7 A cap allows a start")
+assert(driver_command("ev_start", 0, { cap_amps_per_phase = 5 }) == false and amps_sent() == 0, "a 5 A cap stops it")
+-- The charger draws what its own limit leaves: the order holds.
+driver_command("ev_set_current", 11040, { voltage = 230, cap_amps_per_phase = 6 })
+local own_count = #published()
+for t = 45000, 200000, 5000 do
+  at(t)
+  driver_command("ev_set_current", 11040, { voltage = 230, cap_amps_per_phase = 6 })
+  send(message({ offered_a = 16.0, charging = true, power_w = 5500.0 }))
+end
+assert(#published() == own_count and last().command_stalled == false, "a lower draw is not an order not taken")
+-- It starts only where min_a fits, and says nothing for a charger that
+-- takes a current.
+OWN.min_a = 8
+boot(OWN)
+at(1000)
+send(message())
+driver_command("ev_set_current", 11040, { voltage = 230, cap_amps_per_phase = 7 })
+assert(amps_sent() == 0, "min_a 8: 7 A does not start it")
+boot({ state_topic = STATE, command_topic = COMMAND, max_a = 16, own_load_balancing = true })
+at(1000)
+send(message())
+driver_command("ev_set_current", 11040, { voltage = 230, cap_amps_per_phase = 7 })
+assert(amps_sent() == 7, "without on_off the current is the cap")
+
 local count
 
 -- Resend: the charger does not take the order. Again after 30 s, three
