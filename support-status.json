@@ -506,7 +506,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.2.0",
+      "catalog_version": "2.2.1",
       "driver_id": "ferroamp",
       "targets": {
         "blixt-l1": {
