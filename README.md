@@ -60,24 +60,25 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Scope
 
-The drivers here target linux-edge hosts: FTW (gopher-lua) and Blixt L1
-(luajit). Both run on Linux-class hardware, so a driver is not written to a
-memory budget.
+The drivers here run in FTW (gopher-lua), on Linux-class hardware, so a
+driver is not written to a memory budget. Blixt L1 runs its own drivers, not
+these. Six drivers here came from its source, as their manifests say, and the
+host API follows its naming.
 
-37 of them came from FTW, where they have run on customer sites for months.
+37 drivers came from FTW, where they have run on customer sites for months.
 They were promoted byte-identical to `baselines/ftw/drivers/` so their
 provenance stays checkable, and FTW continues to test them in Go. A driver
 that has since been fixed here no longer matches its baseline, which is the
 point — the baseline is a record of what was imported, not a mirror of what
 ships. `make ftw-baseline-report` lists the current state.
 
-**One driver per device, not one dialect per repository.** FTW and Blixt spell
-some host functions differently, and both spellings are correct — each is the
-real API of a shipping host, and a host that wants the other's drivers adds
-aliases in a few lines. What matters is that a driver never calls a name no
-host provides, which `tools/host_api_check.py` enforces. Converting drivers to
-a single spelling was tried and abandoned: it changed 196 lines across 36
-field-proven drivers without changing what any of them does.
+**One driver per device, not one dialect per repository.** FTW and Blixt L1
+spell some host functions differently, and both spellings are correct — each is
+the real API of a shipping host. FTW accepts both, through aliases added in a
+few lines. What matters is that a driver never calls a name no host provides,
+which `tools/host_api_check.py` enforces. Converting drivers to a single
+spelling was tried and abandoned: it changed 196 lines across 36 field-proven
+drivers without changing what any of them does.
 
 What a driver may call is defined in [spec/host-api-profile.json](spec/host-api-profile.json)
 and enforced by `make check`. A function outside the profile is not available,
