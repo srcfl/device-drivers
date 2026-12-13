@@ -53,13 +53,19 @@
 -- 230 V, not at the measured voltage, so a step does not fall short when
 -- the supply runs high. Give the loadpoint the steps 0 and max_a x 240 V x
 -- phases (7680 W for 32 A on one phase); Core then plans for the most the
--- zappi can draw. Eco and Eco+ follow the zappi's own grid clamp, so FTW
--- never uses them; it only hands them back.
+-- zappi can draw.
+-- A zappi with its own grid clamp and grid limit lowers its current by
+-- itself when the house uses more. With own_load_balancing = true it starts
+-- when the order and Core's caps leave at least 6 A per phase; Core's order
+-- then means run. Core still reads the site meter and stops the zappi when
+-- the fuse is over its limit. Set it only when the zappi's grid limit is at
+-- least 1 A below FTW's main fuse. Eco and Eco+ follow the zappi's own grid
+-- clamp, so FTW never uses them; it only hands them back.
 --
 -- ev_resume and ev_start carry no order. They repeat Core's last order
 -- when it is at most 30 s old. Otherwise they start Fast when the last cap
--- Core named allows max_a, and write nothing when Core has named no cap in
--- this run; Core's next order then decides. Under a cap below max_a they
+-- Core named allows max_a (6 A with own_load_balancing), and write nothing when Core has named no cap in
+-- this run; Core's next order then decides. Under a lower cap they
 -- return false, and stop the zappi if FTW left it in Fast.
 --
 -- A changed order is written at once. While Core keeps ordering, the same
@@ -94,6 +100,8 @@
 --         serial: "16000000"       # optional; the zappi, when the hub has several
 --         max_a: 32                # optional; the zappi's full current (default 32)
 --         phases: 1                # optional; 3 for a three-phase zappi (default 1)
+--         own_load_balancing: true # optional; the zappi has its own grid clamp
+--                                  # and grid limit (default false)
 --         release_mode: "Eco+"     # optional; Fast, Eco or Eco+ (default Eco+)
 --         host: s18.myenergi.net   # only when the hub is on another server
 
@@ -103,7 +111,7 @@ DRIVER = {
   id           = "myenergi_zappi",
   name         = "myenergi zappi",
   manufacturer = "myenergi",
-  version      = "0.1.0",
+  version      = "0.2.0",
   protocols    = { "http" },
   capabilities = { "ev" },
   description  = "myenergi zappi through myenergi's cloud API, with the hub serial and an API key. Reads power, cable, charging and session energy. myenergi's API sets a charge mode, not a current, so FTW starts the zappi in Fast at its full current and stops it.",
@@ -133,7 +141,8 @@ local RETRY_STOP_MS = 60000
 local ORDER_FRESH_MS = 30000
 -- Resends only while Core has sent a command within this long.
 local CORE_FRESH_MS = 120000
--- Fast needs an order of at least max_a x phases at this voltage.
+-- Fast needs an order of at least max_a (6 A when the zappi balances its own
+-- load) x phases at this voltage.
 local NOMINAL_V = 230
 
 local MODE_FAST, MODE_ECO, MODE_ECO_PLUS, MODE_STOP = 1, 2, 3, 4
@@ -286,6 +295,7 @@ local base_url = nil          -- https:// and the server that holds this hub
 local configured_url = nil
 local max_a = 32
 local phases_cfg = 1
+local own_balancing = false   -- the zappi lowers its own current for the fuse
 local release_mode = MODE_ECO_PLUS
 
 local challenge = nil         -- the server's last Digest challenge
@@ -480,15 +490,20 @@ local function cap_of(cmd)
   return cap
 end
 
-local function cap_allows_fast(cap)
-  return cap == nil or cap + 0.001 >= max_a
+-- The least order and cap, in amps per phase, that start Fast.
+local function start_a()
+  return own_balancing and 6 or max_a
 end
 
--- Fast when the order is at least max_a on every phase at 230 V and the
--- cap allows max_a; Stopped otherwise.
+local function cap_allows_fast(cap)
+  return cap == nil or cap + 0.001 >= start_a()
+end
+
+-- Fast when the order is at least start_a on every phase at 230 V and the
+-- cap allows it; Stopped otherwise.
 local function mode_for(power_w, cap)
   power_w = num(power_w)
-  if power_w and power_w >= max_a * NOMINAL_V * phases_cfg and cap_allows_fast(cap) then
+  if power_w and power_w >= start_a() * NOMINAL_V * phases_cfg and cap_allows_fast(cap) then
     return MODE_FAST
   end
   return MODE_STOP
@@ -574,6 +589,7 @@ function driver_init(config)
   local m = num(tonumber(config.max_a))
   max_a = (m and m >= 6 and m <= 32) and math.floor(m) or 32
   phases_cfg = (tonumber(config.phases) == 3) and 3 or 1
+  own_balancing = config.own_load_balancing == true
   release_mode = MODE_BY_NAME[config.release_mode] or MODE_ECO_PLUS
   configured_url = nil
   if type(config.host) == "string" and config.host:match("^[%w%-]+%.myenergi%.net$") then
@@ -716,8 +732,8 @@ function driver_command(action, power_w, cmd)
     elseif cap_allows_fast(last_cap) then
       mode = MODE_FAST
     else
-      -- Never Fast under a cap below max_a: stop if FTW left it on.
-      host.log("warn", "myenergi_zappi: Core's last cap is below the zappi's full current; not starting")
+      -- Never Fast under a cap that does not allow it: stop if FTW left it on.
+      host.log("warn", "myenergi_zappi: Core's last cap leaves no room to start; not starting")
       if sent_mode == MODE_FAST then apply(MODE_STOP, now) end
       return false
     end

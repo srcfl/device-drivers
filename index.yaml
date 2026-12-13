@@ -366,15 +366,15 @@ drivers:
     size_bytes: 1418
     sha256: "68a86ddc70e324b8aaba8ce223c1f673039b1712d2284c0eadd75f590b81b251"
   - name: "home_assistant_charger"
-    version: "0.1.0"
+    version: "0.2.0"
     tier: community
     protocol: mqtt
     connectivity: local
     setup: [bridge]
     ders: [ev]
     control: true
-    size_bytes: 26270
-    sha256: "d4fe7dfcc3c2d885f3ba09b4638b0851482efb50efd3c55462ed6e711e9688b3"
+    size_bytes: 27489
+    sha256: "7aeb138aa693a1a183d0497996397d796c0e220ff17d52e34827555b802a6462"
   - name: "home_assistant_vehicle"
     version: "0.1.1"
     tier: community
@@ -460,15 +460,15 @@ drivers:
     size_bytes: 24070
     sha256: "a85fe5a94dc64535a77ef9e68dceb36254bdff380b4524503791e8bc317ac0f6"
   - name: "myenergi_zappi"
-    version: "0.1.0"
+    version: "0.2.0"
     tier: community
     protocol: http
     connectivity: cloud
     setup: [vendor_portal]
     ders: [ev]
     control: true
-    size_bytes: 29337
-    sha256: "7bc9b86bc126fde255bd44803f02128ad5d67ac7144504fa8a86a580f9d26920"
+    size_bytes: 30243
+    sha256: "6180accf7de3045716e7754312a75a88d618b6f30a0d783fe3001fc6c5cb4837"
   - name: "myuplink"
     version: "1.2.5"
     tier: core

@@ -821,7 +821,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.1.0",
+      "catalog_version": "0.2.0",
       "driver_id": "home_assistant_charger",
       "targets": {
         "blixt-l1": {
@@ -1031,7 +1031,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.1.0",
+      "catalog_version": "0.2.0",
       "driver_id": "myenergi_zappi",
       "targets": {
         "blixt-l1": {

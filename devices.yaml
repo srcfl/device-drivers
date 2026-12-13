@@ -629,7 +629,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "home_assistant_charger"
-            version: "0.1.0"
+            version: "0.2.0"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -2252,7 +2252,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "myenergi_zappi"
-            version: "0.1.0"
+            version: "0.2.0"
             ders: [ev]
             control: true
         firmware_versions: ""
