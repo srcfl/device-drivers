@@ -8,7 +8,14 @@
 -- Which car is plugged in (FTW docs/cars.md, rule 2): as tesla_cloud, the
 -- charge_state read says whether a cable is in (conn_charge_cable, else
 -- charging_state). No plugged_since_ms: reads a minute or more apart cannot
--- date a plug-in.
+-- date a plug-in. at_site rides on every reading: the proxy reads the car
+-- over Bluetooth, so the car was within radio range of the proxy at the
+-- reading's own time. It is never false: asleep and away fail alike. The
+-- proxy must be at the site.
+-- At a plug-in Core cannot name it sends plug_in. The driver then reads at
+-- once, and again every 10 s, at most four times, until a reading is newer
+-- than the command: the proxy serves a cached read for 30 s. No wake: a car
+-- a cable just went into is awake, and a busy answer ends the reads.
 
 DRIVER = {
   host_api_min = 1,
@@ -16,7 +23,7 @@ DRIVER = {
   id           = "tesla_vehicle",
   name         = "Tesla Vehicle (BLE Proxy)",
   manufacturer = "Tesla",
-  version      = "0.3.0",
+  version      = "0.4.0",
   protocols    = { "http" },
   capabilities = { "vehicle" },
   description  = "Vehicle SoC and charge limit via a local Tesla BLE proxy, with bounded telemetry wake and charge-start support.",
@@ -35,6 +42,10 @@ local POLL_INTERVAL_CHARGING_MS = 30000
 local SOURCE_MAX_AGE_MS = 300000
 local BUSY_BACKOFF_MS = 180000
 local READ_AFTER_WAKE_MS = 5000
+local PLUG_IN_FIRST_READ_MS = 1000
+local PLUG_IN_READ_MS = 10000
+local PLUG_IN_READS = 4
+local plug_in_ms, plug_in_reads = 0, 0
 local base_url, vin
 local wake_read_pending = false
 local recovery_not_before_ms = 0
@@ -116,6 +127,7 @@ local function emit_last(fresh)
   host.emit("vehicle", {
     soc = soc_value(last.soc),
     plugged = last.plugged,
+    at_site = true,
     charge_limit_pct = last.limit,
     charging_state = last.state,
     time_to_full_min = last.ttf,
@@ -191,6 +203,7 @@ function driver_poll()
   wake_read_pending = false
   local body, err = get(base_url .. "/api/1/vehicles/" .. vin .. "/vehicle_data?endpoints=charge_state")
   if err and busy(err) then
+    plug_in_reads = 0
     emit_last(false)
     recovery_not_before_ms = math.max(recovery_not_before_ms, host.millis() + BUSY_BACKOFF_MS)
     return set_interval(BUSY_BACKOFF_MS)
@@ -216,6 +229,8 @@ function driver_poll()
     end
     emit_last(fresh)
     if now - observed <= SOURCE_MAX_AGE_MS and observed >= last.ts_ms then
+      plug_in_reads = observed < plug_in_ms and plug_in_reads - 1 or 0
+      if plug_in_reads > 0 then return set_interval(PLUG_IN_READ_MS) end
       return set_interval(last.state == "Charging" and POLL_INTERVAL_CHARGING_MS or POLL_INTERVAL_MS)
     end
   else
@@ -233,6 +248,13 @@ function driver_command(action, _, _)
     local accepted = wake_vehicle()
     set_interval(READ_AFTER_WAKE_MS)
     return accepted or wake_read_pending
+  end
+  if action == "plug_in" then
+    plug_in_ms = base_url and wall_ms() or nil
+    if not plug_in_ms then plug_in_ms = 0; return false end
+    plug_in_reads = PLUG_IN_READS
+    set_interval(PLUG_IN_FIRST_READ_MS)
+    return true
   end
   if action == "charge_start" or action == "ev_start" then
     if not base_url or not vin then
@@ -275,4 +297,5 @@ function driver_cleanup()
   last = { ts_ms = 0 }
   wake_read_pending = false
   recovery_not_before_ms = 0
+  plug_in_ms, plug_in_reads = 0, 0
 end

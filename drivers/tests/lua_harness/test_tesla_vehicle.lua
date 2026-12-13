@@ -183,4 +183,55 @@ now = now + 60000
 body, request_err = nil, "HTTP 503"
 driver_poll()
 assert(latest().plugged == true and latest().soc_fresh == false and latest().soc_observed_at_ms == plugged_at)
-print("Tesla BLE recovery: cold boot, source age, errors, restart budget, wake-only refresh and cable pass")
+-- A reading over Bluetooth was made at the site. A replay says so of its own
+-- old time, and never says the car is away.
+assert(latest().at_site == true)
+
+-- Plug-in read. Core sends plug_in at a plug-in it cannot name. The proxy
+-- still serves the read from before the plug-in: read again every 10 s until
+-- one is newer than the command, then go back to the minute. No wake.
+-- The harness keeps time to 131.072 s, so the cached read is two such steps
+-- old: older than the command, and still within the five minutes.
+local function reading()
+  body = host.json_encode({response={response={charge_state={battery_level=15, charge_limit_soc=80,
+    timestamp=math.floor(host.unix_ms()/1000), conn_charge_cable="IEC", charging_state="Stopped"}}}})
+end
+load(true)
+reading()
+assert(driver_poll() == 60000)
+now = now + 262144
+assert(driver_command("plug_in") == true and host._poll_interval_ms == 1000)
+local plug_in_at = host.unix_ms()
+assert(driver_poll() == 10000, "a cached read from before the plug-in was taken as the answer")
+assert(latest().soc_observed_at_ms < plug_in_at)
+reading()
+assert(driver_poll() == 60000)
+assert(latest().soc_observed_at_ms >= plug_in_at and latest().plugged == true and latest().at_site == true)
+assert(#posts == 0, "a plug-in read woke the car")
+-- The proxy's cache outlives the reads: four in all, then the minute again.
+load(true)
+reading()
+driver_poll()
+now = now + 262144
+assert(driver_command("plug_in") == true)
+gets = {}
+for i = 1, 4 do
+  assert(driver_poll() == (i < 4 and 10000 or 60000), "read " .. i)
+end
+assert(driver_poll() == 60000 and #gets == 5 and #posts == 0)
+-- A car asleep or out of reach is not the car a cable went into: one
+-- attempt, the usual three-minute backoff, no wake, and no more reads at
+-- 10 s when the proxy answers again from its cache.
+load(true)
+reading()
+driver_poll()
+now = now + 262144
+assert(driver_command("plug_in") == true)
+gets, request_err = {}, "HTTP 503 busy"
+assert(driver_poll() == 180000 and #gets == 1 and #posts == 0)
+request_err = nil
+assert(driver_poll() == 60000, "a busy answer did not end the plug-in reads")
+-- Before init the command is refused.
+driver_cleanup()
+assert(driver_command("plug_in") == false)
+print("Tesla BLE recovery: cold boot, source age, errors, restart budget, wake-only refresh, cable, place and plug-in read pass")

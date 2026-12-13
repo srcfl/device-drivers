@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### tesla_vehicle 0.4.0: the car says it is at the site, and reads at a plug-in
+
+With two cars on one charger FTW asked which car was plugged in at every
+plug-in. The driver sends no cable time, so FTW could only name a car whose
+cable change it saw between two reads less than a minute apart.
+
+The driver now sends `at_site: true` with each reading. The proxy reads the
+car over Bluetooth, so the car was within radio range of the proxy at the
+reading's own time; the proxy must be at the site. It never sends `false`: a
+car asleep and a car away fail the same way. A replayed reading keeps its old
+time, so it says nothing about a later plug-in.
+
+It also takes a new `plug_in` command, which FTW sends at a plug-in it cannot
+name. The driver then reads at once and again every 10 s, four times at most,
+until a reading is newer than the command: the proxy serves a cached read for
+30 s. It sends no wake for this. A car a cable just went into is awake, and a
+busy or failed answer ends the reads with the usual three-minute backoff. The
+polls between plug-ins are as before.
+
+Needs a Core with the matching rule (srcfl/ftw#2264); an earlier Core ignores
+`at_site` here and never sends the command. Covered by the Lua harness; not
+yet run on a car.
+
 ### home_assistant_charger 0.2.0, myenergi_zappi 0.2.0: a charger that balances its own load
 
 A charger that only starts and stops waited until its full current fitted under
