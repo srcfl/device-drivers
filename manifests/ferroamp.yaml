@@ -1,5 +1,5 @@
 name: "ferroamp"
-version: "2.2.0"
+version: "2.2.1"
 tier: core
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -18,9 +18,9 @@ connection_defaults:
   mqtt_username: "extapi"
   mqtt_password: "ferroampExtApi"
 min_host_version: "2.0.0"
-size_bytes: 63500
+size_bytes: 63634
 dkb_id: "ferroamp"
-sha256: "1d5d15f7867874364efff98016ae2c4d9a29dcef93a9651d09c2597837dc60e9"
+sha256: "ff22fc32cd2b8c00b7e616dab614e28aa9d37e74cbb4f4f089b64200320b1699"
 signature: ""
 
 bytecode_sha256: ""

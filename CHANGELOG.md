@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### ferroamp 2.2.1: a battery under 1 % is not nearly full
+
+Ferroamp sends state of charge in percent (External API specification,
+revision E), for the system and for each ESO. The driver took a value of 1 or
+less for a fraction, so a pack at 0.92 % read as 92 %. FTW would then order a
+discharge from an empty battery and plan on energy that was not there. The
+driver now always reads percent.
+
+Seen in FTW's simulator with the discharge floor at 0, which srcfl/ftw is
+about to let an owner choose. Until now Core stopped at 5 %, so FTW itself
+did not take a pack that low. Covered by the Lua harness; not run on hardware.
+
 ### tesla_vehicle 0.4.0: the car says it is at the site, and reads at a plug-in
 
 With two cars on one charger FTW asked which car was plugged in at every

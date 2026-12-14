@@ -8,7 +8,7 @@ DRIVER = {
   id           = "ferroamp",
   name         = "Ferroamp EnergyHub",
   manufacturer = "Ferroamp",
-  version      = "2.2.0",
+  version      = "2.2.1",
   protocols    = { "mqtt" },
   capabilities = { "meter", "pv", "battery" },
   description  = "Ferroamp EnergyHub with ESO battery + SSO solar strings (3-phase).",
@@ -555,8 +555,7 @@ function driver_poll()
                     local v = type(soc_field) == "table" and soc_field.val or soc_field
                     local n = tonumber(v)
                     if n then
-                        if n > 1 then n = n / 100 end
-                        last_ehub_soc    = n
+                        last_ehub_soc    = n / 100  -- always percent
                         last_ehub_soc_ts = now
                     end
                 end
@@ -786,7 +785,10 @@ function driver_poll()
 
             local soc = tonumber(extract_val(d, "soc"))
             if soc then
-                if soc > 1 then soc = soc / 100 end
+                -- Ferroamp sends percent (External API spec, revision E).
+                -- Reading 1 or less as a fraction took a pack at 0.9 %
+                -- for one at 90 %.
+                soc = soc / 100
                 row.soc = soc
                 soc_sum = soc_sum + soc; soc_n = soc_n + 1
                 local cap = ESO_CAPACITY_KWH[tostring(id)] or default_cap
