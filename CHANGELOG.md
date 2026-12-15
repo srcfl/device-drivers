@@ -2,6 +2,151 @@
 
 ## [Unreleased]
 
+### ferroamp 2.2.1: a battery under 1 % is not nearly full
+
+Ferroamp sends state of charge in percent (External API specification,
+revision E), for the system and for each ESO. The driver took a value of 1 or
+less for a fraction, so a pack at 0.92 % read as 92 %. FTW would then order a
+discharge from an empty battery and plan on energy that was not there. The
+driver now always reads percent.
+
+Seen in FTW's simulator with the discharge floor at 0, which srcfl/ftw is
+about to let an owner choose. Until now Core stopped at 5 %, so FTW itself
+did not take a pack that low. Covered by the Lua harness; not run on hardware.
+
+### tesla_vehicle 0.4.0: the car says it is at the site, and reads at a plug-in
+
+With two cars on one charger FTW asked which car was plugged in at every
+plug-in. The driver sends no cable time, so FTW could only name a car whose
+cable change it saw between two reads less than a minute apart.
+
+The driver now sends `at_site: true` with each reading. The proxy reads the
+car over Bluetooth, so the car was within radio range of the proxy at the
+reading's own time; the proxy must be at the site. It never sends `false`: a
+car asleep and a car away fail the same way. A replayed reading keeps its old
+time, so it says nothing about a later plug-in.
+
+It also takes a new `plug_in` command, which FTW sends at a plug-in it cannot
+name. The driver then reads at once and again every 10 s, four times at most,
+until a reading is newer than the command: the proxy serves a cached read for
+30 s. It sends no wake for this. A car a cable just went into is awake, and a
+busy or failed answer ends the reads with the usual three-minute backoff. The
+polls between plug-ins are as before.
+
+Needs a Core with the matching rule (srcfl/ftw#2264); an earlier Core ignores
+`at_site` here and never sends the command. Covered by the Lua harness; not
+yet run on a car.
+
+### home_assistant_charger 0.2.0, myenergi_zappi 0.2.0: a charger that balances its own load
+
+A charger that only starts and stops waited until its full current fitted under
+the main fuse. A zappi with its own grid clamp does not need that: it starts at
+6 A and sets its current after what the house uses. On a three-phase, 16 A
+zappi that meant no charging as soon as the house left less than 16 A.
+
+With `own_load_balancing: true` the driver starts the charger when Core's order
+and caps leave 6 A per phase (`min_a` for the Home Assistant driver), and stops
+it below that. The message to Home Assistant is still `max_a` or 0, so the two
+automations stay as they are. The owner sets it only when the charger has its
+own clamp on the main supply and a grid limit at least 1 A below FTW's main
+fuse. Without the setting both drivers work as before. Needs a Core that knows
+the setting (srcfl/ftw, the release after 0.190); an earlier Core still waits
+for the full step. Covered by the Lua harness; not yet run against a zappi.
+
+### deye-svk 0.2.5: starts from FTW's own copy
+
+Every `host.log` call now gives a level. FTW reads a level and a message and
+raises on a call with one argument, so `driver_init` stopped at the serial
+number in 0.2.4 and earlier. The signed channel hid this: the prefix it puts
+before each driver accepts one argument. FTW's bundled copy and a local copy
+run without that prefix. 0.2.5 starts, polls and takes commands in FTW's Lua
+host against a simulated inverter. It has not run on a real inverter in FTW.
+
+### Twelve drivers: every log call gives a level
+
+50-125k-svk 0.3.1, 50-125k-svk-ac-slew 0.3.1, 50-125k-svk-slew 0.2.1, acuvim
+0.4.5, alphaess 1.3.2, hello 1.1.3, konja-261-svk 0.5.1, kstar 1.3.2, p1_meter
+2.0.3, shelly 1.1.3, solax 1.2.2 and varta 1.1.4 had the same fault. As local
+copies in FTW, acuvim, hello, shelly and the four SvK drivers failed in
+`driver_init`, and p1_meter failed on a telegram it could not decrypt.
+alphaess, kstar, solax and varta made the call only when they refuse a command,
+and FTW sends none to a read-only driver. Only the log calls change. acuvim
+still fails in `driver_poll` in FTW, which has no `host.decode_f32_be`.
+
+`spec/host-api.md` now says `host.log(level, message)`, the test host refuses a
+call without both, and `make check` names the line of any driver that makes one.
+
+### easee_cloud 1.5.4: a charger FTW steers stands down at start again
+
+Since 1.5.2 the stand-down at driver start did nothing until Core had sent an
+order in the run. On a site where FTW steers the charger that left two gaps:
+
+- FTW starts after a crash while the car charges. The car kept the last
+  current FTW offered until Core's first order, which waits for a poll that
+  reads the charger. If Easee's reads fail, no order comes and the car keeps
+  charging.
+- FTW starts after a clean stop, which pauses the charger. The new run did not
+  know about the pause, so Core's order set the current but sent no resume.
+
+Core now sets `config._loadpoint` at start when a loadpoint uses the driver
+(srcfl/ftw#2253). With it the driver pauses the charger and sets 0 A at
+start, as 1.5.1 did, and Core's first order resumes the car. A charger with no
+loadpoint is still left alone. A Core that does not send the key gets the
+1.5.3 behaviour. Covered by harness tests and a simulated Easee; not yet
+verified on hardware.
+
+### heishamon 0.8.3
+
+The driver no longer empties `DRIVER.controls` when `control: false` is set.
+FTW Core reads that table from the file, so the change never reached it, and
+Core's driver lab refuses any draft that changes `DRIVER`. An assistant could
+therefore not try a fix to this driver on a box. With `control: false` the
+driver still refuses every offset command and never publishes
+`Z1_Heat_Request_Temp`. Covered by harness tests only.
+
+### tesla_vehicle 0.3.0: the car says whether its cable is in
+
+The BLE proxy driver now sends `plugged`, read from the same charge_state as
+before: `conn_charge_cable` (`<invalid>` means no cable), else
+`charging_state`. When neither is known it sends nothing. tesla_cloud and
+tesla_fleet already report it this way, and FTW reads it to name the car on a
+charger (docs/cars.md, rule 2) and to rule out a car whose cable is out. No
+`plugged_since_ms`: the driver reads a minute or more apart. The
+`charging_state` reading has run as a local copy of 0.2.6 on two Model Ys
+through TeslaBleHttpProxy since 11 November 2026.
+
+### easee_cloud 1.5.3: a phase flip resumes only after the charger stops
+
+A mid-session 1Φ↔3Φ flip no longer resumes the charger in the command that
+paused it. Easee applies a new `phaseMode` only when the session restarts,
+and the cloud queues commands, so the resume reached the charger before its
+contactor opened and the session kept its phase count. On an Easee Home with
+a Tesla, `phaseMode=3` was written mid-session and the car drew 15 A on one
+phase for hours until the owner paused and resumed in the Easee app.
+erikarenhill found this and wrote the fix in #159; this ports it to the
+SignalR and REST data path.
+
+After a flip pause, a later `ev_set_current` resumes once a poll the driver
+accepts shows the charger not charging, with an op_mode that arrived after
+the pause and that Easee recorded after every op_mode and power reading the
+driver held at the pause. A charger that was not charging at the pause needs
+only one such reading after it. op_mode 0, a failed or rejected poll, a stale
+REST reply and a late stream message do not count. Without that proof the
+wait ends after 90 s: the driver resumes as before and warns that the new
+phase count may not take effect. `ev_start`, `ev_pause`, `ev_resume` and the
+stand-down end the wait, and a second flip restarts it. While the resume
+waits, a 6 A start boost waits too, and a streaming driver reads REST on the
+next poll. Without a phase flip the auto-resume is unchanged. Covered by
+harness tests only; not yet verified on hardware.
+
+### tesla_fleet 0.1.0
+
+The new Tesla Fleet driver reads the car's charge level, limit and plug
+state. Set `command_url` to a local Tesla command signer to enable charging
+commands and wake requests. With a missing or invalid address, FTW keeps
+reading and refuses all commands. Control remains experimental pending
+a test on a car.
+
 ### easee_cloud 1.5.2: a charger FTW only reads is left alone
 
 Core runs `driver_default_mode` at every driver start. The Easee driver then

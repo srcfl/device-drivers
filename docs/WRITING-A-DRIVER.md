@@ -319,8 +319,9 @@ enforced by `tools/host_api_check.py`.
 
 FTW and Blixt L1 spell some functions differently — `modbus_write` against
 `write`, `millis` against `now_ms`. **Both are correct.** Each is the real API
-of a shipping host, and a host that wants the other's drivers adds aliases;
-FTW did exactly that in about thirty lines. Use whichever your target speaks.
+of a shipping host. FTW accepts both, through aliases added in about thirty
+lines, so use either. Blixt L1 runs its own drivers, not these; the drivers
+here that came from it keep its spelling.
 What no host can rescue is a call to a name that exists nowhere, which is the
 one thing the check enforces.
 

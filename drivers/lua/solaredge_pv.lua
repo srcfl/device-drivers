@@ -13,7 +13,7 @@ DRIVER = {
   id           = "solaredge_pv",
   name         = "SolarEdge inverter (PV only)",
   manufacturer = "SolarEdge",
-  version      = "1.2.4",
+  version      = "1.2.5",
   protocols    = { "modbus" },
   capabilities = { "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge PV-only via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
@@ -175,7 +175,7 @@ local function read_inverter_block()
     -- 40069..40120 covers the header (id + len) + everything we care
     -- about: AC V/A/W + SFs, DC V/A/W + SFs, temperatures + SF, state.
     local ok, regs = pcall(host.modbus_read, 40069, 52, "holding")
-    if not ok or not regs then return nil end
+    if not ok or not complete(regs, 52) then return nil end
     return regs
 end
 

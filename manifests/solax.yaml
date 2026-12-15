@@ -1,5 +1,5 @@
 name: "solax"
-version: "1.2.1"
+version: "1.2.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -45,9 +45,9 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 12228
+size_bytes: 12236
 dkb_id: ""
-sha256: "064e7288cab20a7a456a423709f9b46328aeb108c48c826add364bb86e0126a1"
+sha256: "5bcd0ced0dc9eb2d810a8332b631bc27d2366af3079585163fa6012c6f5e33ba"
 signature: ""
 
 bytecode_sha256: ""

@@ -57,6 +57,41 @@ every phase and the fuse caps allow `max_a`. Otherwise it stops the charger.
 The driver compares the order at 230 V, not at the measured voltage, so the
 7680 W step still starts the charger when the supply runs at 250 V.
 
+### A start/stop charger that balances its own load
+
+Some chargers have their own current clamp on the main supply and lower
+their current when the house uses more. A zappi does, with its grid CT and
+its grid limit. Such a charger does not need room for its full current to
+start. Add one line to its config:
+
+```yaml
+      on_off: true
+      own_load_balancing: true
+```
+
+FTW then starts the charger when 6 A per phase fits (`min_a`, if you set it),
+and the charger sets its own current from there up to `max_a`. Keep the full
+step in the loadpoint: FTW plans with it, and waits for that much spare solar
+when the charger is set to solar only. FTW Core 0.191 or later is needed;
+an earlier Core still waits for the full step.
+
+Set it only when both of these are true:
+
+- The charger's own clamp is fitted on the main supply. Without it the
+  charger cannot see what the house uses.
+- The charger's own grid limit is at least 1 A below FTW's main fuse setting.
+  With a higher limit the charger goes over the fuse FTW guards, and FTW stops
+  it again and again.
+
+FTW still reads the site meter and stops the charger when a phase is over the
+fuse for longer than the fuse stands. While a peak import limit is set in FTW,
+the full step must fit first, as without the setting: the charger does not
+know that limit.
+
+Send `observed_at` in the state message. FTW keeps the home battery from
+covering the car until the charger has reported its new power, and needs to
+know which readings are new.
+
 ## myenergi zappi
 
 The [myenergi integration](https://github.com/CJNE/ha-myenergi) reads the

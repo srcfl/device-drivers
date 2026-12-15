@@ -11,8 +11,6 @@
     "make invented-number-report ID=<id> prints the fields for one driver."
   ],
   "drivers": {
-    "acuvim": 8,
-    "hello": 3,
-    "sungrow": 20
+    "hello": 3
   }
 }

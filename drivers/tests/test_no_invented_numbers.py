@@ -57,6 +57,8 @@ def probe(driver: str) -> tuple[list[str], str | None]:
         capture_output=True, text=True, cwd=ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
+    # A poll that panics before it emits can otherwise look perfectly clean.
+    assert not report["errors"], (driver, report["errors"])
     if not report["measured"]:
         return [], report["reason"]
     return sorted({f"{row['der']}.{row['field']}" for row in report["invented"]}), None
