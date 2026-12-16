@@ -99,7 +99,7 @@ DRIVER = {
   authors      = { "hannesb90", "Claude (Anthropic)" },
   tested_models = { "EcoZenith i255" },
   verification_status = "experimental",
-  verification_notes  = "One EcoZenith i255 (display software 2024-07-19): every register read on 2026-11-10, then two polls in FTW's Lua runtime; ran as an FTW driver on that pump on 2026-11-11. The back-off is tested in the harness only. An earlier version of the same controls held the curve offset (-3 to +2 °C) and the hot water modes on that pump from 2026-11-30, and SmartGrid blocking on six days until 2026-12-09. Releasing one control alone has run there since 2026-12-16 for the curve offset only; for the others, and this version as a whole, it is tested in the harness only. Nothing has run on an i250.",
+  verification_notes  = "One EcoZenith i255 (display software 2024-07-19): every register read on 2026-11-10, then two polls in FTW's Lua runtime; ran as an FTW driver on that pump on 2026-11-11. The back-off is tested in the harness only. An earlier version of the same controls held the curve offset (-3 to +2 °C) and the hot water modes on that pump from 2026-11-30, and SmartGrid blocking on six days until 2026-12-09. 0.3.0 ran there on 2026-12-16 (display software 2026-06-10): blocking, curve offset and hot water economy held at once and released one by one, then hot water comfort. The pump's own setpoints followed blocking, the curve and comfort; economy changed none of those read. Comfort left the pump five minutes after the last write. The price mode has not been tried. Nothing has run on an i250.",
   controls = {
     {
       id       = "set_flow_offset",

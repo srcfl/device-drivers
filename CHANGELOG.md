@@ -13,9 +13,10 @@ again; a command that fails is not sent later.
 
 SmartGrid needs SmartGrid A and B assigned to BMS DI0 and DI1 on the display.
 
-An earlier version of these controls ran on one EcoZenith i255 from 2026-11-30.
-Releasing one control alone has run there for the curve offset only; the rest
-is covered by the Lua harness. Not run on an i250.
+Ran on one EcoZenith i255 on 2026-12-16: blocking, curve offset and hot water
+economy held at once and released one by one, then hot water comfort, which the
+pump dropped by itself five minutes after the last write. Economy changed none
+of the setpoints read. The price mode has not been tried. Not run on an i250.
 
 ### ferroamp 2.3.0: one command at a time
 

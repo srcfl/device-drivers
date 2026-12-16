@@ -145,8 +145,8 @@ drivers:
     setup: [device_screen]
     ders: [heatpump]
     control: true
-    size_bytes: 26605
-    sha256: "1f8cf7b7666b59b49b159a04e28f1532d228a0f45e3c8ead03c7874da15d9e30"
+    size_bytes: 26803
+    sha256: "96606dbe840e999685bb4954a9ff6814792b0fc5baa7e6258473cb63aa23940c"
   - name: "ctek"
     version: "0.3.5"
     tier: core
