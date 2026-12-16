@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### kostal 3.0.0: no grid power until the register is known
+
+The driver sent register 40100 as total grid power. That is the inverter's own
+DC power, so FTW saw an export the size of the solar production, whatever the
+house did. The driver now sends solar and battery only.
+
+**If this is your site meter, choose another meter.** Until then FTW stops
+steering batteries and chargers.
+
+The phase powers, currents, voltages and energy counters are gone too. The
+driver read them from where `solaredge` has its meter block, and that block
+would cover the addresses this driver reads its solar inputs from, so both
+cannot be right. To send a meter again the driver needs the address and the
+sign of the total power of a KOSTAL Smart Energy Meter, from KOSTAL's register
+table, and one comparison with a real meter.
+
+Covered by the Lua harness; not tried on hardware.
+
 ### solaredge 2.2.0: grid power comes from the meter
 
 The driver read total grid power from register 40100. That is the inverter's

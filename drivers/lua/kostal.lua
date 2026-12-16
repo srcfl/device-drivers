@@ -1,8 +1,14 @@
 -- Kostal Plenticore / Piko IQ hybrid inverter driver (SunSpec)
--- Emits: PV, Battery, Meter
+-- Emits: PV, Battery
 -- Protocol: Modbus TCP, port 1502 (Kostal default), holding registers (FC 0x03)
 -- Reference: Kostal SunSpec map. SunSpec is big-endian for u32 values.
 -- READ-ONLY: no battery / curtail control.
+--
+-- No grid power. 40100 is DC power in the inverter's own SunSpec block (AC
+-- power 40083, its scale 40084, temperature 40103), not a meter. The address
+-- and the sign of a connected KOSTAL Smart Energy Meter's total power are not
+-- known here; take both from KOSTAL's register table (upstream_docs in the
+-- manifest) and compare them with a real meter before sending a meter.
 
 DRIVER = {
   host_api_min = 1,
@@ -10,11 +16,11 @@ DRIVER = {
   id           = "kostal",
   name         = "Kostal Plenticore",
   manufacturer = "Kostal",
-  version      = "2.2.2",
+  version      = "3.0.0",
   protocols    = { "modbus" },
-  capabilities = { "meter", "pv", "battery" },
+  capabilities = { "pv", "battery" },
   read_only    = true,
-  description  = "Kostal Plenticore Plus and Piko IQ via Modbus TCP (SunSpec plus Kostal custom map).",
+  description  = "Kostal Plenticore Plus and Piko IQ via Modbus TCP (SunSpec plus Kostal custom map). Reads solar and battery, not grid power: use another driver as site meter.",
   setup_hint   = "In the inverter web server, turn on Settings > Modbus/SunSpec (TCP) > Activate Modbus; Kostal uses port 1502.",
   homepage     = "https://www.kostal-solar-electric.com",
   authors      = { "FTW contributors" },
@@ -149,11 +155,6 @@ end
 local function scaled(raw, sf)
     if raw == nil or sf == nil or sf == -32768 then return nil end
     return apply_sf(raw, sf)
-end
-
-local function negate(v)
-    if v == nil then return nil end
-    return -v
 end
 
 local function metric(name, value)
@@ -297,7 +298,7 @@ local function read_serial()
 end
 
 -- A field whose register or scale factor did not answer is left out, never
--- sent as zero. PV, battery and meter go out only when their power answered.
+-- sent as zero. PV and battery go out only when their power answered.
 local function poll_once()
     -- -----------------------------------------------------------------
     -- Scale factors (SunSpec inverter model 103)
@@ -390,77 +391,6 @@ local function poll_once()
     metric("battery_temp_c",                bat_temp)
     metric("battery_available_charge_w",    avail_charge_w)
     metric("battery_available_discharge_w", avail_discharge_w)
-
-    -- -----------------------------------------------------------------
-    -- Meter (SunSpec meter model 203 — Kostal custom offsets)
-    -- -----------------------------------------------------------------
-    local meter_w_sf      = read_i16(40210)  -- total W SF (also phase W SF)
-    local meter_a_sf      = read_i16(40194)  -- per-phase A SF
-    local meter_v_sf      = read_i16(40203)  -- per-phase V SF
-    local meter_energy_sf = read_i16(40242)  -- meter energy SF
-
-    -- Total grid power: 40100, I16 (Kostal reports meter W at inverter 40100)
-    -- SunSpec convention at this map negates vs site convention (+ = export).
-    -- Flip to site convention: + = import, - = export.
-    local meter_w = negate(scaled(read_i16(40100), meter_w_sf))
-
-    -- Per-phase current: 40191-40193, I16
-    local l1_a, l2_a, l3_a = nil, nil, nil
-    local la_regs = probe_read(40191, 3, "holding")
-    if la_regs then
-        l1_a = negate(scaled(host.decode_i16(la_regs[1]), meter_a_sf))
-        l2_a = negate(scaled(host.decode_i16(la_regs[2]), meter_a_sf))
-        l3_a = negate(scaled(host.decode_i16(la_regs[3]), meter_a_sf))
-    end
-
-    -- Per-phase voltage: 40196-40198, I16
-    local l1_v, l2_v, l3_v = nil, nil, nil
-    local lv_regs = probe_read(40196, 3, "holding")
-    if lv_regs then
-        l1_v = scaled(host.decode_i16(lv_regs[1]), meter_v_sf)
-        l2_v = scaled(host.decode_i16(lv_regs[2]), meter_v_sf)
-        l3_v = scaled(host.decode_i16(lv_regs[3]), meter_v_sf)
-    end
-
-    -- Per-phase power: 40207-40209, I16
-    local l1_w, l2_w, l3_w = nil, nil, nil
-    local lw_regs = probe_read(40207, 3, "holding")
-    if lw_regs then
-        l1_w = negate(scaled(host.decode_i16(lw_regs[1]), meter_w_sf))
-        l2_w = negate(scaled(host.decode_i16(lw_regs[2]), meter_w_sf))
-        l3_w = negate(scaled(host.decode_i16(lw_regs[3]), meter_w_sf))
-    end
-
-    -- Energy counters: 40226-40227 export, 40234-40235 import, U32 BE
-    local export_wh = scaled(read_u32_be(40226), meter_energy_sf)
-    local import_wh = scaled(read_u32_be(40234), meter_energy_sf)
-
-    if meter_w ~= nil then
-        host.emit("meter", {
-            w         = meter_w,
-            l1_w      = l1_w,
-            l2_w      = l2_w,
-            l3_w      = l3_w,
-            l1_v      = l1_v,
-            l2_v      = l2_v,
-            l3_v      = l3_v,
-            l1_a      = l1_a,
-            l2_a      = l2_a,
-            l3_a      = l3_a,
-            hz        = hz,
-            import_wh = import_wh,
-            export_wh = export_wh,
-        })
-    end
-    metric("meter_l1_w", l1_w)
-    metric("meter_l2_w", l2_w)
-    metric("meter_l3_w", l3_w)
-    metric("meter_l1_v", l1_v)
-    metric("meter_l2_v", l2_v)
-    metric("meter_l3_v", l3_v)
-    metric("meter_l1_a", l1_a)
-    metric("meter_l2_a", l2_a)
-    metric("meter_l3_a", l3_a)
 
     -- The serial last, and only once the inverter has answered this poll:
     -- a read that times out makes the host skip the rest of the poll.
