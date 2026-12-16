@@ -1,5 +1,5 @@
 name: "shelly"
-version: "1.1.3"
+version: "1.1.4"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
@@ -92,12 +92,12 @@ tested_devices:
     notes: "Smart plug with energy metering"
     min_driver_version: "1.1.0"
 min_host_version: "2.1.0"
-size_bytes: 11911
+size_bytes: 8653
 dkb_id: ""
-sha256: "009979b7793817af0590388bd3f8fc05304a2ea73aec6d57c15ee78e54a0d152"
+sha256: "2a280c13da7959bcd1fe233c09fb5ada1daf4de0579cd28ac7af026ad05bed7c"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Do not emit meter data when a channel request or main power value fails."
+changelog: "Leave out voltage, current, frequency and energy counters the reply does not carry, instead of sending 0."

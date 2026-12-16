@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### shelly 1.1.4: a field the reply does not carry is left out
+
+The driver sent 0 for any voltage, current, frequency or energy counter missing
+from the reply. A Pro 3EM or 3EM Gen3 that answers `EM.GetStatus` without
+`a_aenergy` and the other counter fields went out as 0 Wh import and export on
+every poll, and Core took those for real counters. Such fields are now left
+out; a sum of channel counters goes out only when every channel carries one.
+
+The counters may live in another call on these meters (`EMData.GetStatus`).
+This repo cites no Shelly API source that names those fields, so the driver
+does not read them yet. The EM1, PM1 and Switch paths now share one loop. Not
+run on hardware.
+
 ### abb_meter 1.0.8: energy counters read all four registers
 
 The import and export counters at 0x5000 and 0x5004 are U64 in 0.01 kWh. The
