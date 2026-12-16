@@ -264,6 +264,17 @@ manufacturers:
         notes: "Community driver, untested"
   - name: "Deye"
     model_families:
+      - name: "Deye microinverter"
+        variants: []
+        regions: []
+        protocols:
+          - protocol: modbus
+            driver: "deye_micro"
+            version: "0.1.0"
+            ders: [pv]
+            control: false
+        firmware_versions: ""
+        notes: "Needs an FTW Core that knows solarman_serial. Not read from a real inverter yet."
       - name: "SUN Single-Phase Hybrid (LV)"
         variants: [SUN-5K-SG01LP1-EU, SUN-6K-SG01LP1-EU, SUN-8K-SG01LP1-EU]
         regions: [EU]
@@ -358,6 +369,19 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: ""
+  - name: "Enphase"
+    model_families:
+      - name: "Enphase IQ Gateway"
+        variants: []
+        regions: []
+        protocols:
+          - protocol: http
+            driver: "enphase"
+            version: "0.1.0"
+            ders: [pv, meter]
+            control: false
+        firmware_versions: ""
+        notes: "Needs a token the system's owner makes at entrez.enphaseenergy.com. Readings not taken from a real gateway yet."
   - name: "Etrel"
     model_families:
       - name: "INCH"
