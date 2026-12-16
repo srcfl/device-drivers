@@ -30,9 +30,9 @@ tested_devices:
     notes: "MQTT alternative, requires OpenDTU MQTT configured"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 3398
+size_bytes: 3470
 dkb_id: ""
-sha256: "bb4d2333926cbd1b3aab92caafe4a0cd1f3265cd4786b80013db64259369cacf"
+sha256: "74ee0146f239d6ee1beb69ad88d821a07c41a06f5240429c547ad95e406665d2"
 signature: ""
 
 bytecode_sha256: ""

@@ -79,6 +79,10 @@ function driver_poll()
         end
     end
 
+    -- Voltage and frequency may arrive in another poll than the power.
+    if ac_frequency then host.emit_metric("grid_hz", ac_frequency, "Hz") end
+    if ac_voltage then host.emit_metric("inverter_ac_v", ac_voltage, "V") end
+
     -- Only a power reading from this poll makes a PV reading.
     if not ac_power then return 2000 end
 
@@ -89,9 +93,6 @@ function driver_poll()
         mppt1_a             = dc0_current,
         total_generation_Wh = yield_total_kwh and yield_total_kwh * 1000,
     })
-    if ac_frequency then host.emit_metric("grid_hz", ac_frequency, "Hz") end
-    if ac_voltage then host.emit_metric("inverter_ac_v", ac_voltage, "V") end
-
     return 2000
 end
 

@@ -138,3 +138,10 @@ def test_opendtu_mqtt_leaves_out_what_has_not_arrived() -> None:
 
 def test_opendtu_mqtt_power_that_is_no_number_is_no_reading() -> None:
     assert mqtt(**{"AC/Power": "nan?", "INV/YieldTotal": "123.4"}) == {}
+
+
+def test_opendtu_mqtt_keeps_voltage_and_frequency_that_come_without_power() -> None:
+    out = mqtt(**{"AC/Voltage": "230.1", "AC/Frequency": "50.01"})
+    assert "pv.count" not in out
+    assert float(out["metric.grid_hz"]) == pytest.approx(50.01)
+    assert float(out["metric.inverter_ac_v"]) == pytest.approx(230.1)

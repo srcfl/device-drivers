@@ -507,8 +507,8 @@ drivers:
     setup: [bridge]
     ders: [pv]
     control: false
-    size_bytes: 3398
-    sha256: "bb4d2333926cbd1b3aab92caafe4a0cd1f3265cd4786b80013db64259369cacf"
+    size_bytes: 3470
+    sha256: "74ee0146f239d6ee1beb69ad88d821a07c41a06f5240429c547ad95e406665d2"
   - name: "openevse"
     version: "1.1.0"
     tier: community
