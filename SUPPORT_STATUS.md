@@ -34,8 +34,8 @@ Catalog source is not proof that a target can install or run a driver.
 | chint | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | circutor | 1.0.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | circutor | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| ctc_ecozenith | 0.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| ctc_ecozenith | 0.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| ctc_ecozenith | 0.4.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| ctc_ecozenith | 0.4.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ctek | 0.3.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | ctek | 0.3.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ctek_hybrid | 0.3.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |

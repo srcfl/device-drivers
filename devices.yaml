@@ -183,7 +183,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctc_ecozenith"
-            version: "0.3.0"
+            version: "0.4.0"
             ders: [heatpump]
             control: true
         firmware_versions: "display 2024-07-19, 2026-06-10"
