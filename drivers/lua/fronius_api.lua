@@ -46,25 +46,18 @@ function driver_poll()
 
     if not site then return 5000 end
 
-    -- PV power: P_PV (W, always positive from Fronius, nil when no production)
-    local pv_w = site.P_PV or 0
-
-    -- Total PV energy: E_Total (Wh, cumulative)
-    local pv_total_wh = site.E_Total or 0
-
-    -- Emit PV telemetry (negative for generation)
+    -- P_PV (W, positive) is null while the inverter makes no power, so null
+    -- is 0 here. E_Total (Wh) is null when the API has no total to give.
     host.emit("pv", {
-        W           = -pv_w,
-        total_generation_Wh = pv_total_wh,
+        W                   = -(site.P_PV or 0),
+        total_generation_Wh = site.E_Total,
     })
 
-    -- Grid power: P_Grid (W, positive = import, negative = export)
-    local grid_w = site.P_Grid or 0
-
-    -- Emit Meter telemetry
-    host.emit("meter", {
-        W = grid_w,
-    })
+    -- P_Grid (W, positive = import) is null without a Fronius Smart Meter. A 0
+    -- here would read as a home in exact balance.
+    if site.P_Grid then
+        host.emit("meter", { W = site.P_Grid })
+    end
 
     return 5000
 end

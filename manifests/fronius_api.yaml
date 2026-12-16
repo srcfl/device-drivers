@@ -1,5 +1,5 @@
 name: "fronius_api"
-version: "1.0.2"
+version: "1.0.3"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
@@ -15,12 +15,12 @@ tested_devices:
     notes: "HTTP alternative to Modbus driver, read-only"
     min_driver_version: "1.0.0"
 min_host_version: "2.1.0"
-size_bytes: 2080
+size_bytes: 2022
 dkb_id: ""
-sha256: "3094603577fc51aa45bb4c757a471d24e8cb77ee4f0c596bb2fd4112b22a6578"
+sha256: "55d5e3321ac876369c73486dd6a00f18cf7d154cb70232a4d404e72cdcfbdd4e"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Sends no grid power when the inverter has no meter, and no lifetime total when the inverter gives none. Not tried on hardware."

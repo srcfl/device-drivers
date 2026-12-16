@@ -19,7 +19,7 @@ DRIVER = {
   id           = "solaredge",
   name         = "SolarEdge inverter + meter",
   manufacturer = "SolarEdge",
-  version      = "2.1.2",
+  version      = "2.2.0",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
@@ -27,7 +27,7 @@ DRIVER = {
   authors      = { "FTW contributors" },
   tested_models = { "HD-Wave", "StorEdge" },
   verification_status = "experimental",
-  verification_notes = "Ported from a reference implementation. Curtail path (F000/F001 registers) not yet verified against live hardware on a FTW site.",
+  verification_notes = "Ported from a reference implementation. Curtail path (F000/F001 registers) not yet verified against live hardware on a FTW site. The meter's total power (register 40206) and its sign have not been compared with a real meter.",
   connection_defaults = {
     port    = 502,
     unit_id = 1,
@@ -69,6 +69,7 @@ DRIVER = {
 --     40086        Frequency SF (I16)
 --     40093-40094  Lifetime Wh (U32 BE)  * 10^energy_sf
 --     40095        Energy SF (I16 via i16 decode; datasheet calls it U16)
+--     40100-40101  DC power and its SF: the inverter's, not the meter's
 --     40103        Heat-sink °C (I16)    * 10^temp_sf
 --     40106        Temp SF (I16)
 --     40123        MPPT current SF (I16)
@@ -76,15 +77,20 @@ DRIVER = {
 --     40140-40141  MPPT1 A/V (U16 each)
 --     40160-40161  MPPT2 A/V (U16 each)
 --
---   Meter model (203 — 3-phase wye):
---     40100        Total W (I16)         * 10^meter_w_sf
---     40101        Meter W SF (I16)
+--   Meter model (201-204, one layout; 201 is single phase, 203 is 3-phase
+--   wye). Its block starts at 40188 with the model number, and the driver
+--   reads a meter only when a meter's number is there. An inverter without a
+--   meter, or with another block at that address, sends no meter: the
+--   addresses below would then hold something else. Offsets from 40188 are
+--   those pixii.lua reads from 40234 (total W +18, phase W +19, W SF +22).
+--     40188        Model number (U16)
 --     40191-40193  Per-phase A (I16)     * 10^meter_a_sf
 --     40194        Meter A SF (I16)
 --     40196-40198  Per-phase V (I16)     * 10^meter_v_sf
 --     40203        Meter V SF (I16)
---     40207-40209  Per-phase W (I16)     * 10^phase_w_sf
---     40210        Phase W SF (I16)
+--     40206        Total W (I16)         * 10^meter_w_sf
+--     40207-40209  Per-phase W (I16)     * 10^meter_w_sf
+--     40210        Meter W SF (I16)
 --     40226-40227  Export Wh (U32 BE)    * 10^meter_energy_sf
 --     40234-40235  Import Wh (U32 BE)    * 10^meter_energy_sf
 --     40242        Meter energy SF (I16)
@@ -106,6 +112,8 @@ PROTOCOL = "modbus"
 -- start-up had its values sent unscaled for the whole run.
 local sn_read = false
 local sf_cache = {}
+-- True once 40188 has held a meter's model number.
+local has_meter = false
 
 -- Curtail state. nominal_w comes from the YAML driver config block.
 -- curtail_active tracks whether F000 is currently set to 1, so we
@@ -236,24 +244,26 @@ local function read_sf(addr)
     return nil
 end
 
--- Every SunSpec scale factor we need, in read order.
-local SCALE_FACTORS = {
+-- Every SunSpec scale factor we need, in read order. A factor is kept once
+-- read, so the meter's wait until the meter is known to be there.
+local INVERTER_FACTORS = {
     { "ac_power",     40084 },
     { "hz",           40086 },
     { "energy",       40095 },
     { "temp",         40106 },
     { "mppt_a",       40123 },
     { "mppt_v",       40124 },
-    { "meter_w",      40101 },
+}
+local METER_FACTORS = {
+    { "meter_w",      40210 },
     { "meter_a",      40194 },
     { "meter_v",      40203 },
-    { "phase_w",      40210 },
     { "meter_energy", 40242 },
 }
 
 -- Read each factor not yet known into sf_cache.
-local function load_scale_factors()
-    for _, f in ipairs(SCALE_FACTORS) do
+local function load_scale_factors(factors)
+    for _, f in ipairs(factors) do
         if sf_cache[f[1]] == nil then sf_cache[f[1]] = read_sf(f[2]) end
     end
 end
@@ -349,14 +359,36 @@ local function negate(v)
     return -v
 end
 
+-- A meter leaves what it does not measure as 0x8000, or as all ones in an
+-- energy counter. A single-phase meter does so for L2 and L3, and FTW guards
+-- the fuse by these phase currents.
+local function meter_i16(raw, sf)
+    if raw == 0x8000 then return nil end
+    return scale(host.decode_i16(raw), sf)
+end
+
+local function meter_u32(hi, lo, sf)
+    if hi == 0xFFFF and lo == 0xFFFF then return nil end
+    return scale(host.decode_u32_be(hi, lo), sf)
+end
+
 local function metric(name, value)
     if value ~= nil then host.emit_metric(name, value) end
 end
 
+-- Asked on each poll until it answers with a meter, so one fitted later is
+-- found without a restart.
+local function find_meter()
+    if has_meter then return true end
+    local regs = probe_read(40188, 1, "input")
+    has_meter = regs ~= nil and regs[1] >= 201 and regs[1] <= 204
+    return has_meter
+end
+
 -- A field whose register or scale factor did not answer is left out, never
 -- sent as zero or unscaled. PV and meter go out only when their power did.
-local function poll_once()
-    load_scale_factors()
+local function poll_inverter()
+    load_scale_factors(INVERTER_FACTORS)
     local sf = sf_cache
 
     -- ---- Inverter AC ----
@@ -412,47 +444,52 @@ local function poll_once()
     metric("pv_mppt2_a",      mppt2_a)
     metric("inverter_temp_c", temp_c)
     metric("grid_hz",         hz)
+    return hz
+end
 
-    -- ---- Meter ----
+local function poll_meter(hz)
+    if not find_meter() then return end
+    load_scale_factors(METER_FACTORS)
+    local sf = sf_cache
 
-    -- Total W: 40100, I16
-    local mw_regs = probe_read(40100, 1, "input")
-    local meter_w = mw_regs and scale(host.decode_i16(mw_regs[1]), sf.meter_w) or nil
+    -- Total W: 40206, I16
+    local mw_regs = probe_read(40206, 1, "input")
+    local meter_w = mw_regs and meter_i16(mw_regs[1], sf.meter_w) or nil
 
     -- Per-phase current: 40191-40193, I16 each
     local la_regs = probe_read(40191, 3, "input")
     local l1_a, l2_a, l3_a = nil, nil, nil
     if la_regs then
-        l1_a = scale(host.decode_i16(la_regs[1]), sf.meter_a)
-        l2_a = scale(host.decode_i16(la_regs[2]), sf.meter_a)
-        l3_a = scale(host.decode_i16(la_regs[3]), sf.meter_a)
+        l1_a = meter_i16(la_regs[1], sf.meter_a)
+        l2_a = meter_i16(la_regs[2], sf.meter_a)
+        l3_a = meter_i16(la_regs[3], sf.meter_a)
     end
 
     -- Per-phase voltage: 40196-40198, I16 each
     local lv_regs = probe_read(40196, 3, "input")
     local l1_v, l2_v, l3_v = nil, nil, nil
     if lv_regs then
-        l1_v = scale(host.decode_i16(lv_regs[1]), sf.meter_v)
-        l2_v = scale(host.decode_i16(lv_regs[2]), sf.meter_v)
-        l3_v = scale(host.decode_i16(lv_regs[3]), sf.meter_v)
+        l1_v = meter_i16(lv_regs[1], sf.meter_v)
+        l2_v = meter_i16(lv_regs[2], sf.meter_v)
+        l3_v = meter_i16(lv_regs[3], sf.meter_v)
     end
 
     -- Per-phase power: 40207-40209, I16 each
     local lw_regs = probe_read(40207, 3, "input")
     local l1_w, l2_w, l3_w = nil, nil, nil
     if lw_regs then
-        l1_w = scale(host.decode_i16(lw_regs[1]), sf.phase_w)
-        l2_w = scale(host.decode_i16(lw_regs[2]), sf.phase_w)
-        l3_w = scale(host.decode_i16(lw_regs[3]), sf.phase_w)
+        l1_w = meter_i16(lw_regs[1], sf.meter_w)
+        l2_w = meter_i16(lw_regs[2], sf.meter_w)
+        l3_w = meter_i16(lw_regs[3], sf.meter_w)
     end
 
     -- Export / import energy: 40226-40227 / 40234-40235, U32 BE
     local exp_regs = probe_read(40226, 2, "input")
     local export_wh = exp_regs
-        and scale(host.decode_u32_be(exp_regs[1], exp_regs[2]), sf.meter_energy) or nil
+        and meter_u32(exp_regs[1], exp_regs[2], sf.meter_energy) or nil
     local imp_regs = probe_read(40234, 2, "input")
     local import_wh = imp_regs
-        and scale(host.decode_u32_be(imp_regs[1], imp_regs[2]), sf.meter_energy) or nil
+        and meter_u32(imp_regs[1], imp_regs[2], sf.meter_energy) or nil
 
     -- SolarEdge meter reports with sign inverted vs site convention.
     -- Site: + = into site (import). SolarEdge: + = out (export).
@@ -483,20 +520,17 @@ local function poll_once()
     metric("meter_l1_a", negate(l1_a))
     metric("meter_l2_a", negate(l2_a))
     metric("meter_l3_a", negate(l3_a))
-
-    -- The serial last, and only once the inverter has answered this poll:
-    -- a read that times out makes the host skip the rest of the poll.
-    if not sn_read and poll_answered then read_serial() end
-
-    return 5000
 end
 
 function driver_poll()
     -- Reads made by a command since the last poll do not count.
     poll_answered, poll_missed = false, {}
-    local interval = poll_once()
+    poll_meter(poll_inverter())
+    -- The serial last, and only once the inverter has answered this poll:
+    -- a read that times out makes the host skip the rest of the poll.
+    if not sn_read and poll_answered then read_serial() end
     settle_poll()
-    return interval
+    return 5000
 end
 
 ----------------------------------------------------------------------------
@@ -586,6 +620,7 @@ function driver_cleanup()
     release_curtail()
     sn_read = false
     sf_cache = {}
+    has_meter = false
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
 end

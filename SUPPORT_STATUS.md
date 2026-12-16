@@ -62,8 +62,8 @@ Catalog source is not proof that a target can install or run a driver.
 | foxess_h3_smart | 0.11.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | fronius | 2.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | fronius | 2.3.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| fronius_api | 1.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| fronius_api | 1.0.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| fronius_api | 1.0.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| fronius_api | 1.0.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | fronius_smart_meter | 2.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | fronius_smart_meter | 2.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | garo_glb | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -94,8 +94,8 @@ Catalog source is not proof that a target can install or run a driver.
 | keba | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | konja-261-svk | 0.5.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | konja-261-svk | 0.5.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| kostal | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| kostal | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| kostal | 3.0.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| kostal | 3.0.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | kstar | 1.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | kstar | 1.3.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | lk_arc | 0.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -108,10 +108,10 @@ Catalog source is not proof that a target can install or run a driver.
 | myuplink | 1.2.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | nibe_local | 1.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | nibe_local | 1.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| opendtu | 1.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| opendtu | 1.0.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| opendtu_mqtt | 1.0.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| opendtu_mqtt | 1.0.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| opendtu | 2.0.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| opendtu | 2.0.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| opendtu_mqtt | 2.0.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| opendtu_mqtt | 2.0.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | openevse | 1.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | openevse | 1.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | p1_dsmr | 2.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -152,8 +152,8 @@ Catalog source is not proof that a target can install or run a driver.
 | socomec | 1.0.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sofar | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sofar | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solaredge | 2.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solaredge | 2.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solaredge | 2.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solaredge | 2.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solaredge_legacy | 0.3.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solaredge_legacy | 0.3.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solaredge_pv | 1.2.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |

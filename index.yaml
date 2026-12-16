@@ -271,14 +271,14 @@ drivers:
     size_bytes: 24197
     sha256: "bb9960537a4e7c4e3a285b4689eed62829727b1a90829c68bf59e94ef64f3eb1"
   - name: "fronius_api"
-    version: "1.0.2"
+    version: "1.0.3"
     tier: community
     protocol: http
     connectivity: local
     ders: [pv, meter]
     control: false
-    size_bytes: 2080
-    sha256: "3094603577fc51aa45bb4c757a471d24e8cb77ee4f0c596bb2fd4112b22a6578"
+    size_bytes: 2022
+    sha256: "55d5e3321ac876369c73486dd6a00f18cf7d154cb70232a4d404e72cdcfbdd4e"
   - name: "fronius_smart_meter"
     version: "2.1.4"
     tier: core
@@ -423,14 +423,14 @@ drivers:
     size_bytes: 93603
     sha256: "cc22386a2d16e18038a017bd38b8439250424005a319949bded57c71440e9c8e"
   - name: "kostal"
-    version: "2.2.2"
+    version: "3.0.0"
     tier: community
     protocol: modbus
     connectivity: local
-    ders: [pv, battery, meter]
+    ders: [pv, battery]
     control: false
-    size_bytes: 19946
-    sha256: "a0d25a5bd1bec2e3bd1d80563ec18eaa4934869bdf7c83043117d03e8c5d4a3b"
+    size_bytes: 17470
+    sha256: "93cc61d9a34b70582142220102cce96d425ae26a4cf97416f6b1833ac4d02e8b"
   - name: "kstar"
     version: "1.3.2"
     tier: community
@@ -490,25 +490,25 @@ drivers:
     size_bytes: 35518
     sha256: "cbd2eace2d8dbf99fdc0397f19f6bb439a4c66f6b3df5e0a00355ab54c4f4c8e"
   - name: "opendtu"
-    version: "1.0.2"
+    version: "2.0.0"
     tier: community
     protocol: http
     connectivity: local
     setup: [bridge]
-    ders: [pv, meter]
+    ders: [pv]
     control: false
-    size_bytes: 3766
-    sha256: "8c8e5cdd0d3c4160f0d1460c4306b374e6804f0d7d9c1c6459c9e74a0ea89a12"
+    size_bytes: 3393
+    sha256: "ef779315c60ff85773aac7b146c0620f5a7ef975f9dff8df37e5e73e3d6285f7"
   - name: "opendtu_mqtt"
-    version: "1.0.3"
+    version: "2.0.0"
     tier: community
     protocol: mqtt
     connectivity: local
     setup: [bridge]
-    ders: [pv, meter]
+    ders: [pv]
     control: false
-    size_bytes: 4009
-    sha256: "a5f0416653e14676f27bddc989cee1d89e948c1e6e61cfe9ee8d5e10cef222be"
+    size_bytes: 3470
+    sha256: "74ee0146f239d6ee1beb69ad88d821a07c41a06f5240429c547ad95e406665d2"
   - name: "openevse"
     version: "1.1.0"
     tier: community
@@ -695,14 +695,14 @@ drivers:
     size_bytes: 13123
     sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
   - name: "solaredge"
-    version: "2.1.2"
+    version: "2.2.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter, pv]
     control: true
-    size_bytes: 22947
-    sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
+    size_bytes: 24447
+    sha256: "ef2f0ebb5c5c0d613547c6f326cf3eec1b8c358faaaae4398ca5bff08f2de801"
   - name: "solaredge_legacy"
     version: "0.3.5"
     tier: core

@@ -498,7 +498,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "fronius_api"
-            version: "1.0.2"
+            version: "1.0.3"
             ders: [pv, meter]
             control: false
         firmware_versions: ""
@@ -653,13 +653,13 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "opendtu"
-            version: "1.0.2"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
           - protocol: mqtt
             driver: "opendtu_mqtt"
-            version: "1.0.3"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "Requires OpenDTU or Ahoy DTU hardware (ESP32)"
@@ -669,8 +669,8 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "opendtu_mqtt"
-            version: "1.0.3"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "MQTT alternative, requires OpenDTU MQTT configured"
@@ -680,8 +680,8 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "opendtu"
-            version: "1.0.2"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "Requires OpenDTU or Ahoy DTU hardware (ESP32)"
@@ -691,8 +691,8 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "opendtu_mqtt"
-            version: "1.0.3"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "MQTT alternative, requires OpenDTU MQTT configured"
@@ -702,8 +702,8 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "opendtu"
-            version: "1.0.2"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "Requires OpenDTU or Ahoy DTU hardware (ESP32)"
@@ -901,8 +901,8 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.2"
-            ders: [pv, battery, meter]
+            version: "3.0.0"
+            ders: [pv, battery]
             control: false
         firmware_versions: ""
         notes: "SunSpec compliant, port 1502"
@@ -912,8 +912,8 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.2"
-            ders: [pv, battery, meter]
+            version: "3.0.0"
+            ders: [pv, battery]
             control: false
         firmware_versions: ""
         notes: "SunSpec compliant, port 1502"
@@ -923,8 +923,8 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.2"
-            ders: [pv, battery, meter]
+            version: "3.0.0"
+            ders: [pv, battery]
             control: false
         firmware_versions: ""
         notes: "SunSpec compliant, port 1502. From 2.2.0 the driver reports the battery's own maximum charge/discharge power limit (0x434/0x436) as available power; how often it refreshes is unconfirmed on hardware."
@@ -934,8 +934,8 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "kostal"
-            version: "2.2.2"
-            ders: [pv, battery, meter]
+            version: "3.0.0"
+            ders: [pv, battery]
             control: false
         firmware_versions: ""
         notes: "SunSpec compliant, port 1502. From 2.2.0 the driver reports the battery's own maximum charge/discharge power limit (0x434/0x436) as available power; how often it refreshes is unconfirmed on hardware."
@@ -1634,7 +1634,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.2"
+            version: "2.2.0"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1645,7 +1645,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.2"
+            version: "2.2.0"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1656,7 +1656,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.2"
+            version: "2.2.0"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1689,7 +1689,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.2"
+            version: "2.2.0"
             ders: [meter, pv]
             control: true
         firmware_versions: ""

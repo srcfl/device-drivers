@@ -35,7 +35,7 @@ local DRIVER_SPECS = {
     sofar            = { protocol = "modbus", ders = {"pv", "battery", "meter"} },
     growatt          = { protocol = "modbus", ders = {"pv", "battery", "meter"} },
     solax            = { protocol = "modbus", ders = {"pv", "battery", "meter"} },
-    kostal           = { protocol = "modbus", ders = {"pv", "battery", "meter"} },
+    kostal           = { protocol = "modbus", ders = {"pv", "battery"} },
     kstar            = { protocol = "modbus", ders = {"pv", "battery", "meter"} },
     alphaess         = { protocol = "modbus", ders = {"pv", "battery", "meter"} },
     saj              = { protocol = "modbus", ders = {"pv", "battery", "meter"} },
@@ -76,7 +76,7 @@ local DRIVER_SPECS = {
 
     -- HTTP inverters/batteries
     fronius_api      = { protocol = "http", ders = {"pv", "meter"} },
-    opendtu          = { protocol = "http", ders = {"pv", "meter"} },
+    opendtu          = { protocol = "http", ders = {"pv"} },
     sonnen           = { protocol = "http", ders = {"battery", "meter"}, port = 8080 },
     shelly           = { protocol = "http", ders = {"meter"} },
 
@@ -89,7 +89,7 @@ local DRIVER_SPECS = {
     ferroamp         = { protocol = "mqtt", ders = {"pv", "battery", "meter"} },
     ambibox          = { protocol = "mqtt", ders = {"v2x_charger", "battery", "meter"} },
     victron_mqtt     = { protocol = "mqtt", ders = {"pv", "battery", "meter"} },
-    opendtu_mqtt     = { protocol = "mqtt", ders = {"pv", "meter"} },
+    opendtu_mqtt     = { protocol = "mqtt", ders = {"pv"} },
 
     -- Serial
     p1_meter         = { protocol = "serial", ders = {"meter"} },
@@ -206,7 +206,7 @@ local function setup_modbus_data(driver_name)
     ---------------------------------------------------------------------------
     local sf_addrs = {
         -- SolarEdge
-        40084, 40086, 40095, 40101, 40106, 40123, 40124,
+        40084, 40086, 40095, 40106, 40123, 40124,
         40194, 40203, 40210, 40242,
         -- Fronius SunSpec
         40135, 40265, 40266, 40331, 40335, 40337, 40338,
@@ -217,6 +217,9 @@ local function setup_modbus_data(driver_name)
         holding[a] = 0
         input[a]   = 0
     end
+
+    -- SolarEdge: the meter block names its SunSpec model at 40188
+    input[40188] = 203
 
     -- Fronius SunSpec SoC: reg 40321, SF at 40335 (=0), formula = scale(val, 0) / 100
     -- With SF=0, val stays as-is. Set to 50 => 50 / 100 = 0.50

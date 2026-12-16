@@ -1,5 +1,5 @@
 name: "solaredge"
-version: "2.1.2"
+version: "2.2.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -36,12 +36,12 @@ tested_devices:
     notes: "Residential single-phase series"
     min_driver_version: "1.2.0"
 min_host_version: "2.0.0"
-size_bytes: 22947
+size_bytes: 24447
 dkb_id: "solaredge"
-sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
+sha256: "ef2f0ebb5c5c0d613547c6f326cf3eec1b8c358faaaae4398ca5bff08f2de801"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter again after a silent start, waits for each scale factor, and leaves out fields whose register did not answer."
+changelog: "Reads grid power from the meter instead of the inverter's own DC power, and sends no meter when the inverter shows none, and no phase the meter does not measure. Not tried on hardware."
