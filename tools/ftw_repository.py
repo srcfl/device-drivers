@@ -265,12 +265,11 @@ def _lua_named_table_body(source: str, name: str) -> str | None:
     return None
 
 
-def _lua_has_top_level_field(body: str, name: str) -> bool:
-    """Whether a Lua table body assigns ``name`` outside nested tables.
+def _lua_top_level_value(body: str, name: str) -> int | None:
+    """Where the value of ``name = ...`` starts in a Lua table body.
 
-    The signed artifact must retain a driver's resolved controls only when the
-    DRIVER table itself declares them. Comments and nested helper tables may
-    use the same word, but they are not driver metadata.
+    Only the table's own fields count. A comment, a string or a nested table
+    may use the same word, but it is not this field.
     """
     depth = 0
     i = 0
@@ -282,26 +281,36 @@ def _lua_has_top_level_field(body: str, name: str) -> bool:
         char = body[i]
         if char == "{":
             depth += 1
-            i += 1
-            continue
-        if char == "}":
+        elif char == "}":
             depth -= 1
-            i += 1
-            continue
-        if depth == 0 and (char.isalpha() or char == "_"):
+        elif char.isalpha() or char == "_":
             end = i + 1
             while end < len(body) and (body[end].isalnum() or body[end] == "_"):
                 end += 1
-            if body[i:end] == name:
-                assignment = _lua_skip_whitespace_and_comments(body, end)
-                if body[assignment:assignment + 1] == "=" and body[
-                    assignment + 1:assignment + 2
-                ] != "=":
-                    return True
+            if depth == 0 and body[i:end] == name:
+                cursor = _lua_skip_whitespace_and_comments(body, end)
+                if body[cursor:cursor + 1] == "=" and body[cursor + 1:cursor + 2] != "=":
+                    return _lua_skip_whitespace_and_comments(body, cursor + 1)
             i = end
             continue
         i += 1
-    return False
+    return None
+
+
+def _lua_has_top_level_field(body: str, name: str) -> bool:
+    """Whether a Lua table body assigns ``name`` outside nested tables.
+
+    The signed artifact must retain a driver's resolved controls only when the
+    DRIVER table itself declares them.
+    """
+    return _lua_top_level_value(body, name) is not None
+
+
+def _lua_top_level_string(body: str, name: str) -> str:
+    """The quoted string in ``name = "..."``, or "" when there is none."""
+    start = _lua_top_level_value(body, name)
+    value = None if start is None else _lua_quoted_string(body, start)
+    return value or ""
 
 
 def _lua_top_level_string_list(body: str, name: str) -> list[str]:
@@ -311,37 +320,25 @@ def _lua_top_level_string_list(body: str, name: str) -> list[str]:
     commented out, or only mentioned in a description, must not reach the
     signed header. A list holding anything but strings grants nothing.
     """
-    depth = 0
-    i = 0
-    while i < len(body):
-        skipped = _lua_skip_comment_or_string(body, i)
-        if skipped is not None:
-            i = skipped
-            continue
-        char = body[i]
-        if char == "{":
-            depth += 1
-            i += 1
-            continue
-        if char == "}":
-            depth -= 1
-            i += 1
-            continue
-        if depth == 0 and (char.isalpha() or char == "_"):
-            end = i + 1
-            while end < len(body) and (body[end].isalnum() or body[end] == "_"):
-                end += 1
-            if body[i:end] == name:
-                cursor = _lua_skip_whitespace_and_comments(body, end)
-                if body[cursor:cursor + 1] == "=" and body[cursor + 1:cursor + 2] != "=":
-                    cursor = _lua_skip_whitespace_and_comments(body, cursor + 1)
-                    if body[cursor:cursor + 1] != "{":
-                        return []
-                    return _lua_string_items(body, cursor + 1)
-            i = end
-            continue
-        i += 1
-    return []
+    start = _lua_top_level_value(body, name)
+    if start is None or body[start:start + 1] != "{":
+        return []
+    return _lua_string_items(body, start + 1)
+
+
+def _lua_quoted_string(body: str, start: int) -> str | None:
+    """The text of a closed ``"..."`` or ``'...'`` at ``start``, unescaped."""
+    if body[start:start + 1] not in {'"', "'"}:
+        return None
+    end = _lua_skip_comment_or_string(body, start)
+    if end is None or end - start < 2 or body[end - 1] != body[start]:
+        return None
+    return re.sub(
+        r"\\(.)",
+        lambda match: {"n": "\n", "t": "\t", "r": "\r"}.get(match.group(1), match.group(1)),
+        body[start + 1:end - 1],
+        flags=re.DOTALL,
+    )
 
 
 def _lua_string_items(body: str, start: int) -> list[str]:
@@ -357,45 +354,13 @@ def _lua_string_items(body: str, start: int) -> list[str]:
         if body[i] in {",", ";"}:
             i += 1
             continue
-        if body[i] not in {'"', "'"}:
+        value = _lua_quoted_string(body, i)
+        if value is None:
             return []
-        end = _lua_skip_comment_or_string(body, i)
-        if end is None or end > len(body) or body[end - 1] != body[i]:
-            return []
-        value = body[i + 1:end - 1].strip()
+        value = value.strip()
         if value and value not in values:
             values.append(value)
-        i = end
-
-
-def _string_field(body: str, name: str, *, required: bool = False) -> str:
-    match = re.search(rf"\b{re.escape(name)}\s*=\s*[\"']([^\"']*)[\"']", body)
-    if match:
-        return match.group(1)
-    if required:
-        raise RepositoryError(f"DRIVER must declare {name}")
-    return ""
-
-
-def _integer_field(body: str, name: str) -> int:
-    match = re.search(rf"\b{re.escape(name)}\s*=\s*([0-9]+)\b", body)
-    if not match:
-        raise RepositoryError(f"DRIVER must declare {name}")
-    return int(match.group(1))
-
-
-def _boolean_field(body: str, name: str) -> bool | None:
-    match = re.search(rf"\b{re.escape(name)}\s*=\s*(true|false)\b", body)
-    if not match:
-        return None
-    return match.group(1) == "true"
-
-
-def _string_list_field(body: str, name: str) -> list[str]:
-    match = re.search(rf"\b{re.escape(name)}\s*=\s*\{{([^{{}}]*)\}}", body)
-    if not match:
-        return []
-    return re.findall(r"[\"']([^\"']+)[\"']", match.group(1))
+        i = _lua_skip_comment_or_string(body, i)
 
 
 def _decode_private_key(encoded: str) -> Ed25519PrivateKey:
@@ -788,8 +753,8 @@ def _load_channel(config_path: Path, repo_root: Path) -> list[dict[str, Any]]:
         # A read-only driver that has to sign in before it can read anything.
         # It names the path its token exchange goes to, and the generated guard
         # holds it to exactly that -- see _ftw_artifact.
-        auth_post_path = _string_field(body, "auth_post_path") if body else ""
-        extra_auth_paths = _string_list_field(body, "auth_post_paths") if body else []
+        auth_post_path = _lua_top_level_string(body, "auth_post_path") if body else ""
+        extra_auth_paths = _lua_top_level_string_list(body, "auth_post_paths") if body else []
         auth_post_paths = ([auth_post_path] if auth_post_path else []) + extra_auth_paths
         for path in auth_post_paths:
             if not path.startswith("/"):
@@ -842,8 +807,8 @@ def _load_channel(config_path: Path, repo_root: Path) -> list[dict[str, Any]]:
                 f"{driver_id}: mqtt_read_request_topics is only for an MQTT driver")
 
         if body is not None:
-            metadata_id = _string_field(body, "id")
-            metadata_version = _string_field(body, "version")
+            metadata_id = _lua_top_level_string(body, "id")
+            metadata_version = _lua_top_level_string(body, "version")
             # One driver has one id and one version. The DRIVER table, the
             # catalog, the signed channel and FTW's bundled copy all state
             # them, and FTW compares them to decide which file runs, so they
@@ -859,9 +824,9 @@ def _load_channel(config_path: Path, repo_root: Path) -> list[dict[str, Any]]:
 
         filename = source_path.name
         logical_path = f"drivers/{filename}"
-        native_name = _string_field(body, "name") if body else ""
+        native_name = _lua_top_level_string(body, "name") if body else ""
         tested_devices = parse_tested_devices(catalog_text)
-        manufacturer = _string_field(body, "manufacturer") if body else ""
+        manufacturer = _lua_top_level_string(body, "manufacturer") if body else ""
         if not manufacturer and tested_devices:
             manufacturer = str(tested_devices[0].get("manufacturer", ""))
         tested_models: list[str] = []
@@ -885,11 +850,11 @@ def _load_channel(config_path: Path, repo_root: Path) -> list[dict[str, Any]]:
         default_verification_notes = (
             "Signed community source; check the catalog for current hardware evidence."
         )
-        declared_verification = _string_field(body, "verification_status") if body else ""
+        declared_verification = _lua_top_level_string(body, "verification_status") if body else ""
         if declared_verification in ("production", "beta"):
             verification_status = declared_verification
             verification_notes = (
-                _string_field(body, "verification_notes") or default_verification_notes
+                _lua_top_level_string(body, "verification_notes") or default_verification_notes
             )
         else:
             verification_status = "experimental"
@@ -915,14 +880,14 @@ def _load_channel(config_path: Path, repo_root: Path) -> list[dict[str, Any]]:
             metadata["tested_models"] = tested_models
         if body:
             for output_name in ("description", "homepage"):
-                value = _string_field(body, output_name)
+                value = _lua_top_level_string(body, output_name)
                 if value:
                     metadata[output_name] = value
             # config_secrets names which config keys a host must mask (API
             # responses, logs). FTW core parses only the generated header
             # below, never the source's own DRIVER block, so a name missing
             # here is a name nothing on the host ever masks.
-            config_secrets = _string_list_field(body, "config_secrets")
+            config_secrets = _lua_top_level_string_list(body, "config_secrets")
             if config_secrets:
                 metadata["config_secrets"] = config_secrets
             # ws_hosts names the hosts a driver streams from; a Core that

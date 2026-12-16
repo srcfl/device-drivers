@@ -26,7 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ftw_repository import (
-    _lua_named_table_body, declares_read_only, driver_controls)
+    _lua_named_table_body, _lua_top_level_string, declares_read_only,
+    driver_controls)
 from manifest_parser import (
     parse_tested_devices, parse_upstream_docs, parse_yaml_simple)
 
@@ -149,15 +150,6 @@ def git_output(*args: str) -> str:
     return result.stdout.strip()
 
 
-def lua_string(body: str, key: str) -> str:
-    """Read a `key = "value"` field out of a Lua table body."""
-    match = re.search(
-        rf'^\s*{key}\s*=\s*"((?:[^"\\]|\\.)*)"', body, re.MULTILINE)
-    if not match:
-        return ""
-    return match.group(1).replace('\\"', '"').replace("\\\\", "\\")
-
-
 def header_comment(text: str) -> list[str]:
     """Return the leading `--` comment block, dashes removed, indent kept."""
     lines: list[str] = []
@@ -204,26 +196,24 @@ def read_driver_source(path: Path) -> dict:
     if not path.exists():
         return {}
     text = path.read_text(encoding="utf-8")
+    body = _lua_named_table_body(text, "DRIVER")
     info: dict = {
         "controls": driver_controls(text),
-        "declares_read_only": declares_read_only(
-            _lua_named_table_body(text, "DRIVER")),
+        "declares_read_only": declares_read_only(body),
         "header": header_comment(text),
     }
 
-    table = re.search(r'^DRIVER\s*=\s*\{(.*?)^\}', text, re.MULTILINE | re.DOTALL)
-    if table:
-        body = table.group(1)
+    if body:
         for key in ("name", "manufacturer", "description", "homepage"):
-            value = lua_string(body, key)
+            value = _lua_top_level_string(body, key)
             if value:
                 info[key] = value
-        status = lua_string(body, "verification_status")
+        status = _lua_top_level_string(body, "verification_status")
         if status:
             info["verification"] = {
                 "status": status,
-                "at": lua_string(body, "verified_at"),
-                "notes": lua_string(body, "verification_notes"),
+                "at": _lua_top_level_string(body, "verified_at"),
+                "notes": _lua_top_level_string(body, "verification_notes"),
             }
 
     comment = header_comment(text)
