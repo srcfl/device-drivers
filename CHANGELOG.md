@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### heishamon 0.8.4: a failed reset of the heat curve offset is reported
+
+When the stand-down could not publish the safe offset, the driver kept a note
+to try again but returned nothing. FTW Core reads nothing as "stood down" and
+does not call again, so the heat pump kept FTW's offset until a new command
+came. The stand-down now returns false until the reset is published. Covered
+by the Lua harness; not run on hardware.
+
 ### solaredge 2.1.3, solaredge_legacy 0.3.6, solaredge_pv 1.2.6: a refused release is reported
 
 When the stand-down could not lift a curtailment, the drivers logged it and

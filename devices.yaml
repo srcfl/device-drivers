@@ -1071,7 +1071,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "heishamon"
-            version: "0.8.3"
+            version: "0.8.4"
             ders: [heatpump]
             control: true
         firmware_versions: ""
