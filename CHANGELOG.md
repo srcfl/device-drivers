@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### heishamon 0.9.0: hot water and zone 1 water temperature
+
+`hp_hw_top_temp_c` is the hot water tank (TOP10, `DHW_Temp`) and
+`hp_flow_temp_c` the water to zone 1 (TOP36, `Z1_Water_Temp`), under the names
+FTW's house model reads. A value outside 0 to 100 °C is left out, as from a
+pump without the tank or the sensor. Covered by the Lua harness; not run on
+hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

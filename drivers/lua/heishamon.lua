@@ -47,7 +47,7 @@ DRIVER = {
   id           = "heishamon",
   name         = "Panasonic Aquarea (Heishamon)",
   manufacturer = "Panasonic",
-  version      = "0.8.3",
+  version      = "0.9.0",
   protocols    = { "mqtt" },
   capabilities = { "heatpump" },
   description  = "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Controls Zone 1 heat curve offset (Z1_Heat_Request_Temp) in range -3..+3 °C.",
@@ -57,7 +57,7 @@ DRIVER = {
   verification_status = "experimental",
   verified_by = { "Rolf (Runneval)" },
   verified_at = "2026-06-21",
-  verification_notes = "Existing metrics and offset control tested on WH-SXC09H3E8 (H-series) with Heishamon Large v4.1.6 on ESP32 on 2026-06-21. The new hp_power_w reading is not hardware-verified; its default topic reports heat-mode input, not total input in cooling or DHW mode. 0.8.1 resets the offset only after FTW wrote one; that change is not yet checked on hardware. 0.8.2 adds the optional control: false read-only mode; it is covered by a harness test only and not yet checked on hardware.",
+  verification_notes = "Existing metrics and offset control tested on WH-SXC09H3E8 (H-series) with Heishamon Large v4.1.6 on ESP32 on 2026-06-21. The new hp_power_w reading is not hardware-verified; its default topic reports heat-mode input, not total input in cooling or DHW mode. 0.8.1 resets the offset only after FTW wrote one; that change is not yet checked on hardware. 0.8.2 adds the optional control: false read-only mode; it is covered by a harness test only and not yet checked on hardware. 0.9.0 adds hp_hw_top_temp_c and hp_flow_temp_c; not yet checked on hardware.",
   -- What an operator may command, in terms a host UI can render without
   -- knowing this driver. The bounds are the defaults below; min_offset and
   -- max_offset can narrow them in config, and driver_command clamps to
@@ -87,6 +87,8 @@ local outlet_temp    = nil
 local inlet_temp     = nil
 local target_temp    = nil
 local z1_offset      = nil
+local dhw_temp       = nil
+local z1_water_temp  = nil
 local power_w        = nil
 local last_msg_ts    = 0
 local last_power_ts  = 0
@@ -117,6 +119,12 @@ end
 ----------------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------------
+
+-- A pump without the tank or the sensor may send a value no water has.
+local function water_temp(v)
+    if v > 0 and v < 100 then return v end
+    return nil
+end
 
 function driver_init(config)
     host.set_make("Panasonic")
@@ -176,6 +184,12 @@ function driver_poll()
             elseif msg.topic == base_topic .. "/main/Main_Target_Temp" then
                 target_temp = val
                 last_msg_ts = now
+            elseif msg.topic == base_topic .. "/main/DHW_Temp" then
+                dhw_temp    = water_temp(val)
+                last_msg_ts = now
+            elseif msg.topic == base_topic .. "/main/Z1_Water_Temp" then
+                z1_water_temp = water_temp(val)
+                last_msg_ts   = now
             elseif msg.topic == base_topic .. "/main/Z1_Heat_Request_Temp" then
                 z1_offset   = val
                 last_msg_ts = now
@@ -192,6 +206,8 @@ function driver_poll()
         inlet_temp   = nil
         target_temp  = nil
         z1_offset    = nil
+        dhw_temp     = nil
+        z1_water_temp = nil
         power_w      = nil
         last_power_ts = 0
     elseif last_power_ts > 0 and (now - last_power_ts) > STALE_AFTER_MS then
@@ -208,6 +224,10 @@ function driver_poll()
     if outlet_temp  ~= nil then host.emit_metric("hp_outlet_temp_c",  outlet_temp,  "°C") end
     if inlet_temp   ~= nil then host.emit_metric("hp_inlet_temp_c",   inlet_temp,   "°C") end
     if target_temp  ~= nil then host.emit_metric("hp_target_temp_c",  target_temp,  "°C") end
+    -- TOP10 is the hot water tank. TOP36 is the water to zone 1, which is not
+    -- the pump's outlet while it heats the tank.
+    if dhw_temp     ~= nil then host.emit_metric("hp_hw_top_temp_c",  dhw_temp,     "°C") end
+    if z1_water_temp ~= nil then host.emit_metric("hp_flow_temp_c",   z1_water_temp, "°C") end
     if z1_offset    ~= nil then host.emit_metric("hp_z1_heat_offset", z1_offset,    "°C") end
     if power_w      ~= nil then host.emit_metric("hp_power_w",        power_w,      "W")  end
 
