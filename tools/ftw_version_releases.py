@@ -247,27 +247,32 @@ def _repo_slug(manifest: dict[str, Any]) -> str:
     return path
 
 
+def _new_drivers(manifest: dict[str, Any], args: argparse.Namespace) -> list[dict[str, Any]]:
+    """The current drivers whose file the previous manifest does not name yet."""
+    if not args.previous_manifest:
+        return manifest["drivers"]
+    previous = _load(args.previous_manifest, args.key_id)
+    published = {driver["url"] for driver in previous["drivers"]}
+    return [driver for driver in manifest["drivers"] if driver["url"] not in published]
+
+
 def command_ensure(args: argparse.Namespace) -> dict[str, Any]:
     manifest = _load(args.manifest, args.key_id)
     github = GitHub(_repo_slug(manifest), _token())
-    targets = [
-        driver
-        for driver in manifest["drivers"]
-        if driver["url"] == version_release_url(manifest["repository"], driver)
-    ]
+    drivers = _new_drivers(manifest, args)
     uploaded = 0
-    for driver in targets:
+    for driver in drivers:
         raw = (args.artifacts / _artifact_filename(driver)).read_bytes()
         if hashlib.sha256(raw).hexdigest() != driver["sha256"] or len(raw) != driver["size_bytes"]:
             raise RepositoryError(f"{driver['id']}: local artifact does not match the manifest")
         release = github.ensure_release(driver, manifest["repository"])
         uploaded += github.upload(release, _artifact_filename(driver), raw)
-    return {"current": len(targets), "uploaded": uploaded, "writes": github.writes}
+    return {"new": len(drivers), "uploaded": uploaded, "writes": github.writes}
 
 
 def command_verify_remote(args: argparse.Namespace) -> dict[str, Any]:
     manifest = _load(args.manifest, args.key_id)
-    drivers = manifest["drivers"]
+    drivers = _new_drivers(manifest, args)
     if args.require_version_urls:
         for driver in manifest["drivers"]:
             if driver["url"] != version_release_url(manifest["repository"], driver):
@@ -282,11 +287,7 @@ def command_verify_remote(args: argparse.Namespace) -> dict[str, Any]:
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(fetch, drivers))
-    per_version = sum(
-        1 for driver in drivers
-        if driver["url"] == version_release_url(manifest["repository"], driver)
-    )
-    return {"verified": len(drivers), "per_version_urls": per_version}
+    return {"verified": len(drivers)}
 
 
 def _token() -> str:
@@ -308,6 +309,9 @@ def _parser() -> argparse.ArgumentParser:
 
     for command in (ensure, verify):
         command.add_argument("--key-id", required=True)
+        command.add_argument(
+            "--previous-manifest", type=Path, help="skip current artifacts it already names"
+        )
     return parser
 
 

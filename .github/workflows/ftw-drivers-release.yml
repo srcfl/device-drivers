@@ -167,6 +167,7 @@ jobs:
           # so that upload is required and comes first.
           uv run --no-sync python tools/ftw_version_releases.py ensure \
             --manifest "${FTW_DRIVER_CANDIDATE_DIR}/manifest.json" \
+            --previous-manifest "${FTW_DRIVER_PREVIOUS_MANIFEST}" \
             --artifacts "${FTW_DRIVER_CANDIDATE_DIR}" \
             --key-id "${FTW_DRIVER_KEY_ID}"
           artifacts=("${FTW_DRIVER_CANDIDATE_DIR}"/driver-*.lua)
@@ -198,11 +199,12 @@ jobs:
               count=$((count + 1))
             fi
           done
-          # Every current URL the new manifest names must serve the signed
-          # bytes before the manifest goes live. History URLs come unchanged
-          # from the previous manifest, which checked them when they were new.
+          # Every URL that is new since the previous manifest must serve the
+          # signed bytes before the manifest goes live. The others were checked
+          # when they were new, and the stable run checks every current one.
           uv run --no-sync python tools/ftw_version_releases.py verify-remote \
             --manifest "${FTW_DRIVER_CANDIDATE_DIR}/manifest.json" \
+            --previous-manifest "${FTW_DRIVER_PREVIOUS_MANIFEST}" \
             --require-version-urls \
             --key-id "${FTW_DRIVER_KEY_ID}"
           gh release upload "${TAG}" "${FTW_DRIVER_CANDIDATE_DIR}/manifest.payload.json" --repo "${GITHUB_REPOSITORY}" --clobber

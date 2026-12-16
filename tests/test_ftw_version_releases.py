@@ -147,7 +147,7 @@ def test_verify_remote_waits_for_a_new_upload_to_appear(
     )
     args = argparse.Namespace(
         manifest=output / "manifest.json", key_id=KEY_ID,
-        require_version_urls=True, artifacts=None,
+        previous_manifest=None, require_version_urls=True, artifacts=None,
     )
     report = ftw_version_releases.command_verify_remote(args)
     assert report["verified"] == len(manifest["drivers"])
@@ -195,7 +195,10 @@ def test_ensure_uploads_without_asking_the_public_url_first(
     monkeypatch.setattr(ftw_version_releases, "urlopen", public)
     monkeypatch.setattr(ftw_version_releases, "GitHub", FakeGitHub)
     report = ftw_version_releases.command_ensure(
-        argparse.Namespace(manifest=output / "manifest.json", artifacts=output, key_id=KEY_ID)
+        argparse.Namespace(
+            manifest=output / "manifest.json", previous_manifest=None,
+            artifacts=output, key_id=KEY_ID,
+        )
     )
     assert report["uploaded"] == len(manifest["drivers"])
     assert all(event.startswith("upload ") for event in events)
@@ -214,3 +217,44 @@ def test_upload_skips_only_a_complete_asset(monkeypatch) -> None:
         with pytest.raises(RepositoryError, match="a.lua"):
             github.upload({"id": 1, "assets": [broken]}, "a.lua", b"abc")
     assert posted == []
+
+
+def test_a_publication_touches_only_the_files_it_adds(
+    tmp_path: Path, keypair: tuple[str, str], monkeypatch
+) -> None:
+    manifest, output = build(tmp_path, keypair, version_releases=True)
+    new = manifest["drivers"][3]
+    before = copy.deepcopy(manifest)
+    del before["drivers"][3]
+    previous = tmp_path / "previous.json"
+    write_signed_manifest(previous, before, keypair)
+    monkeypatch.setenv("FTW_DRIVER_SIGNING_PUBLIC_KEY", keypair[1])
+    touched: list[str] = []
+
+    class FakeGitHub:
+        writes = 0
+
+        def __init__(self, repo: str, token: str) -> None:
+            pass
+
+        def ensure_release(self, driver, repository):
+            touched.append(driver["id"])
+            return {"id": 1, "assets": []}
+
+        def upload(self, release, name, raw):
+            return True
+
+    def fake_urlopen(request, timeout=0):
+        touched.append(request.full_url)
+        return _Body((output / request.full_url.rsplit("/", 1)[1]).read_bytes())
+
+    monkeypatch.setattr(ftw_version_releases, "GitHub", FakeGitHub)
+    monkeypatch.setattr(ftw_version_releases, "urlopen", fake_urlopen)
+    args = argparse.Namespace(
+        manifest=output / "manifest.json", previous_manifest=previous, key_id=KEY_ID,
+        artifacts=output, require_version_urls=True,
+    )
+    ftw_version_releases.command_ensure(args)
+    args.artifacts = None
+    ftw_version_releases.command_verify_remote(args)
+    assert touched == [new["id"], new["url"]]
