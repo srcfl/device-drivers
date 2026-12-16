@@ -92,9 +92,9 @@ tested_devices:
     notes: "Smart plug with energy metering"
     min_driver_version: "1.1.0"
 min_host_version: "2.1.0"
-size_bytes: 8653
+size_bytes: 8608
 dkb_id: ""
-sha256: "2a280c13da7959bcd1fe233c09fb5ada1daf4de0579cd28ac7af026ad05bed7c"
+sha256: "810353146f47641df67f298cc5925d55819788a307beb488986030c03014f033"
 signature: ""
 
 bytecode_sha256: ""

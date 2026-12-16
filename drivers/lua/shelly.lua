@@ -97,10 +97,8 @@ local function detect_by_probing()
     return nil, 0
 end
 
--- A field the reply does not carry stays out of the meter reading: Core
+-- An energy counter's total in Wh, or nil when the reply has none: Core
 -- takes a counter sent as 0 for a real one.
-
--- An energy counter's total in Wh, or nil.
 local function counter(energy)
     if type(energy) ~= "table" then return nil end
     return energy.total

@@ -637,8 +637,8 @@ drivers:
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 8653
-    sha256: "2a280c13da7959bcd1fe233c09fb5ada1daf4de0579cd28ac7af026ad05bed7c"
+    size_bytes: 8608
+    sha256: "810353146f47641df67f298cc5925d55819788a307beb488986030c03014f033"
   - name: "siemens_pac"
     version: "1.0.6"
     tier: community
