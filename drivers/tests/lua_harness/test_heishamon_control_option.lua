@@ -7,7 +7,7 @@ host.mqtt_publish = function(topic, payload)
     return nil
 end
 
-local SET = "panasonic_heat_pump/set/Z1_Heat_Request_Temp"
+local SET = "panasonic_heat_pump/commands/SetZ1HeatRequestTemperature"
 
 local function publishes()
     local out = {}

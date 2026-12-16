@@ -4,7 +4,7 @@
 --
 -- Heishamon communicates over MQTT using topic prefix panasonic_heat_pump/
 -- Read topics:  panasonic_heat_pump/main/TOP<n>
--- Write topics: panasonic_heat_pump/set/<name>
+-- Write topics: panasonic_heat_pump/commands/<name>
 --
 -- This driver controls Zone 1 heat curve offset (Z1_Heat_Request_Temp)
 -- in the range -3..+3 °C relative to the configured heat curve.
@@ -94,7 +94,10 @@ local STALE_AFTER_MS = 60000
 -- True once FTW has sent an offset since this driver started. Default mode
 -- and cleanup reset only what FTW wrote, so an offset the owner sets from
 -- Home Assistant or the pump survives restarts and watchdog trips.
-local ftw_wrote_offset = false
+local ftw_wrote_offset     = false
+local last_written_offset  = nil
+local last_write_ts        = 0
+local min_write_interval_s = 600
 
 -- Config (overridable via config.yaml)
 local base_topic   = "panasonic_heat_pump"
@@ -128,7 +131,14 @@ function driver_init(config)
         if config.safe_offset then safe_offset = tonumber(config.safe_offset) or  0   end
         if config.power_topic then power_topic = config.power_topic                   end
         if config.control ~= nil then control = control_enabled(config.control)       end
+        if config.min_write_interval_s ~= nil then
+            local v = tonumber(config.min_write_interval_s)
+            if v ~= nil and v >= 0 then min_write_interval_s = v end
+        end
     end
+    ftw_wrote_offset    = false
+    last_written_offset = nil
+    last_write_ts       = 0
 
     -- Subscribe broadly to all Heishamon topics
     local err = host.mqtt_subscribe(base_topic .. "/#")
@@ -218,20 +228,38 @@ end
 -- Control
 ----------------------------------------------------------------------------
 
-local function apply_offset(offset)
+local function apply_offset(offset, force)
     -- Clamp to valid range
     if offset < min_offset then offset = min_offset end
     if offset > max_offset then offset = max_offset end
     offset = math.floor(offset + 0.5)  -- round to nearest integer
 
-    local topic   = base_topic .. "/set/Z1_Heat_Request_Temp"
+    -- Skip no-op writes to avoid unnecessary EEPROM wear on the heat pump.
+    if not force then
+        if (z1_offset ~= nil and z1_offset == offset) or (z1_offset == nil and last_written_offset == offset) then
+            host.log("debug", "Heishamon: SetZ1HeatRequestTemperature already " .. tostring(offset) .. ", skipping write")
+            return true
+        end
+        local now = host.millis()
+        if min_write_interval_s > 0 and last_write_ts > 0 and (now - last_write_ts) < (min_write_interval_s * 1000) then
+            host.log("warn", "Heishamon: skipping SetZ1HeatRequestTemperature write (min_write_interval_s=" .. tostring(min_write_interval_s) .. ")")
+            return false
+        end
+        -- Mark before publishing: a failed publish may still have reached
+        -- the broker, and a needless reset is the old, safe behaviour.
+        ftw_wrote_offset = true
+    end
+
+    local topic   = base_topic .. "/commands/SetZ1HeatRequestTemperature"
     local payload = tostring(offset)
     local err = host.mqtt_publish(topic, payload)
     if err then
         host.log("warn", "Heishamon: publish to " .. topic .. " failed: " .. tostring(err))
         return false
     end
-    host.log("info", "Heishamon: Z1_Heat_Request_Temp → " .. payload)
+    last_written_offset = offset
+    last_write_ts = host.millis()
+    host.log("info", "Heishamon: SetZ1HeatRequestTemperature → " .. payload)
     return true
 end
 
@@ -246,10 +274,7 @@ function driver_command(action, _power_w, cmd)
             host.log("warn", "Heishamon: set_heat_curve_offset missing value in cmd")
             return false
         end
-        -- Mark before publishing: a failed publish may still have reached
-        -- the broker, and a needless reset is the old, safe behaviour.
-        ftw_wrote_offset = true
-        return apply_offset(offset)
+        return apply_offset(offset, false)
     end
 
     host.log("debug", "Heishamon: ignoring unsupported action=" .. tostring(action))
@@ -266,7 +291,7 @@ local function release_offset(reason)
         return
     end
     host.log("info", "Heishamon: " .. reason .. " — resetting offset to " .. tostring(safe_offset))
-    if apply_offset(safe_offset) then
+    if apply_offset(safe_offset, true) then
         ftw_wrote_offset = false
     end
 end
