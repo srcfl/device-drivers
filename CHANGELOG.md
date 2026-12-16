@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### ferroamp_modbus 2.2.4: the largest float is not a reading
+
+A register that holds float32's largest value, 3.4e38, has no value. The driver
+looked for infinity after it had multiplied by 1000, which finds it only where
+Lua numbers are 32-bit floats, as in the test build. FTW's numbers are 64-bit,
+so there the meter read 3.4e41 W. Voltage, current, frequency and state of
+charge, which the driver does not multiply by 1000, went out wrong on both. The
+driver now refuses every raw float from 2^40 up, before it scales. A test found
+this, not a report from a site. Not run on hardware.
+
 ### acuvim 0.4.6: reads the meter in FTW
 
 The driver called `host.decode_f32_be`, which FTW does not have, so every poll

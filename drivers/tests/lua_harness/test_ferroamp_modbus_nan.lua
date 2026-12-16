@@ -17,7 +17,8 @@ end
 local NAN = { 0x0000, 0x7FC0 }
 local INF = { 0x0000, 0x7F80 }
 local NEG_INF = { 0x0000, 0xFF80 }
-local MAX = { 0xFFFF, 0x7F7F }   -- float32's largest finite value
+local MAX = { 0xFFFF, 0x7F7F }   -- float32's largest finite value, 3.4e38
+local NEG_MAX = { 0xFFFF, 0xFF7F }
 
 -- Floats at slot offsets 0, 4, 8 of a block: { lo, hi, 0, 0, lo, hi, ... }.
 local function slots(...)
@@ -113,12 +114,32 @@ elseif scenario == "nan_battery" then
     absent("battery.w", battery.w)
     want("battery.charge_wh", battery.charge_wh, 12000)
 
-elseif scenario == "largest_float_scaled" then
-    -- float32's largest value times 1000 is infinite where Lua numbers are
-    -- 32-bit floats, as in this harness (docs/WRITING-A-DRIVER.md, "Numbers").
+elseif scenario == "largest_float" then
+    -- The largest float times 1000 is infinite only where Lua numbers are
+    -- 32-bit floats (docs/WRITING-A-DRIVER.md, "Numbers"), so the raw value
+    -- has to be refused. The voltage and the SoC are not scaled by 1000.
     input[3100] = MAX
-    local meter = poll()
+    input[2032] = slots(MAX, f32(229), f32(230))
+    input[5064] = NEG_MAX
+    input[6016] = MAX
+    local meter, pv, battery = poll()
     if meter then fail("emitted a meter reading with w = " .. tostring(meter.w)) end
+    absent("meter_l1_v", metric("meter_l1_v"))
+    absent("meter_l1_w", metric("meter_l1_w"))
+    want("pv.w", pv.w, -3400)
+    absent("pv.lifetime_wh", pv.lifetime_wh)
+    absent("battery.soc", battery.soc)
+    want("battery.w", battery.w, 800)
+
+elseif scenario == "largest_float_negative" then
+    input[3100] = NEG_MAX
+    input[5100] = NEG_MAX
+    input[6100] = NEG_MAX
+    local meter, pv, battery = poll()
+    if meter then fail("emitted a meter reading with w = " .. tostring(meter.w)) end
+    if pv then fail("emitted a PV reading with w = " .. tostring(pv.w)) end
+    absent("battery.w", battery.w)
+    want("battery.soc", battery.soc, 0.64)
 
 elseif scenario == "real_zero_kept" then
     -- 0.0 is a reading, not a sentinel.
