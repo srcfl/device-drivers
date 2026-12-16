@@ -11,11 +11,22 @@ local function decode_u64(w1, w2, w3, w4)
     return ((w1 * 65536 + w2) * 65536 + w3) * 65536 + w4
 end
 
+-- FTW returns an error string from a refused write and never raises.
+local function landed(err, addr, val)
+    if err == nil or err == "" then return true end
+    host.log("warn", string.format("ATMOCE: write %d=%d failed: %s", addr, val, tostring(err)))
+    return false
+end
+
+local function write(addr, val)
+    return landed(host.write(addr, val), addr, val)
+end
+
 local function write_u32(addr, val)
     val = math.floor(math.abs(val))
     local hi = math.floor(val / 65536)
     local lo = val % 65536
-    host.write_registers(addr, {hi, lo})
+    return landed(host.write_registers(addr, {hi, lo}), addr, val)
 end
 
 ----------------------------------------------------------------------------
@@ -240,45 +251,54 @@ function driver_poll()
     return interval
 end
 
+-- driver_default_mode is what Core believes: true (or nothing) means stood
+-- down, false keeps control blocked and Core retrying. Once FTW has commanded
+-- the gateway in this run, a refused stand-down is false. A gateway FTW never
+-- commanded has nothing of FTW's to hand back, so a refusal reports held.
+-- Either way the stand-down is written at most once a minute.
+local STAND_DOWN_RETRY_MS = 60000
+local commanded = false
+local stand_down_try_ms = nil
+
 function driver_command(action, power_w, cmd)
+    commanded = true
+    stand_down_try_ms = nil
     if action == "init" then
         -- Enable remote communication control
-        host.write(60301, 1)
-        return true
+        return write(60301, 1)
     elseif action == "battery" then
         if power_w > 0 then
             -- Forced charging
-            host.write(60310, 0)
-            write_u32(60314, power_w)
+            return write(60310, 0) and write_u32(60314, power_w)
         elseif power_w < 0 then
             -- Forced discharging
-            host.write(60310, 1)
-            write_u32(60314, math.abs(power_w))
-        else
-            -- Exit forced mode
-            host.write(60310, 2)
+            return write(60310, 1) and write_u32(60314, math.abs(power_w))
         end
-        return true
+        -- Exit forced mode
+        return write(60310, 2)
     elseif action == "curtail" then
         -- Force charge to absorb excess PV
-        host.write(60310, 0)
-        write_u32(60314, math.abs(power_w))
-        return true
+        return write(60310, 0) and write_u32(60314, math.abs(power_w))
     elseif action == "curtail_disable" then
-        host.write(60310, 2)
-        return true
+        return write(60310, 2)
     elseif action == "deinit" then
         -- Exit forced mode and return to local control
-        host.write(60310, 2)
-        host.write(60301, 0)
-        return true
+        return write(60310, 2) and write(60301, 0)
     end
     return false
 end
 
 function driver_default_mode()
-    host.write(60310, 2)
-    host.write(60301, 0)
+    local now = host.millis()
+    if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
+        return not commanded
+    end
+    stand_down_try_ms = now
+    if write(60310, 2) and write(60301, 0) then
+        commanded = false
+        return true
+    end
+    return not commanded
 end
 
 function driver_cleanup()

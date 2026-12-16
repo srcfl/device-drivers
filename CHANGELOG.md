@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### atmoce 1.1.3: a refused write is reported
+
+The driver returned true from every command, whether or not the gateway took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused stand-down it stopped retrying while the
+battery was still forced.
+
+Each command now checks every write, stops at the first refusal and returns
+false. Once FTW has commanded the gateway in this run, a refused stand-down
+returns false and is tried again at most once a minute. A gateway FTW never
+commanded reports held, and its stand-down is no longer rewritten on every
+call. Covered by the Lua harness; not run on hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,
