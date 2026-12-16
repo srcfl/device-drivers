@@ -234,4 +234,21 @@ assert(driver_poll() == 60000, "a busy answer did not end the plug-in reads")
 -- Before init the command is refused.
 driver_cleanup()
 assert(driver_command("plug_in") == false)
-print("Tesla BLE recovery: cold boot, source age, errors, restart budget, wake-only refresh, cable, place and plug-in read pass")
+-- charge_start: an HTTP 200 whose body says the car refused is a refusal.
+-- A car that already charges is where the command would put it.
+for _, case in ipairs({
+  {{response={result=true}}, true},
+  {{response={result=false, reason="disconnected"}}, false},
+  {{result=true, response={result=false}}, false},
+  {{response={result=false, reason="is_charging"}}, true},
+}) do
+  load(true)
+  function host.http_post(url)
+    posts[#posts+1] = url
+    return host.json_encode(case[1])
+  end
+  assert(driver_command("charge_start") == case[2],
+    "charge_start with " .. host.json_encode(case[1]))
+end
+host.http_post = good_post
+print("Tesla BLE recovery: cold boot, source age, errors, restart budget, wake-only refresh, cable, place, plug-in read and charge_start result pass")

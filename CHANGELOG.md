@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### tesla_vehicle 0.4.1: a refused charge start is reported as refused
+
+The proxy answers a refused command with HTTP 200 and `result: false` in the
+body. `charge_start` ignored the body and told Core the start was accepted. It
+now returns false and logs the reason, except `is_charging`, which means the
+car already charges. Covered by the Lua harness; not run against a car.
+
 ### tibber 1.1.4: daily totals are not lifetime counters
 
 The driver sent `accumulatedConsumption` and `accumulatedProduction` as the
