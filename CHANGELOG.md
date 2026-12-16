@@ -69,11 +69,12 @@ offered either driver as the meter for the whole home. Both now send PV only.
 was never the grid. Until then FTW stops steering batteries and chargers.
 
 They also sent 0 for what no inverter had given. `opendtu` now sends nothing
-while no inverter answers, as at night, and leaves out the lifetime total
-unless every inverter gave its own. `opendtu_mqtt` leaves out the total and the
-first input's voltage and current until they have arrived, and no longer sends
-a second input it never read. Grid frequency and AC voltage move to the metrics
-`grid_hz` and `inverter_ac_v`.
+while no inverter answers, so FTW shows it as offline every night. An owner who
+has turned on the notice for an offline driver gets one each evening. The
+driver leaves out the lifetime total unless every inverter gave its own.
+`opendtu_mqtt` leaves out the total and the first input's voltage and current
+until they have arrived, and no longer sends a second input it never read. Grid
+frequency and AC voltage move to the metrics `grid_hz` and `inverter_ac_v`.
 
 Covered by the Lua harness; not tried on hardware.
 
