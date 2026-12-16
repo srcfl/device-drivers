@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### solaredge 2.2.0: grid power comes from the meter
+
+The driver read total grid power from register 40100. That is the inverter's
+own DC power, so FTW saw an export the size of the solar production, whatever
+the house did. It also read it on inverters without a meter.
+
+Total power now comes from 40206, next to the phase powers the driver already
+read, with the scale factor at 40210. `pixii` reads the same SunSpec meter
+block, with total power at the same distance from its start.
+
+The driver first checks that register 40188 names a SunSpec meter model (201
+to 204). If it does not, the driver sends no meter: no total, no phases and no
+energy. Some SolarEdge firmware puts the meter at another address; FTW then
+shows no meter for such an inverter, where it showed a wrong one before.
+
+An owner who uses this driver as site meter will see a different grid power.
+
+Covered by the Lua harness; not tried on hardware, and not checked against
+SolarEdge's own register list. Compare it with the utility meter, import and
+export, before relying on it.
+
 ### fronius_api 1.0.3: no grid reading without a meter
 
 The Solar API gives null for grid power when the inverter has no Fronius Smart

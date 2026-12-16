@@ -206,7 +206,7 @@ local function setup_modbus_data(driver_name)
     ---------------------------------------------------------------------------
     local sf_addrs = {
         -- SolarEdge
-        40084, 40086, 40095, 40101, 40106, 40123, 40124,
+        40084, 40086, 40095, 40106, 40123, 40124,
         40194, 40203, 40210, 40242,
         -- Fronius SunSpec
         40135, 40265, 40266, 40331, 40335, 40337, 40338,
@@ -217,6 +217,9 @@ local function setup_modbus_data(driver_name)
         holding[a] = 0
         input[a]   = 0
     end
+
+    -- SolarEdge: the meter block names its SunSpec model at 40188
+    input[40188] = 203
 
     -- Fronius SunSpec SoC: reg 40321, SF at 40335 (=0), formula = scale(val, 0) / 100
     -- With SF=0, val stays as-is. Set to 50 => 50 / 100 = 0.50

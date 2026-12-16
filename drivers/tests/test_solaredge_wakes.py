@@ -38,7 +38,10 @@ SITE = {
     40085: 5001, 40086: SF_MINUS_2,      # 50.01 Hz
     40140: 850, 40141: 3900,             # MPPT1 raw
     40123: SF_MINUS_2, 40124: SF_MINUS_1,  # 8.50 A, 390.0 V
-    40100: 12000, 40101: SF_MINUS_1,     # meter 1200.0 W out → -1200 W
+    40100: 3300, 40101: 0,               # the inverter's own DC power, 3300 W
+    40188: 203,                          # SunSpec model 203: a meter
+    40206: 12000, 40210: SF_MINUS_1,     # meter 1200.0 W out → -1200 W
+    40207: 6000, 40208: 4000, 40209: 2000,
     40196: 2301, 40197: 2302, 40198: 2303, 40203: SF_MINUS_1,
 }
 
@@ -144,7 +147,8 @@ report("late")
 
 
 @pytest.mark.parametrize("failed, kind", [(40083, "pv"), (40084, "pv"),
-                                           (40100, "meter"), (40101, "meter")])
+                                           (40188, "meter"),
+                                           (40206, "meter"), (40210, "meter")])
 def test_solaredge_stream_left_out_when_its_power_does_not_answer(
         failed: int, kind: str) -> None:
     out = run(f'''
@@ -176,3 +180,52 @@ report("p")
         assert f"p.{key}" not in out, key
     assert float(out["p.pv.w"]) == pytest.approx(-3150.0)
     assert float(out["p.meter.w"]) == pytest.approx(-1200.0)
+
+
+def test_solaredge_grid_power_is_the_meters_not_the_inverters() -> None:
+    # 40100 is DC power in the inverter's own block. Sent as grid power it
+    # read as an export the size of the solar production.
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''')
+    phases = [float(out[f"p.meter.l{n}_w"]) for n in (1, 2, 3)]
+    assert phases == pytest.approx([-600.0, -400.0, -200.0])
+    assert float(out["p.meter.w"]) == pytest.approx(sum(phases))
+
+
+@pytest.mark.parametrize("model", [0, 1, 160, 0xFFFF])
+def test_solaredge_without_a_meter_sends_no_grid_power(model: int) -> None:
+    out = run('''
+driver_init({})
+poll(2)
+report("p")
+''', {40188: model})
+    assert out["p.meter.count"] == "0"
+    assert not [key for key in out if key.startswith("p.metric.meter_")]
+    assert float(out["p.pv.w"]) == pytest.approx(-3150.0)
+
+
+def test_solaredge_meter_fitted_later_is_read_with_its_own_scale() -> None:
+    out = run(f'''
+host._modbus_registers.input[40210] = 0
+driver_init({{}})
+poll(2)
+report("without")
+host._modbus_registers.input[40188] = 203
+host._modbus_registers.input[40210] = {SF_MINUS_1}
+poll(1)
+report("with")
+''', {40188: 0})
+    assert out["without.meter.count"] == "0"
+    assert float(out["with.meter.w"]) == pytest.approx(-1200.0)
+
+
+def test_solaredge_meter_power_not_implemented_is_left_out() -> None:
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''', {40206: 0x8000})
+    assert out["p.meter.count"] == "0"

@@ -695,14 +695,14 @@ drivers:
     size_bytes: 13123
     sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
   - name: "solaredge"
-    version: "2.1.2"
+    version: "2.2.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter, pv]
     control: true
-    size_bytes: 22947
-    sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
+    size_bytes: 24242
+    sha256: "e81e99bf8f0a3483b4d9169cdb7dba3a7c3cc7eb74b31d233306c78f82725612"
   - name: "solaredge_legacy"
     version: "0.3.5"
     tier: core
