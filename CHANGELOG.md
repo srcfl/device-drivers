@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### etrel 1.1.3: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.4. Charging power or session energy
+that held float32's largest value went out as 3.4e41 W or Wh in FTW, and a phase
+current or the charger's limit as 3.4e38 A. The driver now leaves out every raw
+float from 2^40 up. Covered by the Lua harness with both number types; not run
+on hardware.
+
 ### sdm630 2.0.3: a float without a value is left out, not sent as 0
 
 A register that held NaN or infinity went out as 0, and a 0 W meter looks like

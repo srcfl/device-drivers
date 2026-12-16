@@ -13,7 +13,7 @@ import pytest
 
 from conftest import LUAS, REPO_ROOT
 
-DRIVERS = ["acuvim", "carlo_gavazzi", "chint", "circutor", "sdm630"]
+DRIVERS = ["acuvim", "carlo_gavazzi", "chint", "circutor", "etrel", "sdm630"]
 
 
 @pytest.mark.parametrize("lua", LUAS)

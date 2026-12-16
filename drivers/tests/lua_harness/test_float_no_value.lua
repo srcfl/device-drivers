@@ -46,6 +46,12 @@ local DEVICES = {
         others = { [0] = "L1_V", [6] = "L1_A", [36] = "Hz",
                    [40] = "total_import_Wh", [42] = "total_export_Wh" },
     },
+    etrel = {
+        kind = "input", stream = "ev", power = 26, power_field = "w",
+        keeps_reading_without_power = true,
+        scale = { w = 1000, session_wh = 1000 },
+        others = { [4] = "max_a", [8] = "l1_v", [14] = "l1_a", [30] = "session_wh" },
+    },
     sdm630 = {
         kind = "input", stream = "meter", power = 0x34, scale = KWH,
         others = { [0x00] = "L1_V", [0x06] = "L1_A", [0x0C] = "L1_W", [0x46] = "Hz",
