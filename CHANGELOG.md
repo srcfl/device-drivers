@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### wiser_room 0.2.0: a timed setpoint
+
+`set_setpoint` puts a 30 minute override on the room. The hub drops it by
+itself, so a room goes back to its own setpoint or schedule if FTW stops. A
+release drops it at once, and only if this driver put it there. The room's own
+setpoint and schedule are never written. The host refuses the write without
+`allow_write: true`, and the driver then only reads, as before.
+
+The override was tried on one Wiser Hub R gen 2 (firmware 4.50.4). The release
+is covered by the Lua harness only.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

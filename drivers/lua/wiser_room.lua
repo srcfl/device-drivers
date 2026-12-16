@@ -1,5 +1,5 @@
 -- Schneider Electric / Drayton Wiser heating hub, one room per driver
--- instance — local HTTPS API, read-only, for FTW's thermal twin.
+-- instance — local HTTPS API, for FTW's thermal twin and heat control.
 --
 -- Why one room per instance: the thermal twin reads one heat input
 -- (`hp_power_w`) per driver. Three rooms in one driver would all be given
@@ -24,7 +24,12 @@
 -- the air and the floor of the room as two separate twins. Which of them
 -- judges a control is the owner's choice and is made later, not here.
 --
--- Control: none. Setpoints are the base level's job and are not written.
+-- Control: set_setpoint puts a Manual override on the room, which the hub
+-- drops by itself after OVERRIDE_MIN minutes, so a lost link ends in the
+-- room's own setpoint or schedule. A release drops it at once, and only when
+-- this driver put it there: an override from the app or a boost is left
+-- alone. The room's own setpoint and schedule are never written. Without
+-- allow_write the host refuses the write and the driver only reads.
 --
 -- Config (config.yaml):
 --   drivers:
@@ -39,6 +44,7 @@
 --         http:
 --           allowed_hosts: ["<hub-ip>"]
 --           tls_pin_sha256: "<64-hex-char certificate fingerprint>"
+--           allow_write: true             # only for set_setpoint
 --
 -- SOURCE
 --   Schneider publishes no document for the hub's local API. The fields
@@ -56,17 +62,27 @@ DRIVER = {
   id           = "wiser_room",
   name         = "Wiser heating hub, one room",
   manufacturer = "Schneider Electric",
-  version      = "0.1.0",
+  version      = "0.2.0",
   protocols    = { "http" },
   capabilities = { "apicreds" },
-  read_only    = true,
-  description  = "One room of a Schneider Electric / Drayton Wiser heating hub via its local HTTPS API. Read-only: air and floor temperature, setpoint, heat demand and an estimated heat input, for the thermal twin.",
+  description  = "One room of a Schneider Electric / Drayton Wiser heating hub via its local HTTPS API. Air and floor temperature, setpoint, heat demand and an estimated heat input, for the thermal twin, and a timed setpoint override.",
   homepage     = "https://www.se.com/ww/en/product-range/65635-wiser-heating/",
   authors      = { "hannesb90", "Claude (Anthropic)" },
   tested_models = { "Wiser Hub R gen 2 (WT704R1B30S4)" },
   verification_status = "experimental",
-  verification_notes  = "Checked against one Wiser Hub R gen 2 (WT704R1B30S4, firmware 4.50.4) with three Renova CFMT floor thermostats on 2026-11-16, then run as three FTW driver instances, one per room, since 2026-11-16. Heat input is estimated from the hub's demand, not measured.",
+  verification_notes  = "Checked against one Wiser Hub R gen 2 (WT704R1B30S4, firmware 4.50.4) with three Renova CFMT floor thermostats on 2026-11-16, then run as three FTW driver instances, one per room, since 2026-11-16. The override was tried on that hub: it ends on a quarter hour and the room returns to its own setpoint. This driver's release is tested in the harness only. Heat input is estimated from the hub's demand, not measured.",
   config_secrets = { "secret" },
+  controls = {
+    {
+      id       = "set_setpoint",
+      label    = "Room setpoint (30 minute override)",
+      evidence = "write_ack",
+      release_alone = true,
+      asset = "space_heat", strategy = "setpoint", zone = "air",
+      min_interval_s = 300, device_hold_max_s = 1800,
+      input    = { type = "number", min = 5, max = 30, step = 0.5, unit = "°C" },
+    },
+  },
   sensors = {
     { metric = "room_temp_c",  asset = "space_heat" },
     { metric = "floor_temp_c", asset = "space_heat" },
@@ -89,7 +105,12 @@ local function next_poll(ms)
     return ms
 end
 
+-- How long the hub keeps an override. device_hold_max_s above is the same.
+local OVERRIDE_MIN = 30
+
 local url      = nil
+local room_url = nil
+local ours     = false -- the override in force is this driver's
 local headers  = nil
 local room_id  = nil
 local power_w  = nil
@@ -128,6 +149,7 @@ function driver_init(config)
     room_id = tonumber(config.room)
     power_w = tonumber(config.power_w)
     if power_w ~= nil and power_w <= 0 then power_w = nil end
+    if url and room_id then room_url = string.format("%sRoom/%d", url, room_id) end
     if not url then host.log("warn", "Wiser room: no host configured") end
     if not headers then host.log("warn", "Wiser room: no secret configured") end
     if not room_id then host.log("warn", "Wiser room: no room id configured") end
@@ -219,5 +241,38 @@ function driver_poll()
     return next_poll(POLL_MS)
 end
 
+local function override(o)
+    if not room_url or not headers then return false end
+    local h = { SECRET = headers.SECRET, Accept = "application/json", ["Content-Type"] = "application/json" }
+    local ok, body, err = pcall(host.http_patch, room_url, host.json_encode({ RequestOverride = o }), h)
+    if ok and body ~= nil then return true end
+    host.log("warn", "Wiser room " .. room_id .. ": override not written: " .. tostring(ok and err or body))
+    return false
+end
+
+local function release()
+    if not ours then return true end
+    if not override({ Type = "None" }) then return false end
+    ours = false
+    return true
+end
+
+-- cmd.value is the wanted temperature in °C, rounded to the hub's half degree.
+function driver_command(action, _power_w, cmd)
+    if action ~= "set_setpoint" or not cmd then return false end
+    if cmd.release == true then return release() end
+    local v = tonumber(cmd.value)
+    if v == nil or v ~= v or v < 5 or v > 30 then return false end
+    -- The hub may have taken it although no answer came, so it is this
+    -- driver's to drop either way.
+    ours = true
+    return override({ Type = "Manual", SetPoint = math.floor(v * 2 + 0.5) * 5, DurationMinutes = OVERRIDE_MIN })
+end
+
+function driver_default_mode()
+    return release()
+end
+
 function driver_cleanup()
+    release()
 end

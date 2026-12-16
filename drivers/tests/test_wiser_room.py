@@ -22,3 +22,15 @@ def test_wiser_room_decodes_hub_domain():
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS" in result.stdout
+
+
+def test_wiser_room_override_is_set_and_dropped():
+    result = subprocess.run(
+        [str(LUA), "drivers/tests/lua_harness/test_wiser_room_control.lua"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS" in result.stdout
