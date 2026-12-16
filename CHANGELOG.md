@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### acuvim 0.4.6: reads the meter in FTW
+
+The driver called `host.decode_f32_be`, which FTW does not have, so every poll
+there ended in an error and no reading went out. The test host has the function
+and hid this. The driver now decodes its own floats. A float that holds no
+value (NaN, infinity or anything from 2^40 up) is left out, and without total
+power there is no meter reading. Covered by the Lua harness with the functions
+FTW lacks taken away; not run on hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

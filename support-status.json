@@ -128,7 +128,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.4.5",
+      "catalog_version": "0.4.6",
       "driver_id": "acuvim",
       "targets": {
         "blixt-l1": {

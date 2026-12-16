@@ -16,8 +16,8 @@ Catalog source is not proof that a target can install or run a driver.
 | abb_terra | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | acrel | 1.0.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | acrel | 1.0.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| acuvim | 0.4.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| acuvim | 0.4.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| acuvim | 0.4.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| acuvim | 0.4.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | alfen | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | alfen | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | alphaess | 1.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |

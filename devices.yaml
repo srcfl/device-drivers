@@ -67,7 +67,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "acuvim"
-            version: "0.4.5"
+            version: "0.4.6"
             ders: [meter]
             control: false
         firmware_versions: ""

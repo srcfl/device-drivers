@@ -2,10 +2,41 @@
 
 import os
 import glob
+import shutil
+import subprocess
+
 import pytest
 
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DRIVERS_DIR = os.path.join(os.path.dirname(__file__), "..", "lua")
 MANIFESTS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "manifests")
+
+
+def _lua64():
+    """A Lua with 64-bit numbers, 5.3 or newer (string.pack), or None."""
+    for name in ("lua", "lua5.5", "lua5.4", "lua5.3", "/opt/homebrew/bin/lua"):
+        path = shutil.which(name)
+        if path and subprocess.run(
+            [path, "-e", "assert(string.pack and 3.4e38 * 1000 < math.huge "
+                         "and math.maxinteger > 0x7FFFFFFF)"],
+            capture_output=True, check=False,
+        ).returncode == 0:
+            return path
+    return None
+
+
+_LUA32 = os.path.join(REPO_ROOT, "lua55")
+_LUA64 = _lua64()
+
+# The two number types a driver can meet, for @pytest.mark.parametrize. The
+# repo's own ./lua55 is built with 32-bit numbers; FTW and Blixt L1 have 64-bit
+# ones, so a check that only holds at 32 bits passes here and fails on a box.
+LUAS = [
+    pytest.param(_LUA32, id="32bit", marks=pytest.mark.skipif(
+        not os.path.exists(_LUA32), reason="run make check to build ./lua55")),
+    pytest.param(_LUA64, id="64bit", marks=pytest.mark.skipif(
+        _LUA64 is None, reason="no Lua with 64-bit numbers on this machine")),
+]
 
 
 def valid_ders():
