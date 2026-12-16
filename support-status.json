@@ -65,7 +65,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.7",
+      "catalog_version": "1.0.8",
       "driver_id": "abb_meter",
       "targets": {
         "blixt-l1": {
@@ -1409,7 +1409,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.3",
+      "catalog_version": "1.1.4",
       "driver_id": "shelly",
       "targets": {
         "blixt-l1": {
@@ -1724,7 +1724,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.7.3",
+      "catalog_version": "1.7.4",
       "driver_id": "sungrow",
       "targets": {
         "blixt-l1": {
@@ -1787,7 +1787,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.4.0",
+      "catalog_version": "0.4.1",
       "driver_id": "tesla_vehicle",
       "targets": {
         "blixt-l1": {
@@ -1850,7 +1850,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.3",
+      "catalog_version": "1.1.4",
       "driver_id": "tibber",
       "targets": {
         "blixt-l1": {

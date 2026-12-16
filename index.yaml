@@ -28,14 +28,14 @@ drivers:
     size_bytes: 28654
     sha256: "73a39d15a56ea76cd946017f470a9b705ff19f0214767e69efa96acdd4b9afb2"
   - name: "abb_meter"
-    version: "1.0.7"
+    version: "1.0.8"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 5898
-    sha256: "69380666c184ab133f1ef0648269648ce16c8fe79517d825430908cac9191ff0"
+    size_bytes: 6065
+    sha256: "23ad285c5794f6c851c365fe2849cc2209e25e3ec2b607247dd42e21cda74333"
   - name: "abb_terra"
     version: "1.1.2"
     tier: community
@@ -631,14 +631,14 @@ drivers:
     size_bytes: 5024
     sha256: "d879dd48e0ab6bf42547745659798473267e52bdaa84c93b94b5a6dc9969ac4c"
   - name: "shelly"
-    version: "1.1.3"
+    version: "1.1.4"
     tier: community
     protocol: http
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 11911
-    sha256: "009979b7793817af0590388bd3f8fc05304a2ea73aec6d57c15ee78e54a0d152"
+    size_bytes: 8608
+    sha256: "810353146f47641df67f298cc5925d55819788a307beb488986030c03014f033"
   - name: "siemens_pac"
     version: "1.0.6"
     tier: community
@@ -768,14 +768,14 @@ drivers:
     size_bytes: 21186
     sha256: "c12c86b342e0a7f1dcc52c62835aea1ed9522566af1c80806727d3456da12819"
   - name: "sungrow"
-    version: "1.7.3"
+    version: "1.7.4"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 64358
-    sha256: "55fcbae824cf7712a2a6ec422abb83a535dc5d925aeacaf40f20dfbd173206b7"
+    size_bytes: 64934
+    sha256: "d1d5999ff5ce218d0d28cc0cc9aae0563c7471f00f67e6360a5a974c049da0ee"
   - name: "tesla_cloud"
     version: "0.2.1"
     tier: community
@@ -797,15 +797,15 @@ drivers:
     size_bytes: 30796
     sha256: "8dae294b7370fb6b0439f61bb1e4801ac656f60c7ada6a7cfecd7a1882a302b6"
   - name: "tesla_vehicle"
-    version: "0.4.0"
+    version: "0.4.1"
     tier: core
     protocol: http
     connectivity: local
     setup: [bridge]
     ders: [vehicle]
     control: true
-    size_bytes: 11971
-    sha256: "acbc51ddbe7aec82b748be339b0c4d7bf4814f2e726c2fa0aa4c8fccd2904e0c"
+    size_bytes: 12202
+    sha256: "0cec25ff18f96de11a882e0c664ac8be2b954915304d510650be81d298be472b"
   - name: "tesla_wall_connector"
     version: "0.2.0"
     tier: community
@@ -826,15 +826,15 @@ drivers:
     size_bytes: 19687
     sha256: "2b315f2f2c1d2ecb86a7bfef0f56e30e9b2aec6255e28ff4cbf5112be63c1fc9"
   - name: "tibber"
-    version: "1.1.3"
+    version: "1.1.4"
     tier: core
     protocol: http
     connectivity: cloud
     setup: [vendor_portal]
     ders: [meter]
     control: false
-    size_bytes: 12681
-    sha256: "d3c542f2b0cc78024ddc6e5c0b1eaec838f22c31cca1ef61b5acb3afbb938b90"
+    size_bytes: 12468
+    sha256: "dbdc27e723ebb610ea59b282b3d489c057be0f255ec9aa9bd4c7766250aa13da"
   - name: "vag_vehicle"
     version: "0.3.1"
     tier: community

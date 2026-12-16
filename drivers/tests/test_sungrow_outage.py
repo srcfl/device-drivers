@@ -124,6 +124,57 @@ def test_an_outage_does_not_drop_registers(err: str) -> None:
         f"13000, which signs it, was dropped during the outage")
 
 
+def test_a_dropped_flow_status_read_sends_no_battery_power() -> None:
+    """Battery power is unsigned; 13000 gives the direction. Without it the
+    driver cannot tell a 900 W discharge from a 900 W charge. Core refuses a
+    battery reading without power, so the poll sends none."""
+    out = run_lua('''
+host._modbus_read_fail_addresses[13000] = "modbus transport failure: i/o timeout"
+host._emitted = {}
+driver_poll()
+local emits = host._emitted.battery or {}
+print("BATTERY_W " .. (emits[1] and tostring(emits[1].w) or "none"))
+host._modbus_read_fail_addresses[13000] = nil
+driver_poll()
+emits = host._emitted.battery
+print("AFTER_W " .. tostring(emits[#emits].w))
+''')
+    assert out["BATTERY_W"] == "none", (
+        f"the battery discharges at 900 W but reads {out['BATTERY_W']} on a "
+        f"poll where 13000 did not answer")
+    assert out["AFTER_W"] == "-900", out
+
+
+def test_feed_in_curtail_waits_for_the_battery_direction() -> None:
+    """The feed-in limit is the PV allowance less what the house and the
+    battery take. Without 13000 the driver does not know what they take, so it
+    refuses rather than subtract last poll's figure."""
+    out = run_lua('''
+host._modbus_registers.holding[13086] = {0xAA}
+host._modbus_registers.holding[13073] = {10000}
+host._modbus_registers.input[5016] = {1000, 0}
+driver_init({_supports_pv_curtail = true, pv_curtail_method = "feed_in", feed_in_release_w = 10000})
+local function limit()
+    local reg = host._modbus_registers.holding[13073]
+    return type(reg) == "table" and reg[1] or reg
+end
+driver_poll()
+print("KNOWN " .. tostring(driver_command("curtail", 8000, {})) .. " " .. limit())
+
+host._modbus_registers.input[5016] = {5500, 0}
+host._modbus_read_fail_addresses[13000] = "modbus transport failure: i/o timeout"
+driver_poll()
+print("UNKNOWN " .. tostring(driver_command("curtail", 8000, {})) .. " " .. limit())
+
+host._modbus_read_fail_addresses[13000] = nil
+driver_poll()
+print("AGAIN " .. tostring(driver_command("curtail", 8000, {})) .. " " .. limit())
+''')
+    assert out["KNOWN"] == "true 4600", out     # load 1500 + 900 + 1000
+    assert out["UNKNOWN"] == "false 4600", out  # nothing written
+    assert out["AGAIN"] == "true 100", out      # load 1500 + 900 + 5500
+
+
 def test_an_outage_does_not_drop_the_running_state() -> None:
     """12999 is read on full polls only, so check it across five."""
     out = run_lua(offline(LINK_ERRORS[0], polls=20, defaults=0) + '''

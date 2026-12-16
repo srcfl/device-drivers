@@ -36,7 +36,7 @@ DRIVER = {
   id           = "tibber",
   name         = "Tibber Pulse",
   manufacturer = "Tibber",
-  version      = "1.1.3",
+  version      = "1.1.4",
   protocols    = { "websocket", "http" },
   capabilities = { "meter" },
   read_only    = true,
@@ -188,7 +188,6 @@ local function ws_subscribe()
   local q =
     "subscription($homeId: ID!){liveMeasurement(homeId: $homeId){" ..
     "power powerProduction " ..
-    "accumulatedConsumption accumulatedProduction " ..
     "voltagePhase1 voltagePhase2 voltagePhase3 " ..
     "currentL1 currentL2 currentL3 " ..
     "signalStrength" ..
@@ -226,14 +225,9 @@ local function emit_live(lm)
   if lm.currentL1     then meter.l1_a = tonumber(lm.currentL1)     end
   if lm.currentL2     then meter.l2_a = tonumber(lm.currentL2)     end
   if lm.currentL3     then meter.l3_a = tonumber(lm.currentL3)     end
-  -- Tibber publishes accumulatedConsumption / Production in kWh; the
-  -- meter contract expects Wh.
-  if lm.accumulatedConsumption then
-    meter.import_wh = tonumber(lm.accumulatedConsumption) * 1000
-  end
-  if lm.accumulatedProduction then
-    meter.export_wh = tonumber(lm.accumulatedProduction) * 1000
-  end
+  -- No import_wh or export_wh: accumulatedConsumption and
+  -- accumulatedProduction start again at 0 each midnight, and a lifetime
+  -- counter must not.
   host.emit("meter", meter)
 
   -- Diagnostics: per-phase voltage/current + Pulse radio link.
