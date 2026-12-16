@@ -490,25 +490,25 @@ drivers:
     size_bytes: 35518
     sha256: "cbd2eace2d8dbf99fdc0397f19f6bb439a4c66f6b3df5e0a00355ab54c4f4c8e"
   - name: "opendtu"
-    version: "1.0.2"
+    version: "2.0.0"
     tier: community
     protocol: http
     connectivity: local
     setup: [bridge]
-    ders: [pv, meter]
+    ders: [pv]
     control: false
-    size_bytes: 3766
-    sha256: "8c8e5cdd0d3c4160f0d1460c4306b374e6804f0d7d9c1c6459c9e74a0ea89a12"
+    size_bytes: 3393
+    sha256: "ef779315c60ff85773aac7b146c0620f5a7ef975f9dff8df37e5e73e3d6285f7"
   - name: "opendtu_mqtt"
-    version: "1.0.3"
+    version: "2.0.0"
     tier: community
     protocol: mqtt
     connectivity: local
     setup: [bridge]
-    ders: [pv, meter]
+    ders: [pv]
     control: false
-    size_bytes: 4009
-    sha256: "a5f0416653e14676f27bddc989cee1d89e948c1e6e61cfe9ee8d5e10cef222be"
+    size_bytes: 3398
+    sha256: "bb4d2333926cbd1b3aab92caafe4a0cd1f3265cd4786b80013db64259369cacf"
   - name: "openevse"
     version: "1.1.0"
     tier: community

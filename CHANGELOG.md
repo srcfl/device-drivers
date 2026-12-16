@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### opendtu 2.0.0, opendtu_mqtt 2.0.0: solar only, and no invented zeros
+
+OpenDTU reads Hoymiles inverters and has no grid meter. Both drivers also sent
+the inverters' AC output as meter power, so 2 kW of sun read as 2 kW bought
+from the grid, and `opendtu_mqtt` sent the lifetime yield as energy bought. FTW
+offered either driver as the meter for the whole home. Both now send PV only.
+
+**If one of these is your site meter, choose a real grid meter.** The value
+was never the grid. Until then FTW stops steering batteries and chargers.
+
+They also sent 0 for what no inverter had given. `opendtu` now sends nothing
+while no inverter answers, as at night, and leaves out the lifetime total
+unless every inverter gave its own. `opendtu_mqtt` leaves out the total and the
+first input's voltage and current until they have arrived, and no longer sends
+a second input it never read. Grid frequency and AC voltage move to the metrics
+`grid_hz` and `inverter_ac_v`.
+
+Covered by the Lua harness; not tried on hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

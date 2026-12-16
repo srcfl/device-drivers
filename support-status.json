@@ -1094,7 +1094,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.2",
+      "catalog_version": "2.0.0",
       "driver_id": "opendtu",
       "targets": {
         "blixt-l1": {
@@ -1115,7 +1115,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.3",
+      "catalog_version": "2.0.0",
       "driver_id": "opendtu_mqtt",
       "targets": {
         "blixt-l1": {

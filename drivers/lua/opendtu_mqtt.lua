@@ -1,12 +1,13 @@
 -- Hoymiles via OpenDTU MQTT Driver (community, untested)
--- Emits: PV, Meter
+-- Emits: PV
 -- MQTT protocol
+-- OpenDTU has no grid meter. The inverters' AC output is PV, so this driver
+-- sends no meter.
 --
 -- Subscribes to: solar/#
 -- Topics:
 --   solar/+/status/AC/Power       (W)
 --   solar/+/status/AC/Voltage     (V)
---   solar/+/status/AC/Current     (A)
 --   solar/+/status/AC/Frequency   (Hz)
 --   solar/+/status/DC/0/Voltage   (V, MPPT 1)
 --   solar/+/status/DC/0/Current   (A, MPPT 1)
@@ -14,28 +15,17 @@
 --
 -- Sign convention:
 --   PV W: negative (generation), following Sourceful convention
---   Meter W: positive = import, negative = export
 
 PROTOCOL = "mqtt"
 
--- Cached state from MQTT messages
-local ac_power = 0
-local ac_voltage = 0
-local ac_current = 0
-local ac_frequency = 0
-local dc0_voltage = 0
-local dc0_current = 0
-local yield_total_kwh = 0
-local has_data = false
+-- Last value of each topic; nil until one has arrived.
+local dc0_voltage = nil
+local dc0_current = nil
+local yield_total_kwh = nil
 
 ----------------------------------------------------------------------------
 -- Helpers
 ----------------------------------------------------------------------------
-
--- Safe tonumber that returns 0 for nil/unparseable values
-local function num(v)
-    return tonumber(v) or 0
-end
 
 -- Match a topic against a pattern, extracting the inverter ID.
 -- Returns true and the inverter ID on match, false otherwise.
@@ -68,21 +58,16 @@ function driver_poll()
     local messages = host.mqtt_messages()
     if not messages or #messages == 0 then return 2000 end
 
-    local fresh_power = false
+    local ac_power, ac_voltage, ac_frequency = nil, nil, nil
 
-    -- Process incoming messages and cache values
     for _, msg in ipairs(messages) do
         local topic = msg.topic
-        local val = num(msg.payload)
+        local val = tonumber(msg.payload)
 
         if topic_ends_with(topic, "/status/AC/Power") then
             ac_power = val
-            has_data = true
-            fresh_power = true
         elseif topic_ends_with(topic, "/status/AC/Voltage") then
             ac_voltage = val
-        elseif topic_ends_with(topic, "/status/AC/Current") then
-            ac_current = val
         elseif topic_ends_with(topic, "/status/AC/Frequency") then
             ac_frequency = val
         elseif topic_ends_with(topic, "/status/DC/0/Voltage") then
@@ -94,39 +79,24 @@ function driver_poll()
         end
     end
 
-    -- Only emit if we have received at least one power reading
-    if not has_data or not fresh_power then return 2000 end
+    -- Only a power reading from this poll makes a PV reading.
+    if not ac_power then return 2000 end
 
-    -- Emit PV telemetry
     -- Negate power: PV generation is negative by convention
     host.emit("pv", {
-        W           = -ac_power,
-        mppt1_v     = dc0_voltage,
-        mppt1_a     = dc0_current,
-        mppt2_v     = 0,
-        mppt2_a     = 0,
-        total_generation_Wh = yield_total_kwh * 1000,
+        W                   = -ac_power,
+        mppt1_v             = dc0_voltage,
+        mppt1_a             = dc0_current,
+        total_generation_Wh = yield_total_kwh and yield_total_kwh * 1000,
     })
-
-    -- Emit Meter telemetry from AC side
-    host.emit("meter", {
-        W           = ac_power,
-        L1_V        = ac_voltage,
-        L1_A        = ac_current,
-        Hz          = ac_frequency,
-        total_import_Wh   = yield_total_kwh * 1000,
-    })
+    if ac_frequency then host.emit_metric("grid_hz", ac_frequency, "Hz") end
+    if ac_voltage then host.emit_metric("inverter_ac_v", ac_voltage, "V") end
 
     return 2000
 end
 
 function driver_cleanup()
-    ac_power = 0
-    ac_voltage = 0
-    ac_current = 0
-    ac_frequency = 0
-    dc0_voltage = 0
-    dc0_current = 0
-    yield_total_kwh = 0
-    has_data = false
+    dc0_voltage = nil
+    dc0_current = nil
+    yield_total_kwh = nil
 end

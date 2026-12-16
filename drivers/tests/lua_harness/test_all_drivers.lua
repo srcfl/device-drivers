@@ -76,7 +76,7 @@ local DRIVER_SPECS = {
 
     -- HTTP inverters/batteries
     fronius_api      = { protocol = "http", ders = {"pv", "meter"} },
-    opendtu          = { protocol = "http", ders = {"pv", "meter"} },
+    opendtu          = { protocol = "http", ders = {"pv"} },
     sonnen           = { protocol = "http", ders = {"battery", "meter"}, port = 8080 },
     shelly           = { protocol = "http", ders = {"meter"} },
 
@@ -89,7 +89,7 @@ local DRIVER_SPECS = {
     ferroamp         = { protocol = "mqtt", ders = {"pv", "battery", "meter"} },
     ambibox          = { protocol = "mqtt", ders = {"v2x_charger", "battery", "meter"} },
     victron_mqtt     = { protocol = "mqtt", ders = {"pv", "battery", "meter"} },
-    opendtu_mqtt     = { protocol = "mqtt", ders = {"pv", "meter"} },
+    opendtu_mqtt     = { protocol = "mqtt", ders = {"pv"} },
 
     -- Serial
     p1_meter         = { protocol = "serial", ders = {"meter"} },

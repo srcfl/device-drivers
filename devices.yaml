@@ -653,13 +653,13 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "opendtu"
-            version: "1.0.2"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
           - protocol: mqtt
             driver: "opendtu_mqtt"
-            version: "1.0.3"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "Requires OpenDTU or Ahoy DTU hardware (ESP32)"
@@ -669,8 +669,8 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "opendtu_mqtt"
-            version: "1.0.3"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "MQTT alternative, requires OpenDTU MQTT configured"
@@ -680,8 +680,8 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "opendtu"
-            version: "1.0.2"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "Requires OpenDTU or Ahoy DTU hardware (ESP32)"
@@ -691,8 +691,8 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "opendtu_mqtt"
-            version: "1.0.3"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "MQTT alternative, requires OpenDTU MQTT configured"
@@ -702,8 +702,8 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "opendtu"
-            version: "1.0.2"
-            ders: [pv, meter]
+            version: "2.0.0"
+            ders: [pv]
             control: false
         firmware_versions: ""
         notes: "Requires OpenDTU or Ahoy DTU hardware (ESP32)"

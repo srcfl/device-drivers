@@ -1,11 +1,11 @@
 name: "opendtu_mqtt"
-version: "1.0.3"
+version: "2.0.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: mqtt
 connectivity: local
 setup: [bridge]
-ders: [pv, meter]
+ders: [pv]
 control: false
 tested_devices:
   - manufacturer: "Hoymiles"
@@ -30,12 +30,12 @@ tested_devices:
     notes: "MQTT alternative, requires OpenDTU MQTT configured"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 4009
+size_bytes: 3398
 dkb_id: ""
-sha256: "a5f0416653e14676f27bddc989cee1d89e948c1e6e61cfe9ee8d5e10cef222be"
+sha256: "bb4d2333926cbd1b3aab92caafe4a0cd1f3265cd4786b80013db64259369cacf"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Require a fresh AC power message before emitting telemetry."
+changelog: "Sends PV only: the meter it sent was the inverters' own output, not the grid. Leaves out values no inverter gave. Not tried on hardware."

@@ -1,7 +1,9 @@
 -- Hoymiles via OpenDTU HTTP Driver (community, untested)
--- Emits: PV, Meter
+-- Emits: PV
 -- REST API on port 80
 -- Reads /api/livedata/status and sums all inverters
+-- OpenDTU has no grid meter. The inverters' AC output is PV, so this driver
+-- sends no meter.
 -- Sign convention: PV W is negative (generation)
 
 PROTOCOL = "http"
@@ -22,15 +24,13 @@ local function http_get_json(path)
     return data
 end
 
--- Safely extract a nested value field from OpenDTU's {v: value, u: unit, d: digits} objects
+-- The number in OpenDTU's {v: value, u: unit, d: digits} objects, or nil when
+-- the inverter did not give it.
 local function field_val(obj, key)
-    if not obj then return 0 end
+    if not obj then return nil end
     local field = obj[key]
-    if not field then return 0 end
-    if type(field) == "table" and field.v ~= nil then
-        return tonumber(field.v) or 0
-    end
-    return tonumber(field) or 0
+    if type(field) == "table" then field = field.v end
+    return tonumber(field)
 end
 
 ----------------------------------------------------------------------------
@@ -47,70 +47,50 @@ function driver_poll()
     local data = http_get_json("/api/livedata/status")
     if not data or not data.inverters then return 5000 end
 
-    local total_ac_w = 0
-    local total_dc_w = 0
+    -- nil until an inverter has given the value.
+    local total_dc_w = nil
+    local ac_voltage = nil
+    local ac_frequency = nil
     local total_yield_wh = 0
-    local ac_voltage = 0
-    local ac_frequency = 0
-    local ac_current = 0
-    local inverter_count = 0
+    local yield_complete = true
 
     for _, inv in ipairs(data.inverters) do
+        local yield_kwh = nil
         if inv.reachable then
-            inverter_count = inverter_count + 1
+            -- OpenDTU AC structure: AC["0"] has Power, Voltage, Current, Frequency
+            local ac = inv.AC and (inv.AC["0"] or inv.AC[0])
+            ac_voltage = field_val(ac, "Voltage") or ac_voltage
+            ac_frequency = field_val(ac, "Frequency") or ac_frequency
 
-            -- AC values
-            if inv.AC then
-                -- OpenDTU AC structure: AC["0"] has Power, Voltage, Current, Frequency
-                local ac = inv.AC["0"] or inv.AC[0]
-                if ac then
-                    local ac_p = field_val(ac, "Power")
-                    local ac_v = field_val(ac, "Voltage")
-                    local ac_a = field_val(ac, "Current")
-                    local ac_f = field_val(ac, "Frequency")
-
-                    total_ac_w = total_ac_w + ac_p
-                    if ac_v > 0 then ac_voltage = ac_v end
-                    if ac_f > 0 then ac_frequency = ac_f end
-                    ac_current = ac_current + ac_a
+            -- DC channels are keyed as "0", "1", etc.
+            for _, ch in pairs(inv.DC or {}) do
+                if type(ch) == "table" then
+                    local dc_p = field_val(ch, "Power")
+                    if dc_p then total_dc_w = (total_dc_w or 0) + dc_p end
                 end
             end
 
-            -- DC values: sum all MPPT channels
-            if inv.DC then
-                -- DC channels can be keyed as "0", "1", etc.
-                for k, ch in pairs(inv.DC) do
-                    if type(ch) == "table" then
-                        local dc_p = field_val(ch, "Power")
-                        total_dc_w = total_dc_w + dc_p
-                    end
-                end
-            end
-
-            -- Yield total (kWh -> Wh)
-            if inv.INV then
-                local inv_data = inv.INV["0"] or inv.INV[0]
-                if inv_data then
-                    local yield_kwh = field_val(inv_data, "YieldTotal")
-                    total_yield_wh = total_yield_wh + (yield_kwh * 1000)
-                end
-            end
+            local inv_data = inv.INV and (inv.INV["0"] or inv.INV[0])
+            yield_kwh = field_val(inv_data, "YieldTotal")
+        end
+        if yield_kwh then
+            total_yield_wh = total_yield_wh + yield_kwh * 1000
+        else
+            yield_complete = false
         end
     end
 
-    -- Emit PV telemetry (negative for generation)
-    host.emit("pv", {
-        W           = -total_dc_w,
-        total_generation_Wh = total_yield_wh,
-    })
-
-    -- Emit Meter telemetry (AC output)
-    host.emit("meter", {
-        W    = total_ac_w,
-        L1_V = ac_voltage,
-        L1_A = ac_current,
-        Hz   = ac_frequency,
-    })
+    -- PV W is negative for generation. The lifetime total goes out only when
+    -- every inverter gave its own: a sum that misses one drops, and then reads
+    -- as a counter that started over.
+    if total_dc_w then
+        host.emit("pv", {
+            W                   = -total_dc_w,
+            total_generation_Wh = yield_complete and total_yield_wh or nil,
+        })
+    end
+    if ac_frequency then host.emit_metric("grid_hz", ac_frequency, "Hz") end
+    if ac_voltage then host.emit_metric("inverter_ac_v", ac_voltage, "V") end
 
     return 5000
 end
