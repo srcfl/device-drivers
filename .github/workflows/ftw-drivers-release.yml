@@ -245,7 +245,9 @@ jobs:
       # One channel: every box reads drivers-stable by default, so a commit
       # that reached beta goes on to stable at once. The stable run keeps its
       # own checks: the exact commit beta carries, then verify-stable-promotion.
-      # A newer commit on main starts its own runs, so this one steps aside.
+      # If main moved meanwhile, stable would refuse it, so beta runs again for
+      # the new commit and promotes that. A commit outside the paths above
+      # starts no run of its own.
       - name: Promote the same commit to stable
         if: steps.channel.outputs.name == 'beta'
         env:
@@ -253,11 +255,11 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
+          channel=stable
           if [ "$(git rev-parse origin/main)" != "${GITHUB_SHA}" ]; then
-            echo "main moved past ${GITHUB_SHA}; its own run promotes it."
-            exit 0
+            channel=beta
           fi
           gh workflow run ftw-drivers-release.yml \
             --repo "${GITHUB_REPOSITORY}" \
             --ref main \
-            -f channel=stable
+            -f channel="${channel}"
