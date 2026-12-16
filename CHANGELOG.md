@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### ctc_ecozenith 0.3.0: control
+
+The driver can hold the heat curve offset, the hot water mode, the price mode
+and SmartGrid, several at a time, and hand each back by itself. Nothing is
+written until FTW is told to. The pump resets a register five minutes after the
+last write, so a held value is sent at every poll and the pump takes itself
+back if FTW stops. A release the pump does not take is reported and tried
+again; a command that fails is not sent later.
+
+SmartGrid needs SmartGrid A and B assigned to BMS DI0 and DI1 on the display.
+
+An earlier version of these controls ran on one EcoZenith i255 from 2026-11-30.
+Releasing one control alone has run there for the curve offset only; the rest
+is covered by the Lua harness. Not run on an i250.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

@@ -1,11 +1,11 @@
--- CTC EcoZenith i250/i255 heat pump controller — Modbus TCP, read-only.
+-- CTC EcoZenith i250/i255 heat pump controller — Modbus TCP.
 --
 -- Emits: metrics only, via host.emit_metric. A heat pump is a load, and this
 -- driver never emits a meter, so it does no sign conversion and cannot
 -- double-count against the site's grid meter.
--- Control: none. New drivers start read-only. The 1000-series registers
--- CTC documents for control are listed at the end of this file so the next
--- step does not have to rediscover them.
+-- Control: heat curve offset, hot water mode, price mode and SmartGrid, each
+-- held and handed back by itself (release_alone). Nothing is written until
+-- FTW is told to. See CONTROL below.
 --
 -- SOURCE
 --   CTC "BMS via TCP/IP" register list, Swedish and English editions, the
@@ -91,16 +91,46 @@ DRIVER = {
   id           = "ctc_ecozenith",
   name         = "CTC EcoZenith i250/i255",
   manufacturer = "CTC",
-  version      = "0.2.0",
+  version      = "0.3.0",
   protocols    = { "modbus" },
   capabilities = { "heatpump" },
-  read_only    = true,
-  description  = "CTC EcoZenith i250/i255 heat pump controller via Modbus TCP (BMS). Read-only: temperatures, compressor speed and status, immersion heater power, heat curve settings, and, with the owner's figures, estimated electrical input and heat to the house and to hot water. It is read-only because FTW does not control this pump yet.",
+  description  = "CTC EcoZenith i250/i255 heat pump controller via Modbus TCP (BMS). Controls the heat curve offset, hot water mode, price mode and SmartGrid. Reads temperatures, compressor speed and status, immersion heater power, heat curve settings, and, with the owner's figures, estimated electrical input and heat to the house and to hot water.",
   homepage     = "https://www.ctc.se",
   authors      = { "hannesb90", "Claude (Anthropic)" },
   tested_models = { "EcoZenith i255" },
   verification_status = "experimental",
-  verification_notes  = "One EcoZenith i255 (display software 2024-07-19): every register read on 2026-11-10, then two polls in FTW's Lua runtime; ran as an FTW driver on that pump on 2026-11-11. The back-off is tested in the harness only. Nothing has run on an i250.",
+  verification_notes  = "One EcoZenith i255 (display software 2024-07-19): every register read on 2026-11-10, then two polls in FTW's Lua runtime; ran as an FTW driver on that pump on 2026-11-11. The back-off is tested in the harness only. An earlier version of the same controls held the curve offset (-3 to +2 °C) and the hot water modes on that pump from 2026-11-30, and SmartGrid blocking on six days until 2026-12-09. Releasing one control alone has run there since 2026-12-16 for the curve offset only; for the others, and this version as a whole, it is tested in the harness only. Nothing has run on an i250.",
+  controls = {
+    {
+      id       = "set_flow_offset",
+      release_alone = true,
+      asset = "space_heat", strategy = "curve_offset", device_hold_max_s = 300,
+      label    = "Heat curve offset",
+      evidence = "write_ack",
+      input    = { type = "number", min = -3, max = 3, step = 0.5, unit = "°C" },
+    },
+    {
+      id       = "set_dhw_mode",
+      release_alone = true,
+      label    = "Hot water mode (0 economy, 1 normal, 2 comfort)",
+      evidence = "write_ack",
+      input    = { type = "number", min = 0, max = 2, step = 1 },
+    },
+    {
+      id       = "set_el_price_mode",
+      release_alone = true,
+      label    = "Electricity price mode (1 low, 2 normal, 3 high)",
+      evidence = "write_ack",
+      input    = { type = "number", min = 1, max = 3, step = 1 },
+    },
+    {
+      id       = "set_smartgrid",
+      release_alone = true,
+      label    = "SmartGrid via BMS DI0 (A) / DI1 (B): 0 normal, 1 low price, 2 overcapacity, 3 blocking",
+      evidence = "write_ack",
+      input    = { type = "number", min = 0, max = 3, step = 1 },
+    },
+  },
   connection_defaults = {
     port    = 502,
     unit_id = 1,
@@ -347,8 +377,113 @@ function driver_init(config)
     end
 end
 
+-------------------------------------------------------------------------------
+-- CONTROL
+--
+-- CTC: 1000-series registers may be written freely, must be refreshed within
+-- 5 minutes and reset on restart. So a held value is written every poll, and
+-- the pump takes itself back if FTW stops.
+--
+-- held    control -> the register value to keep writing.
+-- owed    controls whose normal value the pump has not accepted yet. They are
+--         no longer held, so the pump resets them within 5 minutes even if
+--         every retry fails.
+--
+-- A control with `normal` is put back at once. The two modes are not: what
+-- the owner chose on the display is not known here, so writing stops and the
+-- pump returns to it within 5 minutes.
+local MAX_OFFSET = 3
+-- SmartGrid goes through the virtual digital inputs. The display must assign
+-- SmartGrid A to BMS DI0 and SmartGrid B to BMS DI1. CTC's table: A off/B off
+-- normal, A off/B on low price, A on/B on overcapacity, A on/B off blocking.
+-- Bit 0 = DI0 = A, bit 1 = DI1 = B.
+local SG_BITS = { [0] = 0, [1] = 2, [2] = 3, [3] = 1 }
+
+local function whole(v, min, max)
+    if v == math.floor(v) and v >= min and v <= max then return v end
+end
+
+local CONTROLS = {
+    -- Offset on heating system 1. Scale 0.1 °C is assumed, as for every
+    -- other temperature; the list gives none for this register.
+    set_flow_offset = { reg = 1023, normal = 0, raw = function(v)
+        if v < -MAX_OFFSET or v > MAX_OFFSET then return nil end
+        local raw = math.floor(v * 10 + 0.5)
+        if raw < 0 then raw = raw + 65536 end
+        return raw
+    end },
+    set_dhw_mode = { reg = 1007, raw = function(v) return whole(v, 0, 2) end },
+    set_el_price_mode = { reg = 1005, raw = function(v) return whole(v, 1, 3) end },
+    set_smartgrid = { reg = 1100, normal = 0, raw = function(v)
+        return whole(v, 0, 3) and SG_BITS[v]
+    end },
+}
+local held, owed = {}, {}
+
+local function write(action, raw)
+    local ok, err = pcall(host.modbus_write_multi, CONTROLS[action].reg, { raw })
+    if ok and err == nil then return true end
+    host.log("warn", "CTC: " .. action .. " write failed: " .. tostring(err))
+    return false
+end
+
+-- Hands back one control and leaves the others. False when the pump did not
+-- take the normal value; the next poll tries again.
+local function give_back(action)
+    if held[action] == nil and not owed[action] then return true end
+    held[action] = nil
+    local normal = CONTROLS[action].normal
+    owed[action] = normal ~= nil and not write(action, normal) or nil
+    return not owed[action]
+end
+
+function driver_command(action, _power_w, cmd)
+    local control = CONTROLS[action]
+    if not control or not cmd then return false end
+    if cmd.release == true then return give_back(action) end
+    local v = tonumber(cmd.offset or cmd.value)
+    if v == nil or v ~= v then return false end
+    local raw = control.raw(v)
+    if raw == nil then return false end
+    if write(action, raw) then
+        held[action], owed[action] = { value = v, raw = raw }, nil
+        return true
+    end
+    -- The pump may have taken it although no answer came. FTW is told it
+    -- failed, so the value is not kept and the normal one is owed.
+    held[action] = nil
+    owed[action] = control.normal ~= nil or nil
+    return false
+end
+
+function driver_default_mode()
+    local ok = true
+    for action in pairs(CONTROLS) do
+        if not give_back(action) then ok = false end
+    end
+    return ok
+end
+
+local function keep_controls()
+    for action in pairs(CONTROLS) do
+        if held[action] then
+            write(action, held[action].raw)
+        elseif owed[action] then
+            give_back(action)
+        end
+    end
+    local function value(action, none)
+        return held[action] and held[action].value or none
+    end
+    emit("hp_flow_offset_c", value("set_flow_offset", 0), "°C")
+    emit("hp_dhw_mode_held", value("set_dhw_mode", -1), "")
+    emit("hp_el_price_mode_held", value("set_el_price_mode", -1), "")
+    emit("hp_smartgrid_held", value("set_smartgrid", -1), "")
+end
+
 function driver_poll()
     poll_no = poll_no + 1
+    keep_controls()
     read_identity()
     local r = {}
 
@@ -429,14 +564,15 @@ function driver_poll()
 end
 
 function driver_cleanup()
+    driver_default_mode()
 end
 
--- Not used by this read-only driver. Kept as the map for the control step.
+-- THE 1000-SERIES REGISTERS, for reference
 --
 -- CTC's 1000-series registers are written with function code 16 and "must
 -- be updated every 5 minutes, otherwise they are reset", and they also reset
 -- on restart. The controller itself therefore hands the device back within
--- five minutes of the last write: a device-side hold, declared later as
+-- five minutes of the last write: a device-side hold, declared as
 -- device_hold_max_s = 300 (docs/adr/0012 in srcfl/ftw).
 --   1005  ElPriceMode, 1 low, 2 normal, 3 high
 --   1006  Extra DHW
@@ -444,7 +580,7 @@ end
 --   1010  Setpoint heat HC1
 --   1023  Setpoint offset heat HC1
 --   1029  Setpoint flow temp HC1
--- All are in the i250 column. None has been written to a pump yet.
+-- All are in the i250 column. 1010 and 1029 have not been written to a pump.
 --
 -- The settings registers are writable too, and keep their value like a
 -- change on the display. On 2026-11-11 61517 (room 1 curve adjustment,

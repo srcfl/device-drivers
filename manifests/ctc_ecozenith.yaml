@@ -1,19 +1,19 @@
 name: "ctc_ecozenith"
-version: "0.2.0"
+version: "0.3.0"
 tier: community
 author: "hannesb90 with the help of Claude Code"
 protocol: modbus
 connectivity: local
 setup: [device_screen]
 ders: [heatpump]
-control: false
+control: true
 tested_devices:
   - manufacturer: "CTC"
     model_family: "EcoZenith i250/i255"
     variants: [EcoZenith i255]
     regions: [SE]
     firmware_versions: "display 2024-07-19"
-    notes: "Read-only heat-pump telemetry over Modbus TCP (BMS), function code 3, register numbers as listed by CTC. The controller does not answer an address it lacks, so only documented i250 registers are read. Reports no compressor electrical power; with the owner's rating the driver estimates it, and the heat to the house and hot water. Ran in FTW on one i255 on 2026-11-10 and 2026-11-11; not run on an i250."
+    notes: "Heat-pump telemetry over Modbus TCP (BMS), function code 3, and control of the 1000-series registers, function code 16; register numbers as listed by CTC. The controller does not answer an address it lacks, so only documented i250 registers are read. Reports no compressor electrical power; with the owner's rating the driver estimates it, and the heat to the house and hot water. Ran in FTW on one i255 on 2026-11-10 and 2026-11-11; not run on an i250. An earlier version of the controls held the curve offset and hot water modes on that i255 from 2026-11-30 and SmartGrid blocking on six days until 2026-12-09; releasing one control alone has run there for the curve offset only."
     min_driver_version: "0.1.0"
 upstream_docs:
   - url: "https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf"
@@ -25,11 +25,11 @@ upstream_docs:
     kind: register_map
     url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 21107
+size_bytes: 26605
 dkb_id: "ctc_ecozenith"
-sha256: "ca916b7f44a92e4dac87002a6a60ad51464ec51fcf41159c354c4f423a39fa73"
+sha256: "1f8cf7b7666b59b49b159a04e28f1532d228a0f45e3c8ead03c7874da15d9e30"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Optional estimates from the owner's figures: electrical input, COP, space and hot-water heat, and heat to the house's loops from the flow temperature."
+changelog: "Control of the heat curve offset, hot water mode, price mode and SmartGrid, each held and released by itself; the pump takes itself back within five minutes."
