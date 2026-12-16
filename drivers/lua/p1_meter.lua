@@ -17,38 +17,32 @@
 PROTOCOL = "serial"
 
 ----------------------------------------------------------------------------
--- OBIS code table — DSMR v2 through v5, Belgian, Nordic
--- Key: "C.D.E" (A-B prefix stripped during matching)
+-- DSMR OBIS code table. Key: "C.D.E" (A-B prefix stripped during matching).
+-- The telegram has kW and kWh; fields ending in _w and _wh hold W and Wh.
 ----------------------------------------------------------------------------
 
 local OBIS = {
-    -- Instantaneous active power (kW)
-    ["1.7.0"]  = "import_kw",
-    ["2.7.0"]  = "export_kw",
-    -- Reactive power (kVAR)
-    ["3.7.0"]  = "reactive_import_kvar",
-    ["4.7.0"]  = "reactive_export_kvar",
-    -- Energy counters (kWh)
-    ["1.8.0"]  = "total_import_kwh",
-    ["1.8.1"]  = "import_t1_kwh",
-    ["1.8.2"]  = "import_t2_kwh",
-    ["1.8.3"]  = "import_t3_kwh",
-    ["1.8.4"]  = "import_t4_kwh",
-    ["2.8.0"]  = "total_export_kwh",
-    ["2.8.1"]  = "export_t1_kwh",
-    ["2.8.2"]  = "export_t2_kwh",
-    ["2.8.3"]  = "export_t3_kwh",
-    ["2.8.4"]  = "export_t4_kwh",
-    -- Reactive energy (kVARh)
-    ["3.8.0"]  = "reactive_import_kvarh",
-    ["4.8.0"]  = "reactive_export_kvarh",
-    -- Per-phase power (kW)
-    ["21.7.0"] = "l1_import_kw",
-    ["22.7.0"] = "l1_export_kw",
-    ["41.7.0"] = "l2_import_kw",
-    ["42.7.0"] = "l2_export_kw",
-    ["61.7.0"] = "l3_import_kw",
-    ["62.7.0"] = "l3_export_kw",
+    -- Instantaneous active power
+    ["1.7.0"]  = "import_w",
+    ["2.7.0"]  = "export_w",
+    -- Energy counters, total and per tariff
+    ["1.8.0"]  = "total_import_wh",
+    ["1.8.1"]  = "import_tariffs_wh",
+    ["1.8.2"]  = "import_tariffs_wh",
+    ["1.8.3"]  = "import_tariffs_wh",
+    ["1.8.4"]  = "import_tariffs_wh",
+    ["2.8.0"]  = "total_export_wh",
+    ["2.8.1"]  = "export_tariffs_wh",
+    ["2.8.2"]  = "export_tariffs_wh",
+    ["2.8.3"]  = "export_tariffs_wh",
+    ["2.8.4"]  = "export_tariffs_wh",
+    -- Per-phase power
+    ["21.7.0"] = "l1_import_w",
+    ["22.7.0"] = "l1_export_w",
+    ["41.7.0"] = "l2_import_w",
+    ["42.7.0"] = "l2_export_w",
+    ["61.7.0"] = "l3_import_w",
+    ["62.7.0"] = "l3_export_w",
     -- Phase voltage (V)
     ["32.7.0"] = "l1_v",
     ["52.7.0"] = "l2_v",
@@ -57,11 +51,6 @@ local OBIS = {
     ["31.7.0"] = "l1_a",
     ["51.7.0"] = "l2_a",
     ["71.7.0"] = "l3_a",
-    -- Power factor
-    ["13.7.0"] = "power_factor",
-    ["33.7.0"] = "l1_pf",
-    ["53.7.0"] = "l2_pf",
-    ["73.7.0"] = "l3_pf",
     -- Frequency
     ["14.7.0"] = "hz",
     -- Equipment identifier (meter serial number)
@@ -69,27 +58,63 @@ local OBIS = {
     ["96.1.1"] = "equipment_id",
 }
 
--- DLMS OBIS C-code → field for binary protocol
+----------------------------------------------------------------------------
+-- DSMR ASCII parser
+----------------------------------------------------------------------------
+
+local function parse_dsmr(telegram)
+    local values = {}
+    for line in string.gmatch(telegram, "[^\r\n]+") do
+        local full_obis, val_str = string.match(line, "^([%d%-:%.]+)%(([^%)]+)%)")
+        local field = full_obis and OBIS[string.match(full_obis, ":(.+)$") or full_obis]
+        if field == "equipment_id" then
+            -- A string (hex-encoded or plain), not a number
+            values[field] = val_str
+        elseif field then
+            local val = tonumber(string.match(val_str, "^[^%*]*"))
+            if val and string.find(field, "_wh?$") then val = val * 1000 end
+            if val and string.find(field, "tariffs", 1, true) then
+                values[field] = (values[field] or 0) + val
+            elseif val then
+                values[field] = val
+            end
+        end
+    end
+    values.total_import_wh = values.total_import_wh or values.import_tariffs_wh
+    values.total_export_wh = values.total_export_wh or values.export_tariffs_wh
+    -- A telegram is always complete, so a missing export line means a meter
+    -- that measures import only.
+    for _, phase in ipairs({ "", "l1_", "l2_", "l3_" }) do
+        if values[phase .. "import_w"] and not values[phase .. "export_w"] then
+            values[phase .. "export_w"] = 0
+        end
+    end
+    return values
+end
+
+----------------------------------------------------------------------------
+-- DLMS OBIS C-code of an instantaneous value (D = 7) → field
+----------------------------------------------------------------------------
+
 local DLMS_OBIS = {
-    [1]  = { [7] = "import_w",    [8] = "total_import_wh" },
-    [2]  = { [7] = "export_w",    [8] = "total_export_wh" },
-    [21] = { [7] = "l1_import_w" },
-    [22] = { [7] = "l1_export_w" },
-    [41] = { [7] = "l2_import_w" },
-    [42] = { [7] = "l2_export_w" },
-    [61] = { [7] = "l3_import_w" },
-    [62] = { [7] = "l3_export_w" },
-    [32] = { [7] = "l1_v_raw" },
-    [52] = { [7] = "l2_v_raw" },
-    [72] = { [7] = "l3_v_raw" },
-    [31] = { [7] = "l1_a_raw" },
-    [51] = { [7] = "l2_a_raw" },
-    [71] = { [7] = "l3_a_raw" },
-    [13] = { [7] = "power_factor" },
+    [1]  = "import_w",
+    [2]  = "export_w",
+    [21] = "l1_import_w",
+    [22] = "l1_export_w",
+    [41] = "l2_import_w",
+    [42] = "l2_export_w",
+    [61] = "l3_import_w",
+    [62] = "l3_export_w",
+    [32] = "l1_v_raw",
+    [52] = "l2_v_raw",
+    [72] = "l3_v_raw",
+    [31] = "l1_a_raw",
+    [51] = "l2_a_raw",
+    [71] = "l3_a_raw",
 }
 
 ----------------------------------------------------------------------------
--- Byte helpers (Lua 5.1 — no bitwise ops)
+-- Byte helpers
 ----------------------------------------------------------------------------
 
 local function byte(s, i)
@@ -117,85 +142,6 @@ local function i16be(s, i)
     return v
 end
 
-local function xor16(a, b)
-    local r, bit = 0, 1
-    for _ = 1, 16 do
-        if math.floor(a / bit) % 2 ~= math.floor(b / bit) % 2 then
-            r = r + bit
-        end
-        bit = bit * 2
-    end
-    return r
-end
-
-local function n(v)
-    if v == nil then return 0 end
-    return tonumber(v) or 0
-end
-
-----------------------------------------------------------------------------
--- CRC
-----------------------------------------------------------------------------
-
-local function crc16_dsmr(data, from, to)
-    local crc = 0
-    for i = from, to do
-        crc = xor16(crc, byte(data, i))
-        for _ = 1, 8 do
-            if crc % 2 == 1 then
-                crc = xor16(math.floor(crc / 2), 0xA001)
-            else
-                crc = math.floor(crc / 2)
-            end
-        end
-    end
-    return crc
-end
-
-local function crc16_x25(data, from, to)
-    local crc = 0xFFFF
-    for i = from, to do
-        crc = xor16(crc, byte(data, i))
-        for _ = 1, 8 do
-            if crc % 2 == 1 then
-                crc = xor16(math.floor(crc / 2), 0x8408)
-            else
-                crc = math.floor(crc / 2)
-            end
-        end
-    end
-    return xor16(crc, 0xFFFF)
-end
-
-----------------------------------------------------------------------------
--- DSMR ASCII parser
-----------------------------------------------------------------------------
-
-local function parse_dsmr(telegram)
-    local values = {}
-    for line in string.gmatch(telegram, "[^\r\n]+") do
-        local ch1 = string.sub(line, 1, 1)
-        if ch1 ~= "/" and ch1 ~= "!" then
-            local full_obis, val_str = string.match(line, "^([%d%-:%.]+)%(([^%)]+)%)")
-            if full_obis and val_str then
-                local cde = string.match(full_obis, ":(.+)$") or full_obis
-                local field = OBIS[cde]
-                if field then
-                    local num_str = string.match(val_str, "^([^%*]+)")
-                    if field == "equipment_id" then
-                        -- Equipment ID is a string (hex-encoded or plain), not a number
-                        values[field] = num_str or val_str
-                    else
-                        local val = num_str and tonumber(num_str)
-                        if val then values[field] = val end
-                    end
-                end
-            end
-        end
-    end
-    return values
-end
-
 ----------------------------------------------------------------------------
 -- HDLC frame parser
 ----------------------------------------------------------------------------
@@ -204,7 +150,6 @@ local function parse_hdlc_frame(frame)
     local flen = string.len(frame)
     if flen < 9 then return nil end
     if byte(frame, 1) ~= 0x7E or byte(frame, flen) ~= 0x7E then return nil end
-
     -- Format type 3: upper nibble 0xA
     if math.floor(byte(frame, 2) / 16) ~= 0x0A then return nil end
 
@@ -227,22 +172,6 @@ local function parse_hdlc_frame(frame)
 end
 
 ----------------------------------------------------------------------------
--- M-Bus frame parser
-----------------------------------------------------------------------------
-
-local function parse_mbus_frame(frame)
-    local flen = string.len(frame)
-    if flen < 9 then return nil end
-    if byte(frame, 1) ~= 0x68 or byte(frame, flen) ~= 0x16 then return nil end
-    if byte(frame, 2) ~= byte(frame, 3) then return nil end
-    if byte(frame, 4) ~= 0x68 then return nil end
-
-    local payload_end = flen - 2
-    if payload_end < 8 then return nil end
-    return string.sub(frame, 8, payload_end)
-end
-
-----------------------------------------------------------------------------
 -- COSEM type decoder
 ----------------------------------------------------------------------------
 
@@ -256,28 +185,21 @@ local function decode_cosem(data, pos)
         -- Array / Structure
         local count = byte(data, pos); pos = pos + 1
         local arr = {}
-        for i = 1, count do
-            arr[i], pos = decode_cosem(data, pos)
-        end
+        for i = 1, count do arr[i], pos = decode_cosem(data, pos) end
         return arr, pos
     elseif tag == 0x05 then return i32be(data, pos), pos + 4
     elseif tag == 0x06 then return u32be(data, pos), pos + 4
-    elseif tag == 0x09 then
-        local slen = byte(data, pos); pos = pos + 1
-        return string.sub(data, pos, pos + slen - 1), pos + slen
-    elseif tag == 0x0A then
+    elseif tag == 0x09 or tag == 0x0A then
         local slen = byte(data, pos); pos = pos + 1
         return string.sub(data, pos, pos + slen - 1), pos + slen
     elseif tag == 0x0F then
-        local v = byte(data, pos)
-        if v >= 128 then v = v - 256 end
+        local v = byte(data, pos); if v >= 128 then v = v - 256 end
         return v, pos + 1
     elseif tag == 0x10 then return i16be(data, pos), pos + 2
     elseif tag == 0x11 then return byte(data, pos), pos + 1
     elseif tag == 0x12 then return u16be(data, pos), pos + 2
     elseif tag == 0x16 then return byte(data, pos), pos + 1
-    elseif tag == 0x19 then
-        return string.sub(data, pos, pos + 11), pos + 12
+    elseif tag == 0x19 then return string.sub(data, pos, pos + 11), pos + 12
     else return nil, pos end
 end
 
@@ -291,7 +213,7 @@ local function parse_dlms_apdu(apdu)
     local pos = 1
 
     while pos <= alen - 8 do
-        -- Look for OBIS: type 0x09, length 0x06, then 6 bytes
+        -- OBIS: type 0x09, length 0x06, then A B C D E F
         if byte(apdu, pos) == 0x09 and byte(apdu, pos + 1) == 0x06 then
             local c = byte(apdu, pos + 4)
             local d = byte(apdu, pos + 5)
@@ -301,20 +223,12 @@ local function parse_dlms_apdu(apdu)
             local val
             val, pos = decode_cosem(apdu, pos)
 
-            if val then
-                if type(val) == "number" then
-                    local group = DLMS_OBIS[c]
-                    if group and group[d] then
-                        values[group[d]] = val
-                    end
-                    -- Energy counters (separate because group 1/2 already has power)
-                    if c == 1 and d == 8 and e == 0 then values.total_import_wh = val end
-                    if c == 2 and d == 8 and e == 0 then values.total_export_wh = val end
-                end
-                -- Equipment ID: OBIS 0.0.96.1.0 or 0.0.96.1.1 (string value)
-                if c == 96 and (d == 1) and type(val) == "string" then
-                    values.equipment_id = val
-                end
+            if type(val) == "number" then
+                if d == 7 and DLMS_OBIS[c] then values[DLMS_OBIS[c]] = val end
+                if c == 1 and d == 8 and e == 0 then values.total_import_wh = val end
+                if c == 2 and d == 8 and e == 0 then values.total_export_wh = val end
+            elseif c == 96 and d == 1 and type(val) == "string" then
+                values.equipment_id = val
             end
         else
             pos = pos + 1
@@ -333,41 +247,53 @@ local function parse_dlms_apdu(apdu)
 end
 
 ----------------------------------------------------------------------------
+-- M-Bus frame parser
+----------------------------------------------------------------------------
+
+local function parse_mbus_frame(frame)
+    local flen = string.len(frame)
+    if flen < 9 then return nil end
+    if byte(frame, 1) ~= 0x68 or byte(frame, flen) ~= 0x16 then return nil end
+    if byte(frame, 2) ~= byte(frame, 3) then return nil end
+    if byte(frame, 4) ~= 0x68 then return nil end
+
+    local payload_end = flen - 2
+    if payload_end < 8 then return nil end
+    return string.sub(frame, 8, payload_end)
+end
+
+----------------------------------------------------------------------------
 -- GCM decryption
 ----------------------------------------------------------------------------
 
 local encryption_key = nil
 local auth_key = nil
 
+-- data is the payload after the 0xDB or 0xDC tag: system title length,
+-- system title, BER length, security control byte (SC), invocation counter,
+-- ciphertext, 12-byte tag. The AAD is SC followed by the auth key. A frame
+-- whose SC lacks the authentication bit has no tag, and the host's AES-GCM
+-- cannot open it.
 local function decrypt_gcm(data)
     if not encryption_key then return nil end
 
-    local dlen = string.len(data)
-    if dlen < 20 then return nil end
-    local pos = 1
+    local title_len = byte(data, 1)
+    local sys_title = string.sub(data, 2, 1 + title_len)
+    local pos = 2 + title_len
 
-    local sec_byte = byte(data, pos); pos = pos + 1
-    local sys_title = string.sub(data, pos, pos + 7); pos = pos + 8
+    local len = byte(data, pos); pos = pos + 1
+    if len == 0x81 then pos = pos + 1
+    elseif len == 0x82 then pos = pos + 2 end
 
-    -- Variable-length payload size
-    local plen = byte(data, pos); pos = pos + 1
-    if plen == 0x81 then plen = byte(data, pos); pos = pos + 1
-    elseif plen == 0x82 then plen = u16be(data, pos); pos = pos + 2 end
+    local sc = byte(data, pos)
+    local iv = sys_title .. string.sub(data, pos + 1, pos + 4)
+    pos = pos + 5
 
-    -- Security sub-byte
-    if byte(data, pos) == 0x30 or byte(data, pos) == 0x20 then pos = pos + 1 end
-
-    local fc = string.sub(data, pos, pos + 3); pos = pos + 4
-    local iv = sys_title .. fc
-
-    local ct_end = dlen - 12
+    local ct_end = string.len(data) - 12
     if ct_end < pos then return nil end
-    local ciphertext = string.sub(data, pos, ct_end)
-    local tag = string.sub(data, ct_end + 1)
-    local aad = string.char(sec_byte) .. (auth_key or "")
-
-    local ok, plaintext = pcall(host.aes_gcm_decrypt,
-        encryption_key, iv, ciphertext, aad, tag)
+    local ok, plaintext = pcall(host.aes_gcm_decrypt, encryption_key, iv,
+        string.sub(data, pos, ct_end), string.char(sc) .. (auth_key or ""),
+        string.sub(data, ct_end + 1))
     if not ok or not plaintext then
         host.log("warn", "GCM decryption failed")
         return nil
@@ -380,6 +306,8 @@ end
 ----------------------------------------------------------------------------
 
 local serial_buf = ""
+-- Set once a frame of this kind yields a field, so bytes that only look
+-- like a frame never pin the driver to the wrong protocol.
 local protocol = nil  -- "dsmr", "hdlc", "mbus"
 
 local function detect_frame()
@@ -387,7 +315,9 @@ local function detect_frame()
     local blen = string.len(buf)
 
     -- DSMR: "/" ... "!" CRC \r\n
-    if not protocol or protocol == "dsmr" then
+    -- Binary frames often hold '/', '!' and a newline in that order. DSMR
+    -- text never holds 0x7E, so a buffer with one is not searched for it.
+    if protocol == "dsmr" or (not protocol and not string.find(buf, "\126", 1, true)) then
         local s = string.find(buf, "/", 1, true)
         if s then
             local e = string.find(buf, "!", s, true)
@@ -396,7 +326,6 @@ local function detect_frame()
                 if nl then
                     local telegram = string.sub(buf, s, nl)
                     serial_buf = string.sub(buf, nl + 1)
-                    protocol = "dsmr"
                     return "dsmr", telegram
                 end
             end
@@ -411,7 +340,6 @@ local function detect_frame()
                     if byte(buf, j) == 0x7E then
                         local frame = string.sub(buf, i, j)
                         serial_buf = string.sub(buf, j + 1)
-                        protocol = "hdlc"
                         return "hdlc", frame
                     end
                 end
@@ -429,7 +357,6 @@ local function detect_frame()
                 if fe <= blen and byte(buf, fe) == 0x16 and byte(buf, i + 2) == mlen and byte(buf, i + 3) == 0x68 then
                     local frame = string.sub(buf, i, fe)
                     serial_buf = string.sub(buf, fe + 1)
-                    protocol = "mbus"
                     return "mbus", frame
                 end
                 break
@@ -443,29 +370,24 @@ local function detect_frame()
 end
 
 ----------------------------------------------------------------------------
--- Emit meter telemetry from parsed values
+-- Emit meter telemetry: only the fields the frame carried
 ----------------------------------------------------------------------------
 
 local sn_set = false
 
+local function net_w(import_w, export_w)
+    if import_w and export_w then return import_w - export_w end
+    return nil
+end
+
 local function emit_meter(values)
-    -- Set meter serial from equipment_id (OBIS 96.1.0/96.1.1) on first telegram
+    -- Set meter serial from equipment_id (OBIS 96.1.0/96.1.1) on first frame
     if not sn_set and values.equipment_id then
-        local raw = values.equipment_id
-        -- Convert to printable string: if it contains non-printable bytes, hex-encode it
-        local sn = ""
-        local is_printable = true
-        for i = 1, string.len(raw) do
-            local b = string.byte(raw, i)
-            if b < 32 or b > 126 then is_printable = false; break end
-        end
-        if is_printable and string.len(raw) > 0 then
-            sn = raw
-        else
-            -- Hex-encode binary equipment ID
-            for i = 1, string.len(raw) do
-                sn = sn .. string.format("%02X", string.byte(raw, i))
-            end
+        local sn = values.equipment_id
+        if string.find(sn, "[^\32-\126]") then
+            sn = (string.gsub(sn, ".", function(c)
+                return string.format("%02X", string.byte(c))
+            end))
         end
         if string.len(sn) > 0 then
             host.set_sn(sn)
@@ -473,60 +395,25 @@ local function emit_meter(values)
         end
     end
 
-    local iw, ew
-    if values.import_kw then
-        iw = n(values.import_kw) * 1000
-        ew = n(values.export_kw) * 1000
-    else
-        iw = n(values.import_w)
-        ew = n(values.export_w)
-    end
-
-    local l1w, l2w, l3w
-    if values.l1_import_kw then
-        l1w = (n(values.l1_import_kw) - n(values.l1_export_kw)) * 1000
-        l2w = (n(values.l2_import_kw) - n(values.l2_export_kw)) * 1000
-        l3w = (n(values.l3_import_kw) - n(values.l3_export_kw)) * 1000
-    else
-        l1w = n(values.l1_import_w) - n(values.l1_export_w)
-        l2w = n(values.l2_import_w) - n(values.l2_export_w)
-        l3w = n(values.l3_import_w) - n(values.l3_export_w)
-    end
-
-    local imp_wh = 0
-    if values.total_import_kwh then
-        imp_wh = n(values.total_import_kwh) * 1000
-    elseif values.total_import_wh then
-        imp_wh = n(values.total_import_wh)
-    else
-        imp_wh = (n(values.import_t1_kwh) + n(values.import_t2_kwh)
-                + n(values.import_t3_kwh) + n(values.import_t4_kwh)) * 1000
-    end
-
-    local exp_wh = 0
-    if values.total_export_kwh then
-        exp_wh = n(values.total_export_kwh) * 1000
-    elseif values.total_export_wh then
-        exp_wh = n(values.total_export_wh)
-    else
-        exp_wh = (n(values.export_t1_kwh) + n(values.export_t2_kwh)
-                + n(values.export_t3_kwh) + n(values.export_t4_kwh)) * 1000
-    end
+    -- A meter emit needs net power. A short HAN list carries import power
+    -- only and says nothing about export, so it is not sent.
+    local w = net_w(values.import_w, values.export_w)
+    if not w then return end
 
     host.emit("meter", {
-        W         = iw - ew,
-        L1_W      = l1w,
-        L2_W      = l2w,
-        L3_W      = l3w,
-        L1_V      = n(values.l1_v),
-        L2_V      = n(values.l2_v),
-        L3_V      = n(values.l3_v),
-        L1_A      = n(values.l1_a),
-        L2_A      = n(values.l2_a),
-        L3_A      = n(values.l3_a),
-        Hz        = n(values.hz),
-        total_import_Wh = imp_wh,
-        total_export_Wh = exp_wh,
+        W         = w,
+        L1_W      = net_w(values.l1_import_w, values.l1_export_w),
+        L2_W      = net_w(values.l2_import_w, values.l2_export_w),
+        L3_W      = net_w(values.l3_import_w, values.l3_export_w),
+        L1_V      = values.l1_v,
+        L2_V      = values.l2_v,
+        L3_V      = values.l3_v,
+        L1_A      = values.l1_a,
+        L2_A      = values.l2_a,
+        L3_A      = values.l3_a,
+        Hz        = values.hz,
+        total_import_Wh = values.total_import_wh,
+        total_export_Wh = values.total_export_wh,
     })
 end
 
@@ -571,7 +458,10 @@ function driver_poll()
         if payload then values = parse_dlms_apdu(payload) end
     end
 
-    if values then emit_meter(values) end
+    if values and next(values) then
+        protocol = proto
+        emit_meter(values)
+    end
     return 200
 end
 

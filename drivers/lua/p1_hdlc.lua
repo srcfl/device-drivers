@@ -18,25 +18,24 @@ PROTOCOL = "serial"
 DRIVER_NAME = "P1 HDLC"
 
 ----------------------------------------------------------------------------
--- DLMS OBIS C-code → field mapping for binary protocol
+-- DLMS OBIS C-code of an instantaneous value (D = 7) → field
 ----------------------------------------------------------------------------
 
 local DLMS_OBIS = {
-    [1]  = { [7] = "import_w",    [8] = "total_import_wh" },
-    [2]  = { [7] = "export_w",    [8] = "total_export_wh" },
-    [21] = { [7] = "l1_import_w" },
-    [22] = { [7] = "l1_export_w" },
-    [41] = { [7] = "l2_import_w" },
-    [42] = { [7] = "l2_export_w" },
-    [61] = { [7] = "l3_import_w" },
-    [62] = { [7] = "l3_export_w" },
-    [32] = { [7] = "l1_v_raw" },
-    [52] = { [7] = "l2_v_raw" },
-    [72] = { [7] = "l3_v_raw" },
-    [31] = { [7] = "l1_a_raw" },
-    [51] = { [7] = "l2_a_raw" },
-    [71] = { [7] = "l3_a_raw" },
-    [13] = { [7] = "power_factor" },
+    [1]  = "import_w",
+    [2]  = "export_w",
+    [21] = "l1_import_w",
+    [22] = "l1_export_w",
+    [41] = "l2_import_w",
+    [42] = "l2_export_w",
+    [61] = "l3_import_w",
+    [62] = "l3_export_w",
+    [32] = "l1_v_raw",
+    [52] = "l2_v_raw",
+    [72] = "l3_v_raw",
+    [31] = "l1_a_raw",
+    [51] = "l2_a_raw",
+    [71] = "l3_a_raw",
 }
 
 ----------------------------------------------------------------------------
@@ -68,10 +67,6 @@ local function i16be(s, i)
     return v
 end
 
-local function n(v)
-    return (v == nil) and 0 or (tonumber(v) or 0)
-end
-
 ----------------------------------------------------------------------------
 -- HDLC frame parser
 ----------------------------------------------------------------------------
@@ -80,9 +75,10 @@ local function parse_hdlc_frame(frame)
     local flen = string.len(frame)
     if flen < 9 then return nil end
     if byte(frame, 1) ~= 0x7E or byte(frame, flen) ~= 0x7E then return nil end
+    -- Format type 3: upper nibble 0xA
     if math.floor(byte(frame, 2) / 16) ~= 0x0A then return nil end
 
-    -- Skip variable-length destination address
+    -- Skip variable-length destination address (LSB bit 0 = 1 marks end)
     local pos = 4
     while pos <= flen and byte(frame, pos) % 2 == 0 do pos = pos + 1 end
     pos = pos + 1
@@ -111,6 +107,7 @@ local function decode_cosem(data, pos)
 
     if tag == 0x00 then return nil, pos
     elseif tag == 0x01 or tag == 0x02 then
+        -- Array / Structure
         local count = byte(data, pos); pos = pos + 1
         local arr = {}
         for i = 1, count do arr[i], pos = decode_cosem(data, pos) end
@@ -132,7 +129,7 @@ local function decode_cosem(data, pos)
 end
 
 ----------------------------------------------------------------------------
--- DLMS APDU parser
+-- DLMS APDU parser — scan for OBIS octet-strings and decode values
 ----------------------------------------------------------------------------
 
 local function parse_dlms_apdu(apdu)
@@ -141,6 +138,7 @@ local function parse_dlms_apdu(apdu)
     local pos = 1
 
     while pos <= alen - 8 do
+        -- OBIS: type 0x09, length 0x06, then A B C D E F
         if byte(apdu, pos) == 0x09 and byte(apdu, pos + 1) == 0x06 then
             local c = byte(apdu, pos + 4)
             local d = byte(apdu, pos + 5)
@@ -150,16 +148,12 @@ local function parse_dlms_apdu(apdu)
             local val
             val, pos = decode_cosem(apdu, pos)
 
-            if val then
-                if type(val) == "number" then
-                    local group = DLMS_OBIS[c]
-                    if group and group[d] then values[group[d]] = val end
-                    if c == 1 and d == 8 and e == 0 then values.total_import_wh = val end
-                    if c == 2 and d == 8 and e == 0 then values.total_export_wh = val end
-                end
-                if c == 96 and d == 1 and type(val) == "string" then
-                    values.equipment_id = val
-                end
+            if type(val) == "number" then
+                if d == 7 and DLMS_OBIS[c] then values[DLMS_OBIS[c]] = val end
+                if c == 1 and d == 8 and e == 0 then values.total_import_wh = val end
+                if c == 2 and d == 8 and e == 0 then values.total_export_wh = val end
+            elseif c == 96 and d == 1 and type(val) == "string" then
+                values.equipment_id = val
             end
         else
             pos = pos + 1
@@ -178,25 +172,24 @@ local function parse_dlms_apdu(apdu)
 end
 
 ----------------------------------------------------------------------------
--- Emit meter telemetry
+-- Emit meter telemetry: only the fields the frame carried
 ----------------------------------------------------------------------------
 
 local sn_set = false
 
+local function net_w(import_w, export_w)
+    if import_w and export_w then return import_w - export_w end
+    return nil
+end
+
 local function emit_meter(values)
+    -- Set meter serial from equipment_id (OBIS 96.1.0/96.1.1) on first frame
     if not sn_set and values.equipment_id then
-        local raw = values.equipment_id
-        local sn = ""
-        local printable = true
-        for i = 1, string.len(raw) do
-            local b = string.byte(raw, i)
-            if b < 32 or b > 126 then printable = false; break end
-        end
-        sn = printable and raw or ""
-        if not printable then
-            for i = 1, string.len(raw) do
-                sn = sn .. string.format("%02X", string.byte(raw, i))
-            end
+        local sn = values.equipment_id
+        if string.find(sn, "[^\32-\126]") then
+            sn = (string.gsub(sn, ".", function(c)
+                return string.format("%02X", string.byte(c))
+            end))
         end
         if string.len(sn) > 0 then
             host.set_sn(sn)
@@ -204,26 +197,25 @@ local function emit_meter(values)
         end
     end
 
-    local iw = n(values.import_w)
-    local ew = n(values.export_w)
-    local l1w = n(values.l1_import_w) - n(values.l1_export_w)
-    local l2w = n(values.l2_import_w) - n(values.l2_export_w)
-    local l3w = n(values.l3_import_w) - n(values.l3_export_w)
+    -- A meter emit needs net power. A short HAN list carries import power
+    -- only and says nothing about export, so it is not sent.
+    local w = net_w(values.import_w, values.export_w)
+    if not w then return end
 
     host.emit("meter", {
-        W         = iw - ew,
-        L1_W      = l1w,
-        L2_W      = l2w,
-        L3_W      = l3w,
-        L1_V      = n(values.l1_v),
-        L2_V      = n(values.l2_v),
-        L3_V      = n(values.l3_v),
-        L1_A      = n(values.l1_a),
-        L2_A      = n(values.l2_a),
-        L3_A      = n(values.l3_a),
-        Hz        = n(values.hz),
-        total_import_Wh = n(values.total_import_wh),
-        total_export_Wh = n(values.total_export_wh),
+        W         = w,
+        L1_W      = net_w(values.l1_import_w, values.l1_export_w),
+        L2_W      = net_w(values.l2_import_w, values.l2_export_w),
+        L3_W      = net_w(values.l3_import_w, values.l3_export_w),
+        L1_V      = values.l1_v,
+        L2_V      = values.l2_v,
+        L3_V      = values.l3_v,
+        L1_A      = values.l1_a,
+        L2_A      = values.l2_a,
+        L3_A      = values.l3_a,
+        Hz        = values.hz,
+        total_import_Wh = values.total_import_wh,
+        total_export_Wh = values.total_export_wh,
     })
 end
 

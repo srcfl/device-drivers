@@ -520,41 +520,41 @@ drivers:
     size_bytes: 18625
     sha256: "5b16e08734910604df4ee3b8a1907b1e213aa23a7bbbe4191f3355765f690300"
   - name: "p1_dsmr"
-    version: "2.0.2"
-    tier: core
-    protocol: serial
-    connectivity: local
-    ders: [meter]
-    control: false
-    size_bytes: 7201
-    sha256: "fac04083c9f8bbbfa1918151435f251dd6dede9bdc7fd999b2dc5a78e999e26c"
-  - name: "p1_encrypted"
-    version: "2.0.2"
-    tier: core
-    protocol: serial
-    connectivity: local
-    ders: [meter]
-    control: false
-    size_bytes: 11071
-    sha256: "a5337ddce9fc75cfa66d0c2c393b5ba203604e4474df56f5e28c19596560d082"
-  - name: "p1_hdlc"
-    version: "2.0.2"
-    tier: core
-    protocol: serial
-    connectivity: local
-    ders: [meter]
-    control: false
-    size_bytes: 9203
-    sha256: "87922aa6c9735f4caae38b7c92f6e42d53cc78a21cfd08cc1d9b0d88f48f924c"
-  - name: "p1_meter"
     version: "2.0.3"
     tier: core
     protocol: serial
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 19352
-    sha256: "3f371597123b9405b48ea0dab88ca638daed39a0e563a4d48c75f758eedb17fa"
+    size_bytes: 7197
+    sha256: "b5506be176727fb8bb454f1160327cf5ac87a6064ce306d8ae16a52dfd0e5442"
+  - name: "p1_encrypted"
+    version: "2.0.3"
+    tier: core
+    protocol: serial
+    connectivity: local
+    ders: [meter]
+    control: false
+    size_bytes: 11344
+    sha256: "e612a031fc110b308d82115b1a831ba20d5e0211b27525fd0ffc7ee2e45f50ad"
+  - name: "p1_hdlc"
+    version: "2.0.3"
+    tier: core
+    protocol: serial
+    connectivity: local
+    ders: [meter]
+    control: false
+    size_bytes: 9048
+    sha256: "5c39b6f7702537010ce942813b28881201a3e8228d1b8e0f82591dd986b6f8da"
+  - name: "p1_meter"
+    version: "2.0.4"
+    tier: core
+    protocol: serial
+    connectivity: local
+    ders: [meter]
+    control: false
+    size_bytes: 16566
+    sha256: "8fe9aba2b65bb07d8f2d36a6aa5f50a695682d95670f8428e7a516ddc8ff1a67"
   - name: "pixii"
     version: "2.2.1"
     tier: core

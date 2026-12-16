@@ -23,31 +23,32 @@ PROTOCOL = "serial"
 DRIVER_NAME = "P1 DSMR"
 
 ----------------------------------------------------------------------------
--- OBIS code table — maps "C.D.E" to field names
+-- DSMR OBIS code table. Key: "C.D.E" (A-B prefix stripped during matching).
+-- The telegram has kW and kWh; fields ending in _w and _wh hold W and Wh.
 ----------------------------------------------------------------------------
 
 local OBIS = {
-    -- Instantaneous active power (kW)
-    ["1.7.0"]  = "import_kw",
-    ["2.7.0"]  = "export_kw",
-    -- Energy counters (kWh)
-    ["1.8.0"]  = "total_import_kwh",
-    ["1.8.1"]  = "import_t1_kwh",
-    ["1.8.2"]  = "import_t2_kwh",
-    ["1.8.3"]  = "import_t3_kwh",
-    ["1.8.4"]  = "import_t4_kwh",
-    ["2.8.0"]  = "total_export_kwh",
-    ["2.8.1"]  = "export_t1_kwh",
-    ["2.8.2"]  = "export_t2_kwh",
-    ["2.8.3"]  = "export_t3_kwh",
-    ["2.8.4"]  = "export_t4_kwh",
-    -- Per-phase power (kW)
-    ["21.7.0"] = "l1_import_kw",
-    ["22.7.0"] = "l1_export_kw",
-    ["41.7.0"] = "l2_import_kw",
-    ["42.7.0"] = "l2_export_kw",
-    ["61.7.0"] = "l3_import_kw",
-    ["62.7.0"] = "l3_export_kw",
+    -- Instantaneous active power
+    ["1.7.0"]  = "import_w",
+    ["2.7.0"]  = "export_w",
+    -- Energy counters, total and per tariff
+    ["1.8.0"]  = "total_import_wh",
+    ["1.8.1"]  = "import_tariffs_wh",
+    ["1.8.2"]  = "import_tariffs_wh",
+    ["1.8.3"]  = "import_tariffs_wh",
+    ["1.8.4"]  = "import_tariffs_wh",
+    ["2.8.0"]  = "total_export_wh",
+    ["2.8.1"]  = "export_tariffs_wh",
+    ["2.8.2"]  = "export_tariffs_wh",
+    ["2.8.3"]  = "export_tariffs_wh",
+    ["2.8.4"]  = "export_tariffs_wh",
+    -- Per-phase power
+    ["21.7.0"] = "l1_import_w",
+    ["22.7.0"] = "l1_export_w",
+    ["41.7.0"] = "l2_import_w",
+    ["42.7.0"] = "l2_export_w",
+    ["61.7.0"] = "l3_import_w",
+    ["62.7.0"] = "l3_export_w",
     -- Phase voltage (V)
     ["32.7.0"] = "l1_v",
     ["52.7.0"] = "l2_v",
@@ -64,98 +65,84 @@ local OBIS = {
 }
 
 ----------------------------------------------------------------------------
--- Helpers
-----------------------------------------------------------------------------
-
-local function n(v)
-    if v == nil then return 0 end
-    return tonumber(v) or 0
-end
-
-----------------------------------------------------------------------------
 -- DSMR ASCII parser
 ----------------------------------------------------------------------------
 
-local function parse_telegram(telegram)
+local function parse_dsmr(telegram)
     local values = {}
     for line in string.gmatch(telegram, "[^\r\n]+") do
-        local ch1 = string.sub(line, 1, 1)
-        if ch1 ~= "/" and ch1 ~= "!" then
-            local full_obis, val_str = string.match(line, "^([%d%-:%.]+)%(([^%)]+)%)")
-            if full_obis and val_str then
-                local cde = string.match(full_obis, ":(.+)$") or full_obis
-                local field = OBIS[cde]
-                if field then
-                    local num_str = string.match(val_str, "^([^%*]+)")
-                    if field == "equipment_id" then
-                        values[field] = num_str or val_str
-                    else
-                        local val = num_str and tonumber(num_str)
-                        if val then values[field] = val end
-                    end
-                end
+        local full_obis, val_str = string.match(line, "^([%d%-:%.]+)%(([^%)]+)%)")
+        local field = full_obis and OBIS[string.match(full_obis, ":(.+)$") or full_obis]
+        if field == "equipment_id" then
+            -- A string (hex-encoded or plain), not a number
+            values[field] = val_str
+        elseif field then
+            local val = tonumber(string.match(val_str, "^[^%*]*"))
+            if val and string.find(field, "_wh?$") then val = val * 1000 end
+            if val and string.find(field, "tariffs", 1, true) then
+                values[field] = (values[field] or 0) + val
+            elseif val then
+                values[field] = val
             end
+        end
+    end
+    values.total_import_wh = values.total_import_wh or values.import_tariffs_wh
+    values.total_export_wh = values.total_export_wh or values.export_tariffs_wh
+    -- A telegram is always complete, so a missing export line means a meter
+    -- that measures import only.
+    for _, phase in ipairs({ "", "l1_", "l2_", "l3_" }) do
+        if values[phase .. "import_w"] and not values[phase .. "export_w"] then
+            values[phase .. "export_w"] = 0
         end
     end
     return values
 end
 
 ----------------------------------------------------------------------------
--- Emit meter telemetry
+-- Emit meter telemetry: only the fields the frame carried
 ----------------------------------------------------------------------------
 
 local sn_set = false
 
+local function net_w(import_w, export_w)
+    if import_w and export_w then return import_w - export_w end
+    return nil
+end
+
 local function emit_meter(values)
-    -- Set meter serial from equipment_id on first telegram
+    -- Set meter serial from equipment_id (OBIS 96.1.0/96.1.1) on first frame
     if not sn_set and values.equipment_id then
-        local sn = tostring(values.equipment_id)
+        local sn = values.equipment_id
+        if string.find(sn, "[^\32-\126]") then
+            sn = (string.gsub(sn, ".", function(c)
+                return string.format("%02X", string.byte(c))
+            end))
+        end
         if string.len(sn) > 0 then
             host.set_sn(sn)
             sn_set = true
         end
     end
 
-    -- Power: DSMR uses kW, convert to W
-    local iw = n(values.import_kw) * 1000
-    local ew = n(values.export_kw) * 1000
-
-    -- Per-phase power
-    local l1w = (n(values.l1_import_kw) - n(values.l1_export_kw)) * 1000
-    local l2w = (n(values.l2_import_kw) - n(values.l2_export_kw)) * 1000
-    local l3w = (n(values.l3_import_kw) - n(values.l3_export_kw)) * 1000
-
-    -- Energy counters
-    local imp_wh = 0
-    if values.total_import_kwh then
-        imp_wh = n(values.total_import_kwh) * 1000
-    else
-        imp_wh = (n(values.import_t1_kwh) + n(values.import_t2_kwh)
-                + n(values.import_t3_kwh) + n(values.import_t4_kwh)) * 1000
-    end
-
-    local exp_wh = 0
-    if values.total_export_kwh then
-        exp_wh = n(values.total_export_kwh) * 1000
-    else
-        exp_wh = (n(values.export_t1_kwh) + n(values.export_t2_kwh)
-                + n(values.export_t3_kwh) + n(values.export_t4_kwh)) * 1000
-    end
+    -- A meter emit needs net power. A short HAN list carries import power
+    -- only and says nothing about export, so it is not sent.
+    local w = net_w(values.import_w, values.export_w)
+    if not w then return end
 
     host.emit("meter", {
-        W         = iw - ew,
-        L1_W      = l1w,
-        L2_W      = l2w,
-        L3_W      = l3w,
-        L1_V      = n(values.l1_v),
-        L2_V      = n(values.l2_v),
-        L3_V      = n(values.l3_v),
-        L1_A      = n(values.l1_a),
-        L2_A      = n(values.l2_a),
-        L3_A      = n(values.l3_a),
-        Hz        = n(values.hz),
-        total_import_Wh = imp_wh,
-        total_export_Wh = exp_wh,
+        W         = w,
+        L1_W      = net_w(values.l1_import_w, values.l1_export_w),
+        L2_W      = net_w(values.l2_import_w, values.l2_export_w),
+        L3_W      = net_w(values.l3_import_w, values.l3_export_w),
+        L1_V      = values.l1_v,
+        L2_V      = values.l2_v,
+        L3_V      = values.l3_v,
+        L1_A      = values.l1_a,
+        L2_A      = values.l2_a,
+        L3_A      = values.l3_a,
+        Hz        = values.hz,
+        total_import_Wh = values.total_import_wh,
+        total_export_Wh = values.total_export_wh,
     })
 end
 
@@ -218,10 +205,7 @@ function driver_poll()
     end
 
     -- Parse and emit
-    local values = parse_telegram(telegram)
-    if values then
-        emit_meter(values)
-    end
+    emit_meter(parse_dsmr(telegram))
 
     return 200
 end
