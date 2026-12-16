@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### sigenergy 1.2.2: a refused write is reported
+
+The driver returned true from every command, whether or not the inverter took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused release of Remote EMS it stopped retrying
+while the inverter still followed the last forced mode.
+
+Each command now checks every write, stops at the first refusal and returns
+false. Once FTW has commanded the inverter in this run, a refused stand-down
+returns false and is tried again at most once a minute. An inverter FTW never
+commanded reports held, and its stand-down is no longer rewritten on every
+call. Covered by the Lua harness; not run on hardware.
+
 ### atmoce 1.1.3: a refused write is reported
 
 The driver returned true from every command, whether or not the gateway took
