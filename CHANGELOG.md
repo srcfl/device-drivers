@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### solaredge 2.1.3, solaredge_legacy 0.3.6, solaredge_pv 1.2.6: a refused release is reported
+
+When the stand-down could not lift a curtailment, the drivers logged it and
+returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
+so the inverter kept the cap until a new command came. The stand-down now
+returns false until the release holds, and tries the write again at most once
+a minute.
+
+The release still runs at every start, so a cap left by an FTW that stopped
+mid-curtail is lifted. An inverter that refuses the APC registers, with
+nothing curtailed in this run, reports held and gets one try a minute instead
+of one on every call. Covered by the Lua harness; not run on hardware.
+
 ### sma_pv 1.1.4: a refused release of a curtailment is reported
 
 When the stand-down could not lift a curtailment, the driver logged it and

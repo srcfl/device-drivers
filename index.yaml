@@ -695,32 +695,32 @@ drivers:
     size_bytes: 13123
     sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
   - name: "solaredge"
-    version: "2.1.2"
+    version: "2.1.3"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter, pv]
     control: true
-    size_bytes: 22947
-    sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
+    size_bytes: 23514
+    sha256: "bb4d791b489c9b2728336c0eeb159c63f1d81f3047a75cc977596ebed2003c3e"
   - name: "solaredge_legacy"
-    version: "0.3.5"
+    version: "0.3.6"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 19681
-    sha256: "0b9931e17e5c5964c73d6fc9cf067b7f282ac98330d46927a574365f34788903"
+    size_bytes: 20448
+    sha256: "696d58dce447dcfb9f1ee5f3265728dac3bf327216e194e8c2fd46dc6d613ec9"
   - name: "solaredge_pv"
-    version: "1.2.5"
+    version: "1.2.6"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 14093
-    sha256: "d1a9c29805e798f9ed322573294cb875a2466f2977947a82e363c3aba181d393"
+    size_bytes: 14860
+    sha256: "5defca5a1e211e3aa2eb81f2a4fd3bc89da63b6dc605cfa55191acfde8f2a558"
   - name: "solax"
     version: "1.2.2"
     tier: community
