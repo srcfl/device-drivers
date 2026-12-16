@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
 import copy
+import io
 import sys
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -19,6 +22,7 @@ from ftw_repository import (  # noqa: E402
     version_release_tag,
     version_release_url,
 )
+import ftw_version_releases  # noqa: E402
 from ftw_version_releases import _entries, release_target  # noqa: E402
 from test_ftw_repository import (  # noqa: E402,F401
     KEY_ID,
@@ -167,3 +171,104 @@ def test_older_artifacts_tag_the_commit_doing_the_copy(monkeypatch) -> None:
     assert release_target(driver) == "a" * 40
     monkeypatch.delenv("GITHUB_SHA")
     assert release_target(driver) == "a" * 40
+
+
+class _Body(io.BytesIO):
+    def __enter__(self) -> "_Body":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def test_verify_remote_waits_for_a_new_upload_to_appear(
+    tmp_path: Path, keypair: tuple[str, str], monkeypatch
+) -> None:
+    # GitHub can answer 404 for a minute after it accepted an upload.
+    manifest, output = build(tmp_path, keypair, version_releases=True)
+    monkeypatch.setenv("FTW_DRIVER_SIGNING_PUBLIC_KEY", keypair[1])
+    files = {
+        d["url"]: (output / d["url"].rsplit("/", 1)[1]).read_bytes()
+        for d in manifest["drivers"]
+    }
+    clock = {"now": 0.0}
+
+    def fake_urlopen(request, timeout=0):
+        if clock["now"] < 60:
+            raise HTTPError(request.full_url, 404, "Not Found", {}, None)
+        return _Body(files[request.full_url])
+
+    monkeypatch.setattr(ftw_version_releases, "urlopen", fake_urlopen)
+    monkeypatch.setattr(
+        ftw_version_releases.time, "sleep", lambda s: clock.update(now=clock["now"] + s)
+    )
+    args = argparse.Namespace(
+        manifest=output / "manifest.json", key_id=KEY_ID,
+        require_version_urls=True, artifacts=None,
+    )
+    report = ftw_version_releases.command_verify_remote(args)
+    assert report["verified"] == len(manifest["drivers"])
+
+
+def test_download_gives_up_without_a_last_wait(monkeypatch) -> None:
+    slept: list[float] = []
+
+    def missing(request, timeout=0):
+        raise HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(ftw_version_releases, "urlopen", missing)
+    monkeypatch.setattr(ftw_version_releases.time, "sleep", slept.append)
+    with pytest.raises(RepositoryError, match="404"):
+        ftw_version_releases.download("https://example.test/a.lua", size=1, sha256="0")
+    assert slept == list(ftw_version_releases.DOWNLOAD_WAITS)
+    assert 240 <= sum(slept) <= 360
+
+
+def test_ensure_uploads_without_asking_the_public_url_first(
+    tmp_path: Path, keypair: tuple[str, str], monkeypatch
+) -> None:
+    manifest, output = build(tmp_path, keypair, version_releases=True)
+    monkeypatch.setenv("FTW_DRIVER_SIGNING_PUBLIC_KEY", keypair[1])
+    monkeypatch.setenv("GH_TOKEN", "x")
+    events: list[str] = []
+
+    def public(request, timeout=0):
+        events.append("public " + request.full_url)
+        raise AssertionError("ensure must not ask the public download URL")
+
+    class FakeGitHub:
+        writes = 0
+
+        def __init__(self, repo: str, token: str) -> None:
+            pass
+
+        def ensure_release(self, driver, repository):
+            return {"id": 1, "assets": []}
+
+        def upload(self, release, name, raw):
+            events.append("upload " + name)
+            return True
+
+    monkeypatch.setattr(ftw_version_releases, "urlopen", public)
+    monkeypatch.setattr(ftw_version_releases._NO_REDIRECT, "open", public)
+    monkeypatch.setattr(ftw_version_releases, "GitHub", FakeGitHub)
+    report = ftw_version_releases.command_ensure(
+        argparse.Namespace(manifest=output / "manifest.json", artifacts=output, key_id=KEY_ID)
+    )
+    assert report["uploaded"] == len(manifest["drivers"])
+    assert all(event.startswith("upload ") for event in events)
+
+
+def test_upload_skips_only_a_complete_asset(monkeypatch) -> None:
+    github = ftw_version_releases.GitHub("srcfl/device-drivers", "x")
+    posted: list[str] = []
+    monkeypatch.setattr(
+        github, "_request", lambda method, url, **kw: (posted.append(url), (201, {}))[1]
+    )
+    done = {"name": "a.lua", "state": "uploaded", "size": 3}
+    github.upload({"id": 1, "assets": [done]}, "a.lua", b"abc")
+    assert posted == []
+    for broken in ({**done, "state": "starter"}, {**done, "size": 2}):
+        with pytest.raises(RepositoryError, match="a.lua"):
+            github.upload({"id": 1, "assets": [broken]}, "a.lua", b"abc")
+    assert posted == []

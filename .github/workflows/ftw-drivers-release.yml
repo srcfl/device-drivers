@@ -242,11 +242,11 @@ jobs:
               count=$((count + 1))
             fi
           done
-          # Every URL the new manifest names, current and history, must serve
-          # the signed bytes before the manifest goes live.
+          # Every current URL the new manifest names must serve the signed
+          # bytes before the manifest goes live. History URLs come unchanged
+          # from the previous manifest, which checked them when they were new.
           uv run --no-sync python tools/ftw_version_releases.py verify-remote \
             --manifest "${FTW_DRIVER_CANDIDATE_DIR}/manifest.json" \
-            --include-history \
             --require-version-urls \
             --key-id "${FTW_DRIVER_KEY_ID}"
           gh release upload "${TAG}" "${FTW_DRIVER_CANDIDATE_DIR}/manifest.payload.json" --repo "${GITHUB_REPOSITORY}" --clobber

@@ -17,7 +17,7 @@ Subcommands, all idempotent and safe to rerun:
   per-version releases before its manifest is uploaded.
 * ``migrate``: copy artifacts that signed manifests reference (current and
   history) into per-version releases, a bounded batch per run.
-* ``verify-remote``: download what a signed manifest names from the real URLs
+* ``verify-remote``: download the current artifacts a signed manifest names
   and check every file against the signed SHA-256 and size.
 
 Nothing here deletes or overwrites a release or an asset.
@@ -56,6 +56,9 @@ USER_AGENT = "srcfl-device-drivers-version-releases"
 # caps them per minute and per hour; this keeps a batch well under both.
 WRITE_SPACING_SECONDS = 1.5
 MAX_RATE_LIMIT_WAITS = 6
+# GitHub can answer 404 on a public download URL for a minute or more after
+# it accepted the upload, so a fresh artifact gets about five minutes.
+DOWNLOAD_WAITS = (5, 10, 20) + (30,) * 9
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -106,18 +109,16 @@ def probe(urls: list[str], workers: int = 16) -> set[str]:
 
 def download(url: str, *, size: int, sha256: str) -> bytes:
     """Fetch an artifact the way FTW does and check it against the signed values."""
-    error: Exception | None = None
-    for attempt in range(4):
+    for wait in (*DOWNLOAD_WAITS, None):
         try:
             request = Request(url, headers={"User-Agent": "FTW-driver-repository"})
             with urlopen(request, timeout=60) as response:
                 raw = response.read(MAX_DRIVER_BYTES + 1)
             break
         except (HTTPError, URLError, TimeoutError) as exc:
-            error = exc
-            time.sleep(2 * (attempt + 1))
-    else:
-        raise RepositoryError(f"GET {url} failed: {error}")
+            if wait is None:
+                raise RepositoryError(f"GET {url} failed: {exc}") from exc
+            time.sleep(wait)
     if len(raw) != size:
         raise RepositoryError(f"{url}: size {len(raw)}, signed {size}")
     if hashlib.sha256(raw).hexdigest() != sha256:
@@ -255,9 +256,18 @@ class GitHub:
                 return payload
         raise RepositoryError(f"{tag}: release create failed with {status}: {payload}")
 
-    def upload(self, release: dict[str, Any], name: str, raw: bytes) -> None:
-        if any(asset.get("name") == name for asset in release.get("assets", [])):
-            return
+    def upload(self, release: dict[str, Any], name: str, raw: bytes) -> bool:
+        """Upload one asset; False when the release already holds it whole."""
+        for asset in release.get("assets", []):
+            if asset.get("name") != name:
+                continue
+            if asset.get("state") == "uploaded" and asset.get("size") == len(raw):
+                return False
+            raise RepositoryError(
+                f"{name}: release holds an incomplete copy "
+                f"(state {asset.get('state')}, size {asset.get('size')}); "
+                "delete that asset by hand and rerun"
+            )
         status, payload = self._request(
             "POST",
             f"{UPLOAD_ROOT}/repos/{self.repo}/releases/{release['id']}/assets"
@@ -266,9 +276,9 @@ class GitHub:
             content_type="application/octet-stream",
         )
         if status == 201:
-            return
+            return True
         if status == 422 and "already_exists" in json.dumps(payload):
-            return
+            return False
         raise RepositoryError(f"{name}: upload failed with {status}: {payload}")
 
 
@@ -294,9 +304,9 @@ class RateLimited(RepositoryError):
 
 def _publish_one(
     github: GitHub, driver: dict[str, Any], repository: str, raw: bytes
-) -> None:
+) -> bool:
     release = github.ensure_release(driver, repository)
-    github.upload(release, _artifact_filename(driver), raw)
+    return github.upload(release, _artifact_filename(driver), raw)
 
 
 def _load(paths: list[Path], key_id: str) -> list[dict[str, Any]]:
@@ -339,16 +349,12 @@ def command_ensure(args: argparse.Namespace) -> dict[str, Any]:
         for driver in manifest["drivers"]
         if driver["url"] == version_release_url(manifest["repository"], driver)
     ]
-    present = probe([driver["url"] for driver in targets])
     uploaded = 0
     for driver in targets:
-        if driver["url"] in present:
-            continue
         raw = (args.artifacts / _artifact_filename(driver)).read_bytes()
         if hashlib.sha256(raw).hexdigest() != driver["sha256"] or len(raw) != driver["size_bytes"]:
             raise RepositoryError(f"{driver['id']}: local artifact does not match the manifest")
-        _publish_one(github, driver, manifest["repository"], raw)
-        uploaded += 1
+        uploaded += _publish_one(github, driver, manifest["repository"], raw)
     return {"current": len(targets), "uploaded": uploaded, "writes": github.writes}
 
 
@@ -390,9 +396,7 @@ def command_migrate(args: argparse.Namespace) -> dict[str, Any]:
 
 def command_verify_remote(args: argparse.Namespace) -> dict[str, Any]:
     (manifest,) = _load([args.manifest], args.key_id)
-    drivers = list(manifest["drivers"])
-    if args.include_history:
-        drivers += manifest.get("history", [])
+    drivers = manifest["drivers"]
     if args.require_version_urls:
         for driver in manifest["drivers"]:
             if driver["url"] != version_release_url(manifest["repository"], driver):
@@ -402,7 +406,7 @@ def command_verify_remote(args: argparse.Namespace) -> dict[str, Any]:
 
     def fetch(driver: dict[str, Any]) -> None:
         raw = download(driver["url"], size=driver["size_bytes"], sha256=driver["sha256"])
-        if args.artifacts and driver in manifest["drivers"]:
+        if args.artifacts:
             (args.artifacts / _artifact_filename(driver)).write_bytes(raw)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -436,7 +440,6 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = sub.add_parser("verify-remote", help="download and verify what a manifest names")
     verify.add_argument("--manifest", type=Path, required=True)
-    verify.add_argument("--include-history", action="store_true")
     verify.add_argument("--require-version-urls", action="store_true")
     verify.add_argument("--artifacts", type=Path, help="keep current artifacts here")
 
