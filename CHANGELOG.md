@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### fronius_api 1.0.3: no grid reading without a meter
+
+The Solar API gives null for grid power when the inverter has no Fronius Smart
+Meter. The driver sent 0 W every five seconds, which FTW reads as a home in
+exact balance. It now sends no meter reading then. It also leaves out the
+lifetime total when the API gives none; a 0 reads as a counter that started
+over. Solar power stays 0 when the API gives null, which it does at night.
+
+An owner who chose this driver as site meter on an inverter without a meter
+has to choose another.
+
+Covered by the Lua harness; not tried on hardware.
+
 ### opendtu 2.0.0, opendtu_mqtt 2.0.0: solar only, and no invented zeros
 
 OpenDTU reads Hoymiles inverters and has no grid meter. Both drivers also sent

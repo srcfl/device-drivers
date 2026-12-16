@@ -271,14 +271,14 @@ drivers:
     size_bytes: 24197
     sha256: "bb9960537a4e7c4e3a285b4689eed62829727b1a90829c68bf59e94ef64f3eb1"
   - name: "fronius_api"
-    version: "1.0.2"
+    version: "1.0.3"
     tier: community
     protocol: http
     connectivity: local
     ders: [pv, meter]
     control: false
-    size_bytes: 2080
-    sha256: "3094603577fc51aa45bb4c757a471d24e8cb77ee4f0c596bb2fd4112b22a6578"
+    size_bytes: 2022
+    sha256: "55d5e3321ac876369c73486dd6a00f18cf7d154cb70232a4d404e72cdcfbdd4e"
   - name: "fronius_smart_meter"
     version: "2.1.4"
     tier: core

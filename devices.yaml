@@ -498,7 +498,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "fronius_api"
-            version: "1.0.2"
+            version: "1.0.3"
             ders: [pv, meter]
             control: false
         firmware_versions: ""
