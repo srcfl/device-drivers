@@ -111,32 +111,32 @@ drivers:
     size_bytes: 9480
     sha256: "19bcbbe1004d4d4d8aebc0aa6ce8c72a9b02e4df008a68288197f59279032ab9"
   - name: "carlo_gavazzi"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6643
-    sha256: "2499cb21fcf4fabaa27b0add822a826f34d7cf8e05e8d8ef931ce49e182a39f1"
+    size_bytes: 6713
+    sha256: "cccf03006df4a5592c5b6f8b140d56580876764c0d23ac0fe2bc85f62a708f81"
   - name: "chint"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6283
-    sha256: "c625bc8fc924285f4fc2130c162fd67476748d0cef02ab4938e2111f15628c72"
+    size_bytes: 6353
+    sha256: "417b02cff9b559b6bd2a1beb1e330acc64fa19f53efa83e14e886d9e9a2f5e5f"
   - name: "circutor"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6611
-    sha256: "63b9936524b9307d829eafbf6433fa1f7e4c4b85a7205cfbed325a5404b02b53"
+    size_bytes: 6681
+    sha256: "9fec923d897c3e2a0e6864b546d55f24849ae114706a6b5c46b489a8eab4965b"
   - name: "ctc_ecozenith"
     version: "0.2.0"
     tier: community

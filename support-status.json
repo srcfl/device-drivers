@@ -254,7 +254,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.6",
+      "catalog_version": "1.0.7",
       "driver_id": "carlo_gavazzi",
       "targets": {
         "blixt-l1": {
@@ -275,7 +275,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.6",
+      "catalog_version": "1.0.7",
       "driver_id": "chint",
       "targets": {
         "blixt-l1": {
@@ -296,7 +296,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.6",
+      "catalog_version": "1.0.7",
       "driver_id": "circutor",
       "targets": {
         "blixt-l1": {

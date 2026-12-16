@@ -231,7 +231,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "carlo_gavazzi"
-            version: "1.0.6"
+            version: "1.0.7"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -244,7 +244,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "chint"
-            version: "1.0.6"
+            version: "1.0.7"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -257,7 +257,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "circutor"
-            version: "1.0.6"
+            version: "1.0.7"
             ders: [meter]
             control: false
         firmware_versions: ""

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### carlo_gavazzi, chint, circutor 1.0.7: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.4. A power register that held
+float32's largest value went out as 3.4e38 W, and an energy counter as
+3.4e41 Wh in FTW. The drivers now leave out every raw float from 2^40 up.
+Covered by the Lua harness with both number types; not run on hardware.
+
 ### ferroamp_modbus 2.2.4: the largest float is not a reading
 
 A register that holds float32's largest value, 3.4e38, has no value. The driver

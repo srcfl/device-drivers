@@ -25,10 +25,26 @@ end })
 
 -- Where each driver reads its floats, high word first: the power that the
 -- reading stands on, and the counters it scales from kWh to Wh.
+local KWH = { total_import_Wh = 1000, total_export_Wh = 1000 }
 local DEVICES = {
     acuvim = {
         kind = "holding", stream = "meter", power = 0x4022,
         others = { [0x4000] = "Hz", [0x4002] = "L1_V", [0x4012] = "L1_A", [0x401C] = "L1_W" },
+    },
+    carlo_gavazzi = {
+        kind = "holding", stream = "meter", power = 40, scale = KWH,
+        others = { [0] = "L1_V", [6] = "L1_A", [46] = "Hz",
+                   [52] = "total_import_Wh", [78] = "total_export_Wh" },
+    },
+    chint = {
+        kind = "holding", stream = "meter", power = 8196, scale = KWH,
+        others = { [8192] = "L1_V", [8198] = "L1_A", [8206] = "Hz",
+                   [16384] = "total_import_Wh", [16394] = "total_export_Wh" },
+    },
+    circutor = {
+        kind = "holding", stream = "meter", power = 18, scale = KWH,
+        others = { [0] = "L1_V", [6] = "L1_A", [36] = "Hz",
+                   [40] = "total_import_Wh", [42] = "total_export_Wh" },
     },
 }
 
@@ -53,7 +69,6 @@ end
 local function poll(address, hi, lo)
     host.reset()
     registers = host._modbus_registers[device.kind]
-    if device.prepare then device.prepare(registers) end
     set(device.power, 5)
     for other in pairs(device.others) do set(other, 5) end
     if address then registers[address], registers[address + 1] = hi, lo end
