@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### abb_meter 1.0.8: energy counters read all four registers
+
+The import and export counters at 0x5000 and 0x5004 are U64 in 0.01 kWh. The
+driver decoded only the first two registers, the high half, which stays 0 below
+42.9 GWh, so every counter went out as 0 Wh. It now decodes all four. The word
+order, high word first, follows the driver's own register notes; it is not
+checked against ABB's manual or on a meter.
+
 ### sungrow 1.7.4: no battery power without its direction
 
 Sungrow reports battery power without a sign; the power-flow status at input

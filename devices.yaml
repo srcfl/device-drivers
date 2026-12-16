@@ -8,7 +8,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "abb_meter"
-            version: "1.0.7"
+            version: "1.0.8"
             ders: [meter]
             control: false
         firmware_versions: ""

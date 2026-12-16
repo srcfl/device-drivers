@@ -65,7 +65,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.7",
+      "catalog_version": "1.0.8",
       "driver_id": "abb_meter",
       "targets": {
         "blixt-l1": {

@@ -1,5 +1,5 @@
 name: "abb_meter"
-version: "1.0.7"
+version: "1.0.8"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 5898
+size_bytes: 6065
 dkb_id: ""
-sha256: "69380666c184ab133f1ef0648269648ce16c8fe79517d825430908cac9191ff0"
+sha256: "23ad285c5794f6c851c365fe2849cc2209e25e3ec2b607247dd42e21cda74333"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Read all four registers of each energy counter; the high two alone sent every counter as 0 Wh."

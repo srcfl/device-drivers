@@ -28,14 +28,14 @@ drivers:
     size_bytes: 28654
     sha256: "73a39d15a56ea76cd946017f470a9b705ff19f0214767e69efa96acdd4b9afb2"
   - name: "abb_meter"
-    version: "1.0.7"
+    version: "1.0.8"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 5898
-    sha256: "69380666c184ab133f1ef0648269648ce16c8fe79517d825430908cac9191ff0"
+    size_bytes: 6065
+    sha256: "23ad285c5794f6c851c365fe2849cc2209e25e3ec2b607247dd42e21cda74333"
   - name: "abb_terra"
     version: "1.1.2"
     tier: community

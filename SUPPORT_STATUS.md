@@ -10,8 +10,8 @@ Catalog source is not proof that a target can install or run a driver.
 | 50-125k-svk-slew | 0.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | 50-125k-svk | 0.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | 50-125k-svk | 0.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| abb_meter | 1.0.7 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| abb_meter | 1.0.7 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| abb_meter | 1.0.8 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| abb_meter | 1.0.8 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | abb_terra | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | abb_terra | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | acrel | 1.0.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |

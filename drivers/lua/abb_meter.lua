@@ -77,6 +77,13 @@ local function settle_poll()
     poll_answered, poll_missed = false, {}
 end
 
+-- An energy counter: U64 in 0.01 kWh, high word first. A home's count fits
+-- in the low two registers.
+local function counter_wh(regs)
+    return (host.decode_u32_be(regs[1], regs[2]) * 4294967296
+        + host.decode_u32_be(regs[3], regs[4])) * 10
+end
+
 function driver_init(config)
     host.set_make("ABB")
 end
@@ -123,18 +130,18 @@ local function poll_once()
         hz = hz_regs[1] * 0.01
     end
 
-    -- Import energy: 20480(0x5000) (U64 -> use high U32, 0.01kWh -> Wh)
+    -- Import energy: 20480(0x5000) (U64, 0.01kWh -> Wh)
     local imp_regs = probe_read(20480, 4, "holding")
     local import_wh
     if imp_regs then
-        import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 10
+        import_wh = counter_wh(imp_regs)
     end
 
-    -- Export energy: 20484(0x5004) (U64 -> use high U32, 0.01kWh -> Wh)
+    -- Export energy: 20484(0x5004) (U64, 0.01kWh -> Wh)
     local exp_regs = probe_read(20484, 4, "holding")
     local export_wh
     if exp_regs then
-        export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 10
+        export_wh = counter_wh(exp_regs)
     end
 
     -- Total power is the meter's defining reading: without it, say nothing.
