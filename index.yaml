@@ -459,6 +459,16 @@ drivers:
     control: true
     size_bytes: 24070
     sha256: "a85fe5a94dc64535a77ef9e68dceb36254bdff380b4524503791e8bc317ac0f6"
+  - name: "mqtt_room_sensor"
+    version: "0.1.0"
+    tier: community
+    protocol: mqtt
+    connectivity: local
+    setup: [bridge]
+    ders: [heatpump]
+    control: false
+    size_bytes: 5283
+    sha256: "7f6ae573157c376931a237eeb9364c1519eca33239223de5c754ac380e29e6d1"
   - name: "myenergi_zappi"
     version: "0.2.0"
     tier: community
