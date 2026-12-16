@@ -1,5 +1,5 @@
 name: "ferroamp"
-version: "2.2.1"
+version: "2.3.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -18,12 +18,17 @@ connection_defaults:
   mqtt_username: "extapi"
   mqtt_password: "ferroampExtApi"
 min_host_version: "2.0.0"
-size_bytes: 63634
+size_bytes: 71909
 dkb_id: "ferroamp"
-sha256: "ff22fc32cd2b8c00b7e616dab614e28aa9d37e74cbb4f4f089b64200320b1699"
+sha256: "b1bd6c2ec45a4a5064fe6c272356cfddfa17298788ab2893ec99cb3d5147d5f2"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Cap setpoints at the EnergyHub limit, scale by measured ESO delivery, report power, SoC and fault per ESO."
+changelog: "Send one command at a time and wait for the EnergyHub's result; a stop and auto still go out at once; refusals logged once an hour."
+upstream_docs:
+  - url: "https://ferroamp.com/wp-content/uploads/2023/04/Ferroamp-External-API-specification-E-1.pdf"
+    title: "Ferroamp External API specification, revision E"
+    kind: api_docs
+    url_stability: volatile
