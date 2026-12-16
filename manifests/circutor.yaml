@@ -1,5 +1,5 @@
 name: "circutor"
-version: "1.0.6"
+version: "1.0.7"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 6611
+size_bytes: 6681
 dkb_id: ""
-sha256: "63b9936524b9307d829eafbf6433fa1f7e4c4b85a7205cfbed325a5404b02b53"
+sha256: "9fec923d897c3e2a0e6864b546d55f24849ae114706a6b5c46b489a8eab4965b"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Leaves out a float that holds no value, also when it is the largest float and not NaN or infinity."

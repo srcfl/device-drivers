@@ -21,8 +21,9 @@ local function decode_f32_be(hi, lo)
         if mantissa == 0 then return 0 end
         return sign * mantissa * 2^-149
     end
-    -- Infinity and NaN would poison every downstream sum; report nothing.
-    if exponent == 0xFF then return nil end
+    -- 2^40 is past any reading in W, Wh or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN.
+    if exponent >= 127 + 40 then return nil end
     return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
 end
 

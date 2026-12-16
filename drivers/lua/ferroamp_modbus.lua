@@ -23,7 +23,7 @@ DRIVER = {
   id           = "ferroamp_modbus",
   name         = "Ferroamp EnergyHub (Modbus)",
   manufacturer = "Ferroamp",
-  version      = "2.2.3",
+  version      = "2.2.4",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -49,7 +49,8 @@ PROTOCOL = "modbus"
 -- big-endian word order: hi = first register, lo = second.
 -- Returns nil for NaN / ±Inf, which the EnergyHub uses for "not present":
 -- the field is left out, never sent as 0 (docs/WRITING-A-DRIVER.md,
--- "Never fabricate"). Up to 2.2.1 they decoded as 0.
+-- "Never fabricate"). Up to 2.2.1 they decoded as 0. float32's largest value
+-- is refused too: up to 2.2.3 it went out as 3.4e41 W in FTW.
 --
 -- Works on the 16-bit halves (docs/WRITING-A-DRIVER.md, "Numbers"). The
 -- earlier version built the 32-bit word and compared it with 0x80000000,
@@ -66,7 +67,9 @@ local function decode_f32_be(hi, lo)
     local exp = math.floor(hi / 0x80)
     local frac = (hi % 0x80) * 0x10000 + lo
     if exp == 0 and frac == 0 then return 0 end
-    if exp == 0xFF then return nil end   -- NaN / Inf → not present
+    -- 2^40 is past any reading in W, kW or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN.
+    if exp >= 127 + 40 then return nil end
     if exp == 0 then
         return sign * frac / 0x800000 * (2 ^ -126)
     end
@@ -85,16 +88,12 @@ local function decode_f32_ws_at(regs, idx)
     return decode_f32_be(hi, lo)
 end
 
--- The float at idx times scale, or nil when a word is missing or the value
--- is NaN or infinite. Checked again after scaling: float32's largest value
--- times 1000 is infinite where Lua numbers are 32-bit floats
--- (docs/WRITING-A-DRIVER.md, "Numbers").
+-- The float at idx times scale, or nil when a word is missing or the register
+-- holds no value.
 local function f32_at(regs, idx, scale)
     local v = decode_f32_ws_at(regs, idx)
     if v == nil then return nil end
-    v = v * scale
-    if v ~= v or v == math.huge or v == -math.huge then return nil end
-    return v
+    return v * scale
 end
 
 ----------------------------------------------------------------------------

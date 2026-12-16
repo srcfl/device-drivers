@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+### etrel 1.1.3: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.4. Charging power or session energy
+that held float32's largest value went out as 3.4e41 W or Wh in FTW, and a phase
+current or the charger's limit as 3.4e38 A. The driver now leaves out every raw
+float from 2^40 up. Covered by the Lua harness with both number types; not run
+on hardware.
+
+### sdm630 2.0.3: a float without a value is left out, not sent as 0
+
+A register that held NaN or infinity went out as 0, and a 0 W meter looks like
+a home in balance. float32's largest value went out as 3.4e38 W, or as 3.4e41 Wh
+in FTW. Such a field is now left out, and without total power there is no meter
+reading. The decoder also works on the 16-bit halves: where Lua integers are 32
+bits, every value came out negative. FTW was not affected by that last fault.
+Covered by the Lua harness with both number types; not run on hardware.
+
+### carlo_gavazzi, chint, circutor 1.0.7: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.4. A power register that held
+float32's largest value went out as 3.4e38 W, and an energy counter as
+3.4e41 Wh in FTW. The drivers now leave out every raw float from 2^40 up.
+Covered by the Lua harness with both number types; not run on hardware.
+
+### ferroamp_modbus 2.2.4: the largest float is not a reading
+
+A register that holds float32's largest value, 3.4e38, has no value. The driver
+looked for infinity after it had multiplied by 1000, which finds it only where
+Lua numbers are 32-bit floats, as in the test build. FTW's numbers are 64-bit,
+so there the meter read 3.4e41 W. Voltage, current, frequency and state of
+charge, which the driver does not multiply by 1000, went out wrong on both. The
+driver now refuses every raw float from 2^40 up, before it scales. A test found
+this, not a report from a site. Not run on hardware.
+
+### acuvim 0.4.6: reads the meter in FTW
+
+The driver called `host.decode_f32_be`, which FTW does not have, so every poll
+there ended in an error and no reading went out. The test host has the function
+and hid this. The driver now decodes its own floats. A float that holds no
+value (NaN, infinity or anything from 2^40 up) is left out, and without total
+power there is no meter reading. Covered by the Lua harness with the functions
+FTW lacks taken away; not run on hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,
