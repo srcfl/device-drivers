@@ -124,6 +124,27 @@ def test_an_outage_does_not_drop_registers(err: str) -> None:
         f"13000, which signs it, was dropped during the outage")
 
 
+def test_a_dropped_flow_status_read_sends_no_battery_power() -> None:
+    """Battery power is unsigned; 13000 gives the direction. Without it the
+    driver cannot tell a 900 W discharge from a 900 W charge. Core refuses a
+    battery reading without power, so the poll sends none."""
+    out = run_lua('''
+host._modbus_read_fail_addresses[13000] = "modbus transport failure: i/o timeout"
+host._emitted = {}
+driver_poll()
+local emits = host._emitted.battery or {}
+print("BATTERY_W " .. (emits[1] and tostring(emits[1].w) or "none"))
+host._modbus_read_fail_addresses[13000] = nil
+driver_poll()
+emits = host._emitted.battery
+print("AFTER_W " .. tostring(emits[#emits].w))
+''')
+    assert out["BATTERY_W"] == "none", (
+        f"the battery discharges at 900 W but reads {out['BATTERY_W']} on a "
+        f"poll where 13000 did not answer")
+    assert out["AFTER_W"] == "-900", out
+
+
 def test_an_outage_does_not_drop_the_running_state() -> None:
     """12999 is read on full polls only, so check it across five."""
     out = run_lua(offline(LINK_ERRORS[0], polls=20, defaults=0) + '''

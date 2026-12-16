@@ -9,7 +9,7 @@ DRIVER = {
   id           = "sungrow",
   name         = "Sungrow SH Hybrid Inverter",
   manufacturer = "Sungrow",
-  version      = "1.7.3",
+  version      = "1.7.4",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery", "pv-curtail" },
   description  = "Sungrow SH-series hybrid inverters with LFP battery, via Modbus TCP.",
@@ -846,8 +846,11 @@ local function read_and_emit()
         bat_soc = bat_regs[4] * 0.1 / 100  -- 0-1 fraction
 
         -- Apply sign: Sungrow reports power as unsigned, direction from the
-        -- status register. EMS convention: positive = charging.
-        if is_discharging then
+        -- status register. EMS convention: positive = charging. Without the
+        -- status the direction is unknown, so the power is left out.
+        if power_flow_status == nil then
+            bat_w = nil
+        elseif is_discharging then
             bat_w = -bat_w
         end
     end
@@ -919,7 +922,8 @@ local function read_and_emit()
         battery.available_discharge_W = limit_watts(slow.discharge_limit_a, bat_v)
         battery.device_state = slow.device_state
 
-        host.emit("battery", battery)
+        -- Core refuses a battery reading without power.
+        if bat_w then host.emit("battery", battery) end
         if full then
             host.emit_metric("battery_dc_v", bat_v)
             host.emit_metric("battery_dc_a", bat_a)
@@ -1041,8 +1045,10 @@ local function read_and_emit()
     -- preventing paid/negative-price export. A manual cap below live local
     -- absorption cannot force DC PV lower on this firmware; it safely floors
     -- the export allowance at zero instead.
-    local load_w = meter_w - bat_w + pv_w
-    latest_non_export_w = math.max(0, load_w + math.max(0, bat_w))
+    if bat_w then
+        local load_w = meter_w - bat_w + pv_w
+        latest_non_export_w = math.max(0, load_w + math.max(0, bat_w))
+    end
 
     return POLL_MS
 end

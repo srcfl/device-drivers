@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### sungrow 1.7.4: no battery power without its direction
+
+Sungrow reports battery power without a sign; the power-flow status at input
+register 13000 says whether the pack charges or discharges. When that one read
+failed on a poll, the driver sent the power as a charge, so a 4 kW discharge
+read as a 4 kW charge for that poll. A hybrid whose firmware refuses 13000
+read every discharge as a charge.
+
+The driver now sends no battery reading on such a poll, as solis does, and the
+next poll that reads 13000 sends the signed power again. A hybrid that refuses
+13000 now sends no battery reading at all. Covered by the Lua harness; not run
+on hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,
