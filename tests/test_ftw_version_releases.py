@@ -1,4 +1,4 @@
-"""Per-version driver releases: URLs, history repointing, and promotion."""
+"""Per-version driver releases: URLs, history, uploads and promotion."""
 
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ from ftw_repository import (  # noqa: E402
     version_release_url,
 )
 import ftw_version_releases  # noqa: E402
-from ftw_version_releases import _entries, release_target  # noqa: E402
 from test_ftw_repository import (  # noqa: E402,F401
     KEY_ID,
     build,
@@ -82,30 +81,14 @@ def _previous_with_history(
     return previous, retired
 
 
-def test_history_moves_only_once_its_artifact_is_copied(
+def test_history_keeps_the_url_it_was_signed_with(
     tmp_path: Path, keypair: tuple[str, str]
 ) -> None:
     previous, retired = _previous_with_history(tmp_path, keypair)
-
-    kept, _ = build(
-        tmp_path / "kept", keypair, previous_manifest_path=previous, version_releases=True
+    manifest, _ = build(
+        tmp_path / "next", keypair, previous_manifest_path=previous, version_releases=True
     )
-    (history,) = kept["history"]
-    assert history["url"] == retired["url"]
-
-    moved_url = version_release_url(REPOSITORY, retired)
-    moved, _ = build(
-        tmp_path / "moved",
-        keypair,
-        previous_manifest_path=previous,
-        version_releases=True,
-        existing_version_urls={moved_url},
-    )
-    (history,) = moved["history"]
-    assert history["url"] == moved_url
-    assert {k: v for k, v in history.items() if k != "url"} == {
-        k: v for k, v in retired.items() if k != "url"
-    }
+    assert manifest["history"] == [retired]
 
 
 def test_promotion_refuses_urls_outside_channel_and_version_releases(
@@ -120,34 +103,6 @@ def test_promotion_refuses_urls_outside_channel_and_version_releases(
         _require_channel_release_urls(tampered, "beta")
 
 
-def test_migration_lists_each_referenced_artifact_once(
-    tmp_path: Path, keypair: tuple[str, str]
-) -> None:
-    previous, retired = _previous_with_history(tmp_path, keypair)
-    beta, _ = build(tmp_path / "beta", keypair, previous_manifest_path=previous)
-    stable = copy.deepcopy(beta)
-    for driver in stable["drivers"]:
-        driver["channel"] = "stable"
-        driver["url"] = driver["url"].replace("drivers-beta", "drivers-stable")
-    entries = _entries([beta, stable])
-    urls = [entry["version_url"] for entry in entries]
-    assert len(urls) == len(set(urls)) == len(beta["drivers"]) + 1
-    assert version_release_url(REPOSITORY, retired) in urls
-    # The copy is fetched from where the signed manifest says it is today.
-    retired_entry = next(e for e in entries if e["id"] == "retired")
-    assert retired_entry["url"] == retired["url"]
-
-
-def test_migration_refuses_two_hashes_for_one_artifact_name(
-    tmp_path: Path, keypair: tuple[str, str]
-) -> None:
-    beta, _ = build(tmp_path, keypair)
-    other = copy.deepcopy(beta)
-    other["drivers"][0]["sha256"] = "f" * 64
-    with pytest.raises(RepositoryError, match="two signed hashes"):
-        _entries([beta, other])
-
-
 def test_publish_uploads_version_releases_before_the_manifest() -> None:
     workflow = (ROOT / ".github/workflows/ftw-drivers-release.yml").read_text()
     ensure = workflow.index("ftw_version_releases.py ensure")
@@ -155,22 +110,10 @@ def test_publish_uploads_version_releases_before_the_manifest() -> None:
     manifest_upload = workflow.index('manifest.json" --repo "${GITHUB_REPOSITORY}" --clobber')
     assert ensure < verify < manifest_upload
     assert "--version-releases" in workflow
-    # Nothing in either workflow deletes releases or assets.
-    migrate = (ROOT / ".github/workflows/ftw-drivers-version-releases.yml").read_text()
-    for text in (workflow, migrate):
-        assert "release delete" not in text
-        assert "delete-asset" not in text
-        assert "--method DELETE" not in text
-
-
-def test_older_artifacts_tag_the_commit_doing_the_copy(monkeypatch) -> None:
-    driver = {"source_commit": "a" * 40}
-    monkeypatch.setenv("GITHUB_SHA", "b" * 40)
-    assert release_target(driver) == "b" * 40
-    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
-    assert release_target(driver) == "a" * 40
-    monkeypatch.delenv("GITHUB_SHA")
-    assert release_target(driver) == "a" * 40
+    # The workflow deletes no release and no asset.
+    assert "release delete" not in workflow
+    assert "delete-asset" not in workflow
+    assert "--method DELETE" not in workflow
 
 
 class _Body(io.BytesIO):
@@ -250,7 +193,6 @@ def test_ensure_uploads_without_asking_the_public_url_first(
             return True
 
     monkeypatch.setattr(ftw_version_releases, "urlopen", public)
-    monkeypatch.setattr(ftw_version_releases._NO_REDIRECT, "open", public)
     monkeypatch.setattr(ftw_version_releases, "GitHub", FakeGitHub)
     report = ftw_version_releases.command_ensure(
         argparse.Namespace(manifest=output / "manifest.json", artifacts=output, key_id=KEY_ID)

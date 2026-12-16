@@ -119,24 +119,6 @@ jobs:
             --pattern manifest.json --dir "${previous_dir}" --clobber
           echo "FTW_DRIVER_PREVIOUS_MANIFEST=${previous_dir}/manifest.json" >> "${GITHUB_ENV}"
 
-      # Each driver version has its own release, tagged <id>-<version>. A
-      # history entry moves to its per-version URL once the artifact is there
-      # (tools/ftw_version_releases.py migrate copies them); until then it
-      # keeps its channel-release URL, which stays valid.
-      - name: Find artifacts already in per-version releases
-        run: |
-          set -euo pipefail
-          existing="${RUNNER_TEMP}/ftw-driver-version-urls.json"
-          if [ -n "${FTW_DRIVER_PREVIOUS_MANIFEST:-}" ]; then
-            uv run --no-sync python tools/ftw_version_releases.py probe \
-              --manifest "${FTW_DRIVER_PREVIOUS_MANIFEST}" \
-              --output "${existing}" \
-              --key-id "${FTW_DRIVER_KEY_ID}"
-          else
-            echo '[]' > "${existing}"
-          fi
-          echo "FTW_DRIVER_EXISTING_VERSION_URLS=${existing}" >> "${GITHUB_ENV}"
-
       - name: Build signed publication
         env:
           FTW_DRIVER_SIGNING_KEY: ${{ secrets.FTW_DRIVER_SIGNING_KEY }}
@@ -152,7 +134,6 @@ jobs:
             --key-id "${FTW_DRIVER_KEY_ID}" \
             --source-date-epoch "$(git show -s --format=%ct "${GITHUB_SHA}")" \
             --version-releases \
-            --existing-version-urls "${FTW_DRIVER_EXISTING_VERSION_URLS}" \
             --previous-manifest "${FTW_DRIVER_PREVIOUS_MANIFEST}"
 
       - name: Verify signature and current artifacts

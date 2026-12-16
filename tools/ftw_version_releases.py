@@ -12,11 +12,8 @@ moving an artifact changes nothing about what FTW trusts.
 
 Subcommands, all idempotent and safe to rerun:
 
-* ``probe``: list the per-version URLs that already resolve.
 * ``ensure``: upload a candidate publication's current artifacts to their
   per-version releases before its manifest is uploaded.
-* ``migrate``: copy artifacts that signed manifests reference (current and
-  history) into per-version releases, a bounded batch per run.
 * ``verify-remote``: download the current artifacts a signed manifest names
   and check every file against the signed SHA-256 and size.
 
@@ -36,7 +33,7 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -59,52 +56,6 @@ MAX_RATE_LIMIT_WAITS = 6
 # GitHub can answer 404 on a public download URL for a minute or more after
 # it accepted the upload, so a fresh artifact gets about five minutes.
 DOWNLOAD_WAITS = (5, 10, 20) + (30,) * 9
-
-
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args: Any, **kwargs: Any) -> None:  # noqa: D401
-        return None
-
-
-_NO_REDIRECT = build_opener(_NoRedirect)
-
-
-def _entries(manifests: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Every artifact the manifests reference, once per per-version URL."""
-    by_url: dict[str, dict[str, Any]] = {}
-    for manifest in manifests:
-        for driver in [*manifest["drivers"], *manifest.get("history", [])]:
-            target = version_release_url(manifest["repository"], driver)
-            known = by_url.get(target)
-            if known and known["sha256"] != driver["sha256"]:
-                raise RepositoryError(f"{target}: two signed hashes for one artifact name")
-            by_url.setdefault(target, {**driver, "version_url": target})
-    return [by_url[url] for url in sorted(by_url)]
-
-
-def url_exists(url: str) -> bool:
-    """True when the public download URL serves a file (GitHub answers 302)."""
-    for attempt in range(4):
-        request = Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
-        try:
-            with _NO_REDIRECT.open(request, timeout=30) as response:
-                return response.status == 200
-        except HTTPError as exc:
-            if exc.code in (301, 302, 303, 307, 308):
-                return True
-            if exc.code == 404:
-                return False
-            error: Exception = exc
-        except (URLError, TimeoutError) as exc:
-            error = exc
-        time.sleep(2 * (attempt + 1))
-    raise RepositoryError(f"cannot tell whether {url} exists: {error}")
-
-
-def probe(urls: list[str], workers: int = 16) -> set[str]:
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        found = list(pool.map(url_exists, urls))
-    return {url for url, exists in zip(urls, found) if exists}
 
 
 def download(url: str, *, size: int, sha256: str) -> bytes:
@@ -192,12 +143,12 @@ class GitHub:
                     else:
                         delay = 60 * waits
                     if delay > 900:
-                        raise RateLimited(f"rate limited for {delay}s") from exc
+                        raise RepositoryError(f"rate limited for {delay}s") from exc
                     print(f"rate limited, waiting {delay}s", file=sys.stderr)
                     time.sleep(delay)
                     continue
                 if limited:
-                    raise RateLimited(str(payload)) from exc
+                    raise RepositoryError(str(payload)) from exc
                 return exc.code, payload
 
     def release_by_tag(self, tag: str) -> dict[str, Any] | None:
@@ -227,7 +178,7 @@ class GitHub:
         )
         request = {
             "tag_name": tag,
-            "target_commitish": release_target(driver),
+            "target_commitish": driver["source_commit"],
             "name": f"{driver['id']} {driver['version']}",
             "body": body,
             "draft": False,
@@ -282,41 +233,11 @@ class GitHub:
         raise RepositoryError(f"{name}: upload failed with {status}: {payload}")
 
 
-def release_target(driver: dict[str, Any]) -> str:
-    """The commit a new per-version tag points at.
-
-    GitHub refuses the Actions token a tag on a commit whose workflow files
-    differ from today's ("Resource not accessible by integration"), so an
-    older artifact's tag points at the commit doing the copy (GITHUB_SHA,
-    always on main). The tag is only where the file lives: what FTW trusts is
-    the signed manifest, and both it and the release notes name the
-    artifact's real source_commit.
-    """
-    current = os.environ.get("GITHUB_SHA", "")
-    if not current or driver["source_commit"] == current:
-        return driver["source_commit"]
-    return current
-
-
-class RateLimited(RepositoryError):
-    """GitHub asked us to stop for longer than a run should wait."""
-
-
-def _publish_one(
-    github: GitHub, driver: dict[str, Any], repository: str, raw: bytes
-) -> bool:
-    release = github.ensure_release(driver, repository)
-    return github.upload(release, _artifact_filename(driver), raw)
-
-
-def _load(paths: list[Path], key_id: str) -> list[dict[str, Any]]:
+def _load(path: Path, key_id: str) -> dict[str, Any]:
     public_key = os.environ.get("FTW_DRIVER_SIGNING_PUBLIC_KEY", "")
     if not public_key:
         raise RepositoryError("FTW_DRIVER_SIGNING_PUBLIC_KEY is required")
-    return [
-        verify_manifest(path.resolve(), key_id=key_id, public_key_base64=public_key)
-        for path in paths
-    ]
+    return verify_manifest(path.resolve(), key_id=key_id, public_key_base64=public_key)
 
 
 def _repo_slug(manifest: dict[str, Any]) -> str:
@@ -326,23 +247,8 @@ def _repo_slug(manifest: dict[str, Any]) -> str:
     return path
 
 
-def _write_output(name: str, value: str) -> None:
-    target = os.environ.get("GITHUB_OUTPUT")
-    if target:
-        with open(target, "a", encoding="utf-8") as handle:
-            handle.write(f"{name}={value}\n")
-
-
-def command_probe(args: argparse.Namespace) -> dict[str, Any]:
-    manifests = _load(args.manifest, args.key_id)
-    urls = [entry["version_url"] for entry in _entries(manifests)]
-    found = sorted(probe(urls))
-    args.output.write_text(json.dumps(found, indent=2) + "\n", encoding="utf-8")
-    return {"referenced": len(urls), "present": len(found)}
-
-
 def command_ensure(args: argparse.Namespace) -> dict[str, Any]:
-    (manifest,) = _load([args.manifest], args.key_id)
+    manifest = _load(args.manifest, args.key_id)
     github = GitHub(_repo_slug(manifest), _token())
     targets = [
         driver
@@ -354,48 +260,13 @@ def command_ensure(args: argparse.Namespace) -> dict[str, Any]:
         raw = (args.artifacts / _artifact_filename(driver)).read_bytes()
         if hashlib.sha256(raw).hexdigest() != driver["sha256"] or len(raw) != driver["size_bytes"]:
             raise RepositoryError(f"{driver['id']}: local artifact does not match the manifest")
-        uploaded += _publish_one(github, driver, manifest["repository"], raw)
+        release = github.ensure_release(driver, manifest["repository"])
+        uploaded += github.upload(release, _artifact_filename(driver), raw)
     return {"current": len(targets), "uploaded": uploaded, "writes": github.writes}
 
 
-def command_migrate(args: argparse.Namespace) -> dict[str, Any]:
-    manifests = _load(args.manifest, args.key_id)
-    entries = _entries(manifests)
-    present = probe([entry["version_url"] for entry in entries])
-    missing = [entry for entry in entries if entry["version_url"] not in present]
-    github = GitHub(_repo_slug(manifests[0]), _token()) if missing else None
-    migrated: list[str] = []
-    stopped = ""
-    for entry in missing[: args.max_releases]:
-        raw = download(entry["url"], size=entry["size_bytes"], sha256=entry["sha256"])
-        try:
-            _publish_one(github, entry, manifests[0]["repository"], raw)
-        except RateLimited as exc:
-            stopped = str(exc)
-            break
-        migrated.append(entry["version_url"])
-    remaining = len(missing) - len(migrated)
-    legacy_urls = sum(
-        1
-        for manifest in manifests
-        for driver in [*manifest["drivers"], *manifest.get("history", [])]
-        if driver["url"] != version_release_url(manifest["repository"], driver)
-    )
-    _write_output("remaining", str(remaining))
-    _write_output("legacy_urls", str(legacy_urls))
-    return {
-        "referenced": len(entries),
-        "already_present": len(present),
-        "migrated": len(migrated),
-        "remaining": remaining,
-        "manifest_urls_not_yet_per_version": legacy_urls,
-        "writes": github.writes if github else 0,
-        "stopped": stopped,
-    }
-
-
 def command_verify_remote(args: argparse.Namespace) -> dict[str, Any]:
-    (manifest,) = _load([args.manifest], args.key_id)
+    manifest = _load(args.manifest, args.key_id)
     drivers = manifest["drivers"]
     if args.require_version_urls:
         for driver in manifest["drivers"]:
@@ -426,24 +297,16 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    probe_cmd = sub.add_parser("probe", help="list per-version URLs that already resolve")
-    probe_cmd.add_argument("--manifest", type=Path, action="append", required=True)
-    probe_cmd.add_argument("--output", type=Path, required=True)
-
     ensure = sub.add_parser("ensure", help="upload a candidate's current artifacts")
     ensure.add_argument("--manifest", type=Path, required=True)
     ensure.add_argument("--artifacts", type=Path, required=True)
-
-    migrate = sub.add_parser("migrate", help="copy referenced artifacts into version releases")
-    migrate.add_argument("--manifest", type=Path, action="append", required=True)
-    migrate.add_argument("--max-releases", type=int, default=150)
 
     verify = sub.add_parser("verify-remote", help="download and verify what a manifest names")
     verify.add_argument("--manifest", type=Path, required=True)
     verify.add_argument("--require-version-urls", action="store_true")
     verify.add_argument("--artifacts", type=Path, help="keep current artifacts here")
 
-    for command in (probe_cmd, ensure, migrate, verify):
+    for command in (ensure, verify):
         command.add_argument("--key-id", required=True)
     return parser
 
@@ -451,9 +314,7 @@ def _parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = _parser().parse_args()
     handlers = {
-        "probe": command_probe,
         "ensure": command_ensure,
-        "migrate": command_migrate,
         "verify-remote": command_verify_remote,
     }
     try:
