@@ -260,6 +260,14 @@ local STAND_DOWN_RETRY_MS = 60000
 local commanded = false
 local stand_down_try_ms = nil
 
+-- Exit forced mode and return to local control. Both writes are tried: a
+-- refused first one must not leave remote control on.
+local function hand_back()
+    local forced_off = write(60310, 2)
+    local remote_off = write(60301, 0)
+    return forced_off and remote_off
+end
+
 function driver_command(action, power_w, cmd)
     commanded = true
     stand_down_try_ms = nil
@@ -282,8 +290,7 @@ function driver_command(action, power_w, cmd)
     elseif action == "curtail_disable" then
         return write(60310, 2)
     elseif action == "deinit" then
-        -- Exit forced mode and return to local control
-        return write(60310, 2) and write(60301, 0)
+        return hand_back()
     end
     return false
 end
@@ -294,7 +301,7 @@ function driver_default_mode()
         return not commanded
     end
     stand_down_try_ms = now
-    if write(60310, 2) and write(60301, 0) then
+    if hand_back() then
         commanded = false
         return true
     end

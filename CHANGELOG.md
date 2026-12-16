@@ -94,7 +94,8 @@ the write, and returned nothing from the stand-down. FTW Core reads nothing as
 battery was still forced.
 
 Each command now checks every write, stops at the first refusal and returns
-false. Once FTW has commanded the gateway in this run, a refused stand-down
+false. The stand-down tries both its writes, so a refused exit from forced mode
+does not leave remote control on. Once FTW has commanded the gateway in this run, a refused stand-down
 returns false and is tried again at most once a minute. A gateway FTW never
 commanded reports held, and its stand-down is no longer rewritten on every
 call. Covered by the Lua harness; not run on hardware.

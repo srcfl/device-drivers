@@ -73,6 +73,17 @@ assert(driver_default_mode() == true and host._modbus_registers.holding[60310] =
 boot()
 host._modbus_write_error = REFUSED
 for _ = 1, 8 do assert(driver_default_mode() == true, "a never-commanded gateway reported false") end
-assert(writes() == 1, "a refused stand-down was rewritten on every call")
+assert(writes() == 2, "a refused stand-down was rewritten on every call")
+
+-- A refused exit from forced mode does not keep FTW from turning remote
+-- control off, on the default path or on an explicit deinit.
+for _, stand_down in ipairs({ function() return driver_default_mode() end, function() return driver_command("deinit", 0, {}) end }) do
+    boot()
+    assert(driver_command("init", 0, {}) == true)
+    assert(host._modbus_registers.holding[60301] == 1)
+    host._modbus_write_attempts, host._modbus_write_fail_at = 0, 1
+    assert(stand_down() == false, "a half stand-down reported held")
+    assert(host._modbus_registers.holding[60301] == 0, "remote control stayed on")
+end
 
 print("atmoce control tests passed")
