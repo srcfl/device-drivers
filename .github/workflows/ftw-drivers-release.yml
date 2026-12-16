@@ -112,11 +112,12 @@ jobs:
           set -euo pipefail
           previous_dir="${RUNNER_TEMP}/ftw-driver-previous"
           mkdir -p "${previous_dir}"
-          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
-              --pattern manifest.json --dir "${previous_dir}" --clobber
-            echo "FTW_DRIVER_PREVIOUS_MANIFEST=${previous_dir}/manifest.json" >> "${GITHUB_ENV}"
-          fi
+          # Both channels exist, so a failed download is an error, never a
+          # first publication: without the previous manifest the build would
+          # drop all history and skip the version check.
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --pattern manifest.json --dir "${previous_dir}" --clobber
+          echo "FTW_DRIVER_PREVIOUS_MANIFEST=${previous_dir}/manifest.json" >> "${GITHUB_ENV}"
 
       # Each driver version has its own release, tagged <id>-<version>. A
       # history entry moves to its per-version URL once the artifact is there
@@ -142,10 +143,6 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${FTW_DRIVER_SIGNING_KEY}" || { echo "Missing FTW_DRIVER_SIGNING_KEY Actions secret"; exit 1; }
-          previous=()
-          if [ -n "${FTW_DRIVER_PREVIOUS_MANIFEST:-}" ]; then
-            previous=(--previous-manifest "${FTW_DRIVER_PREVIOUS_MANIFEST}")
-          fi
           uv run --no-sync python tools/ftw_repository.py build \
             --output "${FTW_DRIVER_CANDIDATE_DIR}" \
             --base-url "${{ steps.channel.outputs.base_url }}" \
@@ -156,7 +153,7 @@ jobs:
             --source-date-epoch "$(git show -s --format=%ct "${GITHUB_SHA}")" \
             --version-releases \
             --existing-version-urls "${FTW_DRIVER_EXISTING_VERSION_URLS}" \
-            "${previous[@]}"
+            --previous-manifest "${FTW_DRIVER_PREVIOUS_MANIFEST}"
 
       - name: Verify signature and current artifacts
         run: >-
@@ -171,7 +168,6 @@ jobs:
           set -euo pipefail
           test -n "${FTW_DRIVER_BETA_MANIFEST:-}"
           test -n "${FTW_DRIVER_BETA_DIR:-}"
-          test -n "${FTW_DRIVER_PREVIOUS_MANIFEST:-}"
           uv run --no-sync python tools/ftw_repository.py verify-stable-promotion \
             --beta-manifest "${FTW_DRIVER_BETA_MANIFEST}" \
             --beta-artifacts "${FTW_DRIVER_BETA_DIR}" \
@@ -179,27 +175,6 @@ jobs:
             --candidate-manifest "${FTW_DRIVER_CANDIDATE_DIR}/manifest.json" \
             --candidate-artifacts "${FTW_DRIVER_CANDIDATE_DIR}" \
             --key-id "${FTW_DRIVER_KEY_ID}"
-
-      - name: Create channel release when missing
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.channel.outputs.tag }}
-          CHANNEL: ${{ steps.channel.outputs.name }}
-        run: |
-          set -euo pipefail
-          if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            prerelease=()
-            if [ "${CHANNEL}" != stable ]; then
-              prerelease=(--prerelease)
-            fi
-            gh release create "${TAG}" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --target "${GITHUB_SHA}" \
-              --title "FTW device drivers (${CHANNEL})" \
-              --notes "Signed FTW channel from the public device-drivers source. The signature proves source integrity, not hardware test status." \
-              --latest=false \
-              "${prerelease[@]}"
-          fi
 
       - name: Upload artifacts before the channel manifest
         env:
