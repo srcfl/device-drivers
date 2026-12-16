@@ -43,9 +43,9 @@ tested_devices:
     notes: "Commercial/industrial three-phase string inverter. Needs 1.5.3: 1.2.1 stopped polling the SH battery registers this family does not answer, and 1.5.3 refuses a battery dispatch instead of writing them. A zero-watt command is still written on every family from 1.5.4 -- it is the release, and on a model without the registers it fails harmlessly."
     min_driver_version: "1.5.3"
 min_host_version: "2.0.0"
-size_bytes: 64618
+size_bytes: 64934
 dkb_id: "sungrow_sh_rt"
-sha256: "7b52df461d5f6c1b1e69879520ebb9081ad127e028439e60d2815a672c0339cc"
+sha256: "d1d5999ff5ce218d0d28cc0cc9aae0563c7471f00f67e6360a5a974c049da0ee"
 signature: ""
 
 bytecode_sha256: ""

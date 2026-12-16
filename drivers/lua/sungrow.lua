@@ -1045,6 +1045,9 @@ local function read_and_emit()
     -- preventing paid/negative-price export. A manual cap below live local
     -- absorption cannot force DC PV lower on this firmware; it safely floors
     -- the export allowance at zero instead.
+    -- Unknown while the battery's direction is: last poll's figure could let
+    -- more out than the allowance.
+    latest_non_export_w = nil
     if bat_w then
         local load_w = meter_w - bat_w + pv_w
         latest_non_export_w = math.max(0, load_w + math.max(0, bat_w))
@@ -1417,6 +1420,10 @@ end
 function set_feed_in_curtail_limit(watts)
     if feed_in_release_w <= 0 then
         host.log("warn", "Sungrow: feed-in curtail refused — config.feed_in_release_w is required")
+        return false
+    end
+    if latest_non_export_w == nil then
+        host.log("warn", "Sungrow: feed-in curtail refused — the battery's direction did not answer")
         return false
     end
 

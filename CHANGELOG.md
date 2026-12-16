@@ -52,8 +52,12 @@ read every discharge as a charge.
 
 The driver now sends no battery reading on such a poll, as solis does, and the
 next poll that reads 13000 sends the signed power again. A hybrid that refuses
-13000 now sends no battery reading at all. Covered by the Lua harness; not run
-on hardware.
+13000 now sends no battery reading at all.
+
+With `pv_curtail_method = "feed_in"` the driver subtracts what the house and the
+battery take from the PV allowance. On a poll without 13000 it now refuses the
+limit instead of using a wrong figure. Covered by the Lua harness; not run on
+hardware.
 
 ### ferroamp 2.3.0: one command at a time
 
