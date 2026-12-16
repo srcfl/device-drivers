@@ -14,7 +14,7 @@ DRIVER = {
   id           = "sma_pv",
   name         = "SMA PV inverter (non-hybrid)",
   manufacturer = "SMA",
-  version      = "1.1.3",
+  version      = "1.1.4",
   protocols    = { "modbus" },
   capabilities = { "pv", "meter", "pv_curtail" },
   description  = "SMA Sunny Tripower commercial string inverters (STP 50-40 / 50-41 / X-class) via Modbus TCP, with active-power curtailment over Modbus holding register 40915.",
@@ -179,6 +179,10 @@ local sn_read = false
 local release_probed = false
 local release_w = 50000
 local curtail_active = false
+-- When driver_default_mode last tried a release, so a refused one is retried
+-- at most once a minute.
+local RELEASE_RETRY_MS = 60000
+local release_try_ms = nil
 
 -- The I32 / U32 at regs[i], regs[i + 1]. SMA's NaN still reads as 0, as
 -- before; a read that failed never gets here and leaves the field nil.
@@ -432,6 +436,7 @@ local function write_w_setpoint(watts)
 end
 
 function driver_command(action, power_w, cmd)
+    release_try_ms = nil
     if action == "init" then
         return true
     elseif action == "curtail" then
@@ -462,15 +467,23 @@ end
 -- Watchdog / fallback path. If we'd issued a curtailment and then lost the
 -- planner, the inverter would sit at the last setpoint indefinitely. Release
 -- it so the inverter returns to autonomous full-power output.
+--
+-- Core reads true (or nothing) as "stood down" and stops retrying, so a
+-- refused release is false. It is tried again at most once a minute.
 function driver_default_mode()
-    if not curtail_active then return end
+    if not curtail_active then return true end
+    local now = host.millis()
+    if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then return false end
+    release_try_ms = now
     local err = write_w_setpoint(release_w)
     if err then
         host.log("warn", "SMA_PV default_mode release failed: " .. tostring(err))
-        return
+        return false
     end
     curtail_active = false
+    release_try_ms = nil
     host.log("info", "SMA_PV watchdog: released curtailment")
+    return true
 end
 
 function driver_cleanup()

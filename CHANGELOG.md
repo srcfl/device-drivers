@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### sma_pv 1.1.4: a refused release of a curtailment is reported
+
+When the stand-down could not lift a curtailment, the driver logged it and
+returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
+so the inverter kept the cap until a new command came. The stand-down now
+returns false until the release holds, and tries the write again at most once
+a minute. Covered by the Lua harness; not run on hardware.
+
 ### solinteg 1.2.2: a refused write is reported
 
 The driver returned true from every command, whether or not the inverter took
