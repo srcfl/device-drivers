@@ -10,8 +10,9 @@ release drops it at once, and only if this driver put it there. The room's own
 setpoint and schedule are never written. The host refuses the write without
 `allow_write: true`, and the driver then only reads, as before.
 
-The override was tried on one Wiser Hub R gen 2 (firmware 4.50.4). The release
-is covered by the Lua harness only.
+Set and released on one Wiser Hub R gen 2 (firmware 4.50.4) on 2026-12-16, with
+the driver run outside FTW. An override that was there when FTW writes is
+replaced and does not come back.
 
 ### ferroamp 2.3.0: one command at a time
 

@@ -13,12 +13,12 @@ tested_devices:
     variants: [WT704R1B30S4]
     regions: [SE]
     firmware_versions: "4.50.4"
-    notes: "One room per driver instance, over the hub's local HTTPS API (SECRET header, self-signed certificate pinned via tls_pin_sha256), so each room gets its own heat input for FTW's thermal twin. Run as three instances on one hub with three Renova CFMT 16 A floor thermostats on electric floor heating, since 2026-11-16, and in the owner's FTW heat shadow run (srcfl/ftw#2041). The heat input is the owner's stated floor load times the room demand, 0 while the thermostat's floor limit holds its output off. The 30 minute override was tried on that hub; the driver's release of it is tested in the harness only. Schneider publishes no document for this local API, so there is no upstream_docs entry to watch."
+    notes: "One room per driver instance, over the hub's local HTTPS API (SECRET header, self-signed certificate pinned via tls_pin_sha256), so each room gets its own heat input for FTW's thermal twin. Run as three instances on one hub with three Renova CFMT 16 A floor thermostats on electric floor heating, since 2026-11-16, and in the owner's FTW heat shadow run (srcfl/ftw#2041). The heat input is the owner's stated floor load times the room demand, 0 while the thermostat's floor limit holds its output off. The 30 minute override was tried on that hub; the driver set and released it there on 2026-12-16, run outside FTW. Schneider publishes no document for this local API, so there is no upstream_docs entry to watch."
     min_driver_version: "0.1.0"
 min_host_version: "2.0.0"
-size_bytes: 11891
+size_bytes: 12077
 dkb_id: "wiser_room"
-sha256: "f0eb403785e25da9927a33733df2606bd736d0c39bf50a7af44f2d6c33db96cb"
+sha256: "302783e629cb3332e4d42fdc470d7762144817c4d28762f9f69efca34e13f1ee"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""

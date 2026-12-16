@@ -28,7 +28,8 @@
 -- drops by itself after OVERRIDE_MIN minutes, so a lost link ends in the
 -- room's own setpoint or schedule. A release drops it at once, and only when
 -- this driver put it there: an override from the app or a boost is left
--- alone. The room's own setpoint and schedule are never written. Without
+-- alone. One that was there when FTW wrote is replaced and does not come back.
+-- The room's own setpoint and schedule are never written. Without
 -- allow_write the host refuses the write and the driver only reads.
 --
 -- Config (config.yaml):
@@ -70,7 +71,7 @@ DRIVER = {
   authors      = { "hannesb90", "Claude (Anthropic)" },
   tested_models = { "Wiser Hub R gen 2 (WT704R1B30S4)" },
   verification_status = "experimental",
-  verification_notes  = "Checked against one Wiser Hub R gen 2 (WT704R1B30S4, firmware 4.50.4) with three Renova CFMT floor thermostats on 2026-11-16, then run as three FTW driver instances, one per room, since 2026-11-16. The override was tried on that hub: it ends on a quarter hour and the room returns to its own setpoint. This driver's release is tested in the harness only. Heat input is estimated from the hub's demand, not measured.",
+  verification_notes  = "Checked against one Wiser Hub R gen 2 (WT704R1B30S4, firmware 4.50.4) with three Renova CFMT floor thermostats on 2026-11-16, then run as three FTW driver instances, one per room, since 2026-11-16. The override was tried on that hub: it ends on a quarter hour and the room returns to its own setpoint. On 2026-12-16 this file set and released overrides there, run outside FTW: the room went back to its own setpoint, and an override it had not written was left alone. Heat input is estimated from the hub's demand, not measured.",
   config_secrets = { "secret" },
   controls = {
     {

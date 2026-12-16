@@ -899,8 +899,8 @@ drivers:
     setup: [device_ui]
     ders: [heatpump]
     control: true
-    size_bytes: 11891
-    sha256: "f0eb403785e25da9927a33733df2606bd736d0c39bf50a7af44f2d6c33db96cb"
+    size_bytes: 12077
+    sha256: "302783e629cb3332e4d42fdc470d7762144817c4d28762f9f69efca34e13f1ee"
   - name: "zap"
     version: "3.2.1"
     tier: core
