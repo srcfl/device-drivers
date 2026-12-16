@@ -64,7 +64,7 @@ DRIVER = {
     id = "deye-svk",
     name = "Deye SUN hybrid — lean SvK fast-poll variant",
     manufacturer = "Deye",
-    version = "0.2.5",
+    version = "0.2.6",
     protocols = { "modbus" },
     capabilities = { "battery" },
     read_only = false,
@@ -95,9 +95,10 @@ local function host_write_ok(fn, ...)
     return true
 end
 
--- Bounded unprompted safe-revert — see driver_default_mode.
-local DEFAULT_MODE_REFUSALS_BEFORE_STOP = 3
-local default_mode_refusals = 0
+-- When driver_default_mode last tried a revert that the device refused, so
+-- it tries again at most once a minute.
+local REVERT_RETRY_MS = 60000
+local revert_try_ms = nil
 
 -- Poll reads with bounded retry. The host counts every failed read
 -- against the poll and takes a driver that fails forever offline, so a
@@ -469,6 +470,7 @@ local function deinit_to_self_consumption()
 end
 
 function driver_command(action, power_w, cmd)
+    revert_try_ms = nil
     host.log("info", "CMD: action=" .. tostring(action) .. " power_w=" .. tostring(power_w))
 
     if action == "init" then
@@ -476,9 +478,7 @@ function driver_command(action, power_w, cmd)
     end
 
     if action == "deinit" then
-        local ok = deinit_to_self_consumption()
-        if ok then default_mode_refusals = 0 end
-        return ok
+        return deinit_to_self_consumption()
     end
 
     if not control_initialized then
@@ -529,27 +529,16 @@ function driver_command(action, power_w, cmd)
 end
 
 -- driver_default_mode is the one control path a host may call on a
--- timer (watchdog, lease expiry, shutdown) rather than on a command. If
--- the inverter refuses the self-consumption revert there, keep asking a
--- bounded number of times and then stop reissuing it unprompted — a
--- write refused three times in a row will not land on the fourth. An
--- explicit "deinit" command always attempts the revert regardless, and
--- the counter resets on any successful write.
+-- timer (watchdog, lease expiry, shutdown) rather than on a command. FTW
+-- Core blocks every command after a refused revert until a later call
+-- here holds, so a refusal is false and the write is tried again at most
+-- once a minute.
 function driver_default_mode()
-    if default_mode_refusals >= DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-        return false
-    end
+    local now = host.millis()
+    if revert_try_ms and now - revert_try_ms < REVERT_RETRY_MS then return false end
     host.log("info", "CMD: default_mode → self-consumption")
     local ok = deinit_to_self_consumption()
-    if ok then
-        default_mode_refusals = 0
-    else
-        default_mode_refusals = default_mode_refusals + 1
-        if default_mode_refusals == DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-            host.log("error", "default_mode: inverter refused the self-consumption revert "
-                .. default_mode_refusals .. " times in a row; not reissuing it unprompted")
-        end
-    end
+    revert_try_ms = not ok and now or nil
     return ok
 end
 

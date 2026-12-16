@@ -1,32 +1,32 @@
 version: 1
 drivers:
   - name: "50-125k-svk-ac-slew"
-    version: "0.3.1"
+    version: "0.3.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 43069
-    sha256: "fb881fa6840cac25232ba6a83f3fcac25802f0375d41f05a8e8b5b06d31c0a30"
+    size_bytes: 42478
+    sha256: "9d93e8111149777910066ac7aa93eda0d01e128e2bed896aae6d61af55a658fd"
   - name: "50-125k-svk-slew"
-    version: "0.2.1"
+    version: "0.2.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 40375
-    sha256: "1b3410c8b4cec63ba71a70057107ad3d34bad82d7017020e0093c80b9f5131c4"
+    size_bytes: 39784
+    sha256: "1fe524074a5fc5b72c7731693ccae5755c2c77f461002ffd097fa957d0815bf9"
   - name: "50-125k-svk"
-    version: "0.3.1"
+    version: "0.3.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 28654
-    sha256: "73a39d15a56ea76cd946017f470a9b705ff19f0214767e69efa96acdd4b9afb2"
+    size_bytes: 28063
+    sha256: "073afe237a0f8df171384657d90079ec4f9400d7eaa61f934bc32c5d2fbba65c"
   - name: "abb_meter"
     version: "1.0.7"
     tier: community
@@ -178,14 +178,14 @@ drivers:
     size_bytes: 13957
     sha256: "d225e65fac94e54db3bd7e65a95c003f4f93801e71243b8638968baed135d6c4"
   - name: "deye-svk"
-    version: "0.2.5"
+    version: "0.2.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery]
     control: true
-    size_bytes: 23388
-    sha256: "3943871efea37ea27c2c10460edd983ae9677ed7397b2fa501d9548d668fd3ce"
+    size_bytes: 22868
+    sha256: "2ebb7a7f8300e0b877016da326bba8a8a025d12894d991517c8fde77227498fd"
   - name: "deye"
     version: "2.2.1"
     tier: core
@@ -414,14 +414,14 @@ drivers:
     size_bytes: 25273
     sha256: "93c1961c80b2ab74fdd3dabb03cb3a73d1d09eae74782de5214ee8bfd435b5fb"
   - name: "konja-261-svk"
-    version: "0.5.1"
+    version: "0.5.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter]
     control: true
-    size_bytes: 93603
-    sha256: "cc22386a2d16e18038a017bd38b8439250424005a319949bded57c71440e9c8e"
+    size_bytes: 93006
+    sha256: "0c09c997a9c29fafff874ce7a82f2e2beee5caeea14ec6461c314cdcd911a8d7"
   - name: "kostal"
     version: "2.2.2"
     tier: community

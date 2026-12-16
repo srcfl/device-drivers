@@ -75,7 +75,7 @@ DRIVER = {
     id = "50-125k-svk-slew",
     name = "Solis S6 50-125 kW C&I hybrid (SvK, slew-limited)",
     manufacturer = "Solis",
-    version = "0.2.1",
+    version = "0.2.2",
     protocols = { "modbus" },
     capabilities = { "battery" },
     read_only = false,
@@ -163,9 +163,10 @@ local function host_write_ok(fn, ...)
     return true
 end
 
--- Bounded unprompted safe-revert — see driver_default_mode.
-local DEFAULT_MODE_REFUSALS_BEFORE_STOP = 3
-local default_mode_refusals = 0
+-- When driver_default_mode last tried a revert that the device refused, so
+-- it tries again at most once a minute.
+local REVERT_RETRY_MS = 60000
+local revert_try_ms = nil
 
 -- Poll reads with bounded retry. The host counts every failed read
 -- against the poll and takes a driver that fails forever offline, so a
@@ -748,6 +749,7 @@ local function deinit_safe_revert()
 end
 
 function driver_command(action, power_w, ctx)
+    revert_try_ms = nil
     host.log("info", "CMD: action=" .. tostring(action) .. " power_w=" .. tostring(power_w or 0))
 
     if action == "init" then
@@ -755,9 +757,7 @@ function driver_command(action, power_w, ctx)
     end
 
     if action == "deinit" then
-        local ok = deinit_safe_revert()
-        if ok then default_mode_refusals = 0 end
-        return ok
+        return deinit_safe_revert()
     end
 
     if action == "set_slew_rate" then
@@ -864,29 +864,17 @@ function driver_command(action, power_w, ctx)
 end
 
 -- driver_default_mode is the one control path a host may call on a
--- timer (watchdog, lease expiry, shutdown) rather than on a command. If
--- the inverter refuses the 0 W revert there, keep asking a bounded
--- number of times and then stop reissuing it unprompted — a write the
--- device has refused three times in a row will not land on the fourth,
--- and the 44280 arm has its own 5-minute vendor revert. An explicit
--- "deinit" command always attempts the revert regardless (that path is
--- prompted), and the counter resets on any successful write.
+-- timer (watchdog, lease expiry, shutdown) rather than on a command. FTW
+-- Core blocks every command after a refused revert until a later call
+-- here holds, so a refusal is false and the write is tried again at most
+-- once a minute. The 44280 arm also reverts on its own 5-minute vendor
+-- timeout.
 function driver_default_mode()
-    if default_mode_refusals >= DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-        return false
-    end
+    local now = host.now_ms()
+    if revert_try_ms and now - revert_try_ms < REVERT_RETRY_MS then return false end
     host.log("info", "CMD: default_mode → safe revert (slew BYPASSED)")
     local ok = deinit_safe_revert()
-    if ok then
-        default_mode_refusals = 0
-    else
-        default_mode_refusals = default_mode_refusals + 1
-        if default_mode_refusals == DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-            host.log("error", "default_mode: inverter refused the 0 W revert "
-                .. default_mode_refusals .. " times in a row; not reissuing it "
-                .. "unprompted (44280 arm reverts on its own 5 min timeout)")
-        end
-    end
+    revert_try_ms = not ok and now or nil
     return ok
 end
 

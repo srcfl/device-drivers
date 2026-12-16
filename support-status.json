@@ -2,7 +2,7 @@
   "drivers": [
     {
       "catalog_source": true,
-      "catalog_version": "0.3.1",
+      "catalog_version": "0.3.2",
       "driver_id": "50-125k-svk-ac-slew",
       "targets": {
         "blixt-l1": {
@@ -23,7 +23,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.1",
+      "catalog_version": "0.2.2",
       "driver_id": "50-125k-svk-slew",
       "targets": {
         "blixt-l1": {
@@ -44,7 +44,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.3.1",
+      "catalog_version": "0.3.2",
       "driver_id": "50-125k-svk",
       "targets": {
         "blixt-l1": {
@@ -401,7 +401,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.5",
+      "catalog_version": "0.2.6",
       "driver_id": "deye-svk",
       "targets": {
         "blixt-l1": {
@@ -926,7 +926,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.5.1",
+      "catalog_version": "0.5.2",
       "driver_id": "konja-261-svk",
       "targets": {
         "blixt-l1": {

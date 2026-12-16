@@ -4,12 +4,12 @@ Catalog source is not proof that a target can install or run a driver.
 
 | Driver | Catalog | Target | Conformance | Signed beta | HIL | Legacy parity |
 | --- | --- | --- | --- | --- | --- | --- |
-| 50-125k-svk-ac-slew | 0.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| 50-125k-svk-ac-slew | 0.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| 50-125k-svk-slew | 0.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| 50-125k-svk-slew | 0.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| 50-125k-svk | 0.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| 50-125k-svk | 0.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| 50-125k-svk-ac-slew | 0.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| 50-125k-svk-ac-slew | 0.3.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| 50-125k-svk-slew | 0.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| 50-125k-svk-slew | 0.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| 50-125k-svk | 0.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| 50-125k-svk | 0.3.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | abb_meter | 1.0.7 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | abb_meter | 1.0.7 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | abb_terra | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -42,8 +42,8 @@ Catalog source is not proof that a target can install or run a driver.
 | ctek_hybrid | 0.3.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ctek_v2 | 0.3.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | ctek_v2 | 0.3.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| deye-svk | 0.2.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| deye-svk | 0.2.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| deye-svk | 0.2.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| deye-svk | 0.2.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | deye | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | deye | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | easee_cloud | 1.5.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -92,8 +92,8 @@ Catalog source is not proof that a target can install or run a driver.
 | janitza | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | keba | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | keba | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| konja-261-svk | 0.5.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| konja-261-svk | 0.5.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| konja-261-svk | 0.5.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| konja-261-svk | 0.5.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | kostal | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | kostal | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | kstar | 1.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |

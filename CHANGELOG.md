@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### SVK drivers: a refused safe revert is tried again
+
+50-125k-svk 0.3.2, 50-125k-svk-slew 0.2.2, 50-125k-svk-ac-slew 0.3.2,
+deye-svk 0.2.6 and konja-261-svk 0.5.2.
+
+After three refused safe reverts the drivers stopped writing and answered
+false at once. FTW Core blocks every command after a refused stand-down until
+a later one holds, so three refusals, which fit in under a second of bus
+trouble, kept the battery out of reach until FTW restarted.
+
+The counter is gone. A refused revert is now written again at most once a
+minute until it holds, and a command re-arms it at once. Covered by the Lua
+harness; not run on hardware.
+
 ### heishamon 0.8.4: a failed reset of the heat curve offset is reported
 
 When the stand-down could not publish the safe offset, the driver kept a note

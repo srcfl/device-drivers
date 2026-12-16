@@ -148,7 +148,7 @@ DRIVER = {
     id = "konja-261-svk",
     name = "Konja MG 261 kWh / 125 kW C&I BESS (SvK)",
     manufacturer = "Konja Power",
-    version = "0.5.1",
+    version = "0.5.2",
     protocols = { "modbus" },
     capabilities = { "battery", "meter" },
     read_only = false,
@@ -287,9 +287,10 @@ local SELF_HEAL_MIN_DISAGREE_MS = 3000
 local MAX_BUDGET_ELAPSED_MS  = 1000   -- SvK FFR 1.6 §1.4 measurement window
 
 local poll_count = 0
--- Bounded unprompted safe-revert — see driver_default_mode.
-local DEFAULT_MODE_REFUSALS_BEFORE_STOP = 3
-local default_mode_refusals = 0
+-- When driver_default_mode last tried a revert that the device refused, so
+-- it tries again at most once a minute.
+local REVERT_RETRY_MS = 60000
+local revert_try_ms = nil
 local SLOW_STATUS_EVERY_POLLS = 200   -- ~10 s at 50 ms
 local last_ems_status_word = nil
 local last_bms_status_word = nil
@@ -1568,6 +1569,7 @@ local function deinit_safe_revert()
 end
 
 function driver_command(action, power_w, ctx)
+    revert_try_ms = nil
     host.log("info", "CMD: action=" .. tostring(action) .. " power_w=" .. tostring(power_w or 0))
 
     if action == "init" then
@@ -1575,9 +1577,7 @@ function driver_command(action, power_w, ctx)
     end
 
     if action == "deinit" then
-        local ok = deinit_safe_revert()
-        if ok then default_mode_refusals = 0 end
-        return ok
+        return deinit_safe_revert()
     end
 
     if action == "set_slew_rate" then
@@ -1653,30 +1653,17 @@ function driver_command(action, power_w, ctx)
 end
 
 -- driver_default_mode is the one control path a host may call on a
--- timer (watchdog, lease expiry, shutdown) rather than on a command. If
--- the EMS refuses the 0 W write there, keep asking a bounded number of
--- times and then stop reissuing it unprompted — the EMS's own 3-minute
--- comms watchdog is the independent fail-safe (see deinit_safe_revert),
--- and a write the device has refused three times in a row will not land
--- on the fourth. An explicit "deinit" command always attempts the revert
--- regardless (that path is prompted), and the counter resets on any
--- successful write.
+-- timer (watchdog, lease expiry, shutdown) rather than on a command. FTW
+-- Core blocks every command after a refused revert until a later call
+-- here holds, so a refusal is false and the write is tried again at most
+-- once a minute. The EMS's own 3-minute comms watchdog is the independent
+-- fail-safe (see deinit_safe_revert).
 function driver_default_mode()
-    if default_mode_refusals >= DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-        return false
-    end
+    local now = host.now_ms()
+    if revert_try_ms and now - revert_try_ms < REVERT_RETRY_MS then return false end
     host.log("info", "CMD: default_mode → safe revert (slew BYPASSED)")
     local ok = deinit_safe_revert()
-    if ok then
-        default_mode_refusals = 0
-    else
-        default_mode_refusals = default_mode_refusals + 1
-        if default_mode_refusals == DEFAULT_MODE_REFUSALS_BEFORE_STOP then
-            host.log("error", "default_mode: EMS refused the 0 W revert "
-                .. default_mode_refusals .. " times in a row; not reissuing it "
-                .. "unprompted (EMS comms watchdog forces 0 W independently)")
-        end
-    end
+    revert_try_ms = not ok and now or nil
     return ok
 end
 
