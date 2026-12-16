@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### sonnen 2.1.1: a refused hand-back is reported, and a missing SoC is not 0 %
+
+When the unit refused to leave manual mode, the stand-down answered false
+three times and then true, while the unit still held FTW's setpoint. FTW Core
+reads true as "stood down" and stopped retrying. While this run holds the
+unit, a refused hand-back now stays false until it goes through, and the
+driver writes it again at most once a minute. A setpoint this run never took
+still reports held.
+
+When `/latestdata` carried neither USOC nor RSOC, the driver sent 0 %, which
+the planner takes for an empty battery. The SoC is now left out. Covered by
+the Lua harness; not run on hardware.
+
 ### SVK drivers: a refused safe revert is tried again
 
 50-125k-svk 0.3.2, 50-125k-svk-slew 0.2.2, 50-125k-svk-ac-slew 0.3.2,

@@ -1703,7 +1703,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.1.0",
+      "catalog_version": "2.1.1",
       "driver_id": "sonnen",
       "targets": {
         "blixt-l1": {

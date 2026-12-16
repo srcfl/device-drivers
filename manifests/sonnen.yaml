@@ -1,5 +1,5 @@
 name: "sonnen"
-version: "2.1.0"
+version: "2.1.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
@@ -16,9 +16,9 @@ tested_devices:
     notes: "Battery sign and manual-mode setpoints measured on one unit (software 1.40.5). Control is not yet HIL-accepted."
     min_driver_version: "1.0.0"
 min_host_version: "2.1.0"
-size_bytes: 21186
+size_bytes: 21486
 dkb_id: ""
-sha256: "c12c86b342e0a7f1dcc52c62835aea1ed9522566af1c80806727d3456da12819"
+sha256: "99caa8a55ab8d71188798618f12c6e10f8bde9d043f47563dc6049ca6dc7164b"
 signature: ""
 
 bytecode_sha256: ""

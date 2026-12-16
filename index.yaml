@@ -758,15 +758,15 @@ drivers:
     size_bytes: 7364
     sha256: "a55c6b07629ead58976a4e0a0efd5499c1bfa55925bc1d7e0782474a174273c0"
   - name: "sonnen"
-    version: "2.1.0"
+    version: "2.1.1"
     tier: community
     protocol: http
     connectivity: local
     setup: [device_ui]
     ders: [battery, meter]
     control: true
-    size_bytes: 21186
-    sha256: "c12c86b342e0a7f1dcc52c62835aea1ed9522566af1c80806727d3456da12819"
+    size_bytes: 21486
+    sha256: "99caa8a55ab8d71188798618f12c6e10f8bde9d043f47563dc6049ca6dc7164b"
   - name: "sungrow"
     version: "1.7.3"
     tier: core
