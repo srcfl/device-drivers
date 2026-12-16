@@ -1,5 +1,5 @@
 name: "p1_encrypted"
-version: "2.0.2"
+version: "2.0.3"
 tier: core
 author: "Sourceful Labs AB"
 protocol: serial
@@ -22,9 +22,9 @@ tested_devices:
     notes: "HDLC/DLMS/COSEM, AES-GCM encrypted"
     min_driver_version: "2.0.0"
 min_host_version: "2.0.0"
-size_bytes: 11071
+size_bytes: 11633
 dkb_id: "p1_encrypted"
-sha256: "a5337ddce9fc75cfa66d0c2c393b5ba203604e4474df56f5e28c19596560d082"
+sha256: "70679c91d1e60a09b617cd33377183bc07c527bd94401198ac4ded8bfd440e97"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""

@@ -1,5 +1,5 @@
 name: "p1_dsmr"
-version: "2.0.2"
+version: "2.0.3"
 tier: core
 author: "Sourceful Labs AB"
 protocol: serial
@@ -15,9 +15,9 @@ tested_devices:
     notes: "IEC 62056-21 ASCII telegrams, 115200 8N1 (v5) or 9600 7E1 (v2.2)"
     min_driver_version: "2.0.0"
 min_host_version: "2.0.0"
-size_bytes: 7201
+size_bytes: 7233
 dkb_id: "p1_dsmr"
-sha256: "fac04083c9f8bbbfa1918151435f251dd6dede9bdc7fd999b2dc5a78e999e26c"
+sha256: "8b9b5e0d2b92fccdbd5468ff6091a2063c643afc41cf97fa0d7a0f3a511d634e"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""

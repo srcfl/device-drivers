@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+### p1_meter 2.0.4, p1_hdlc, p1_dsmr and p1_encrypted 2.0.3: report only what the meter sent
+
+Many HAN meters send a short list with import power only every few seconds,
+and longer lists with export power and the energy counters less often. The P1
+drivers filled every field a frame lacked with 0. A house exporting 5 kW read
+0 W on the next short list, and the lifetime counters fell to 0 and came back
+with the next full list.
+
+The drivers now send only the fields a frame carries. They skip a HAN frame
+without both import and export power, since it does not give net power. A
+meter whose short list holds import power only is therefore read when its next
+longer list comes, often every 10 s instead of every 2 s. A DSMR telegram
+without export power (import-only meters) still reads as 0 W export.
+
+On HAN frames a tariff counter (1.8.1 and up) no longer replaces the total.
+
+`p1_meter` settled on DSMR when binary HDLC data held the bytes '/', '!' and a
+newline in that order, and then never read HDLC again until a restart. It now
+leaves a buffer with an HDLC flag to the HDLC parser, and settles on a protocol
+only once a frame yields a field.
+
+`p1_meter` and `p1_encrypted` built the additional data for AES-GCM from the
+length byte of the system title, where the standard has the security control
+byte. No frame with both encryption and authentication could be read. Both now
+use the security control byte. Frames that are encrypted but not authenticated
+carry no tag; the host cannot open those, so they still give no reading. When
+a frame does not open, both drivers log one warning that names the keys to
+check, instead of one per frame (`p1_meter`) or none (`p1_encrypted`).
+
+`p1_meter` also loses three checksum functions that nothing called. The four
+drivers keep their shared code as identical text, and a test fails when one
+copy differs.
+
+Covered by the Lua harness with frames built from the DLMS layout and an
+AES-GCM vector from python-cryptography; not run on hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

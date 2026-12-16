@@ -1,5 +1,5 @@
 name: "p1_meter"
-version: "2.0.3"
+version: "2.0.4"
 tier: core
 author: "Sourceful Labs AB"
 protocol: serial
@@ -141,9 +141,9 @@ tested_devices:
     notes: "HDLC/DLMS/COSEM, often AES-GCM encrypted"
     min_driver_version: "2.0.0"
 min_host_version: "2.0.0"
-size_bytes: 19352
+size_bytes: 16891
 dkb_id: "p1_meter"
-sha256: "3f371597123b9405b48ea0dab88ca638daed39a0e563a4d48c75f758eedb17fa"
+sha256: "095cc96c713ff93101b752b57784290e064f46f6fab1808c056c473680ddde43"
 signature: ""
 
 bytecode_sha256: ""
