@@ -91,7 +91,7 @@ DRIVER = {
   id           = "ctc_ecozenith",
   name         = "CTC EcoZenith i250/i255",
   manufacturer = "CTC",
-  version      = "0.3.0",
+  version      = "0.4.0",
   protocols    = { "modbus" },
   capabilities = { "heatpump" },
   description  = "CTC EcoZenith i250/i255 heat pump controller via Modbus TCP (BMS). Controls the heat curve offset, hot water mode, price mode and SmartGrid. Reads temperatures, compressor speed and status, immersion heater power, heat curve settings, and, with the owner's figures, estimated electrical input and heat to the house and to hot water.",
@@ -112,6 +112,7 @@ DRIVER = {
     {
       id       = "set_dhw_mode",
       release_alone = true,
+      asset = "dhw", strategy = "discrete_mode", device_hold_max_s = 300,
       label    = "Hot water mode (0 economy, 1 normal, 2 comfort)",
       evidence = "write_ack",
       input    = { type = "number", min = 0, max = 2, step = 1 },
@@ -126,6 +127,7 @@ DRIVER = {
     {
       id       = "set_smartgrid",
       release_alone = true,
+      asset = "space_heat", strategy = "discrete_mode", device_hold_max_s = 300,
       label    = "SmartGrid via BMS DI0 (A) / DI1 (B): 0 normal, 1 low price, 2 overcapacity, 3 blocking",
       evidence = "write_ack",
       input    = { type = "number", min = 0, max = 3, step = 1 },

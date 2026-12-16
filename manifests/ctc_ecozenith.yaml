@@ -1,5 +1,5 @@
 name: "ctc_ecozenith"
-version: "0.3.0"
+version: "0.4.0"
 tier: community
 author: "hannesb90 with the help of Claude Code"
 protocol: modbus
@@ -25,11 +25,11 @@ upstream_docs:
     kind: register_map
     url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 26803
+size_bytes: 26958
 dkb_id: "ctc_ecozenith"
-sha256: "96606dbe840e999685bb4954a9ff6814792b0fc5baa7e6258473cb63aa23940c"
+sha256: "0a870e635330e5c17e0844087bcc6dadca5cb3dc82630eb1dcbbaadf53d1183a"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Control of the heat curve offset, hot water mode, price mode and SmartGrid, each held and released by itself; the pump takes itself back within five minutes."
+changelog: "Declare discrete_mode thermal metadata (asset, strategy, device_hold_max_s) on set_smartgrid and set_dhw_mode for Core heat rules (requires srcfl/ftw#2300)."

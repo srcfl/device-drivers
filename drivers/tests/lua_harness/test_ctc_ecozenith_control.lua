@@ -148,4 +148,16 @@ if failed > 0 then
     print("FAILED " .. failed)
     os.exit(1)
 end
+
+-- Thermal metadata for Core heat rules (srcfl/ftw#2300)
+local by_id = {}
+for _, c in ipairs(DRIVER.controls) do by_id[c.id] = c end
+assert(by_id.set_smartgrid.asset == "space_heat", "set_smartgrid asset")
+assert(by_id.set_smartgrid.strategy == "discrete_mode", "set_smartgrid strategy")
+assert(by_id.set_smartgrid.device_hold_max_s == 300, "set_smartgrid device_hold_max_s")
+assert(by_id.set_smartgrid.release_alone == true, "set_smartgrid release_alone")
+assert(by_id.set_dhw_mode.asset == "dhw", "set_dhw_mode asset")
+assert(by_id.set_dhw_mode.strategy == "discrete_mode", "set_dhw_mode strategy")
+assert(by_id.set_dhw_mode.device_hold_max_s == 300, "set_dhw_mode device_hold_max_s")
+assert(by_id.set_dhw_mode.release_alone == true, "set_dhw_mode release_alone")
 print("PASS")
