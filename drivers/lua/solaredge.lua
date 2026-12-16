@@ -108,8 +108,7 @@ local sn_read = false
 local sf_cache = {}
 
 -- Curtail state. nominal_w comes from the YAML driver config block.
--- curtail_active tracks whether F000 is currently set to 1, so we
--- don't redundantly re-enable on every refresh tick.
+-- curtail_active is true from the first try at a cap until a release holds.
 local nominal_w = 0
 local curtail_active = false
 -- When driver_default_mode last tried a release, so a refused one is retried
@@ -534,12 +533,13 @@ local function apply_curtail(power_w)
     if pct < 0   then pct = 0   end
     if pct > 100 then pct = 100 end
 
+    -- Marked before the write: a write that failed may still have landed.
+    curtail_active = true
     local ok, err = write_apc(1, pct)
     if not ok then
         host.log("warn", "SolarEdge: write APC enable+limit failed: " .. err)
         return false
     end
-    curtail_active = true
     host.log("info",
         "SolarEdge: curtail " .. tostring(pct) .. "% (" .. tostring(power_w) ..
         " W of " .. tostring(nominal_w) .. " W nominal)")
@@ -580,8 +580,8 @@ function driver_default_mode()
     -- Release any cap, so the panels produce normally. Core also runs this at
     -- every start, when an FTW that stopped mid-curtail may have left one.
     -- Core reads true (or nothing) as "stood down" and stops retrying, so a
-    -- refused release of a cap FTW set in this run is false. Without one, a
-    -- refusal reports held: the inverter may not have the APC registers.
+    -- refused release is false once FTW has tried to set a cap in this run.
+    -- Before that a refusal reports held: the inverter may not have the APC registers.
     local now = host.millis()
     if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then
         return not curtail_active

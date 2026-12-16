@@ -75,4 +75,15 @@ host._modbus_write_error = nil
 assert(driver_command("curtail", 1000, {}) == true)
 assert(driver_default_mode() == true and released(), id .. ": a new curtailment was not released")
 
+-- A curtailment that failed may still have reached the inverter. Core runs the
+-- stand-down after it, and a refused release then is not "stood down".
+boot()
+host._modbus_write_error = REFUSED
+assert(driver_command("curtail", 0, {}) == false)
+assert(driver_default_mode() == false,
+    id .. ": a refused release after a failed curtail reported held")
+host._modbus_write_error = nil
+later(61000)
+assert(driver_default_mode() == true and released(), id .. ": a failed curtail was not released")
+
 print(id .. " release tests passed")

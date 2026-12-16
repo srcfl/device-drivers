@@ -16,9 +16,9 @@ tested_devices:
     notes: "SMA Sunny Tripower commercial string inverters (STP 50-40 / 50-41 / X-class) via Modbus TCP, with active-power curtailment over Modbus holding register 40915."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 19639
+size_bytes: 19765
 dkb_id: "sma_pv"
-sha256: "373222bb5f86fd70de5a01753908a70cbbfb71d38391af12280556af4e64639f"
+sha256: "07b9150960a2d7b18570f9ec9a68295f5b39ba139c163b993d3ecc92731a06f4"
 signature: ""
 
 bytecode_sha256: ""

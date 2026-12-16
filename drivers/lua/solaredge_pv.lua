@@ -334,12 +334,13 @@ local function apply_curtail(power_w)
     if pct < 0   then pct = 0   end
     if pct > 100 then pct = 100 end
 
+    -- Marked before the write: a write that failed may still have landed.
+    curtail_active = true
     local ok, err = write_apc(1, pct)
     if not ok then
         host.log("warn", "SolarEdge-PV: write APC enable+limit failed: " .. err)
         return false
     end
-    curtail_active = true
     host.log("info",
         "SolarEdge-PV: curtail " .. tostring(pct) .. "% (" .. tostring(power_w) ..
         " W of " .. tostring(nominal_w) .. " W nominal)")
@@ -374,8 +375,8 @@ function driver_default_mode()
     -- Release any cap, so the panels produce normally. Core also runs this at
     -- every start, when an FTW that stopped mid-curtail may have left one.
     -- Core reads true (or nothing) as "stood down" and stops retrying, so a
-    -- refused release of a cap FTW set in this run is false. Without one, a
-    -- refusal reports held: the inverter may not have the APC registers.
+    -- refused release is false once FTW has tried to set a cap in this run.
+    -- Before that a refusal reports held: the inverter may not have the APC registers.
     local now = host.millis()
     if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then
         return not curtail_active

@@ -168,8 +168,9 @@ local REG_W_SETPOINT = 40915
 --                    curtailment. Sampled from the inverter's current
 --                    setpoint in the first poll where PV power answered
 --                    (i.e. its natural ceiling).
---   curtail_active — true while a curtailment is in effect. Used by the
---                    watchdog path to know whether to issue a release.
+--   curtail_active — true from the first try at a curtailment until a
+--                    release holds. Used by the watchdog path to know
+--                    whether to issue a release.
 --
 -- Whether a meter is paired and which lifetime register the firmware has
 -- are decided on every poll from what the inverter answers. Up to 1.1.2 both
@@ -442,12 +443,13 @@ function driver_command(action, power_w, cmd)
     elseif action == "curtail" then
         local target = math.abs(power_w or 0)
         if target > release_w then target = release_w end
+        -- Marked before the write: a write that failed may still have landed.
+        curtail_active = true
         local err = write_w_setpoint(target)
         if err then
             host.log("warn", "SMA_PV curtail failed: " .. tostring(err))
             return false
         end
-        curtail_active = true
         host.log("info", string.format("SMA_PV curtail → %d W (cap=%d W)", target, release_w))
         return true
     elseif action == "curtail_disable" or action == "deinit" then

@@ -43,7 +43,8 @@ When the stand-down could not lift a curtailment, the drivers logged it and
 returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
 so the inverter kept the cap until a new command came. The stand-down now
 returns false until the release holds, and tries the write again at most once
-a minute.
+a minute. A curtailment that failed counts too: the write may still have
+reached the inverter.
 
 The release still runs at every start, so a cap left by an FTW that stopped
 mid-curtail is lifted. An inverter that refuses the APC registers, with
@@ -56,7 +57,8 @@ When the stand-down could not lift a curtailment, the driver logged it and
 returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
 so the inverter kept the cap until a new command came. The stand-down now
 returns false until the release holds, and tries the write again at most once
-a minute. Covered by the Lua harness; not run on hardware.
+a minute. A curtailment that failed counts too: the write may still have
+reached the inverter. Covered by the Lua harness; not run on hardware.
 
 ### solinteg 1.2.2: a refused write is reported
 

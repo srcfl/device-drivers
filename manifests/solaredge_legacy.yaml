@@ -15,9 +15,9 @@ tested_devices:
     notes: "SolarEdge K-series (SE7K / SE10K / SE17K / SE25K) PV inverter via Modbus TCP — reads use FC 0x03 holding; curtail writes use FC 0x10 multi-holding on the same Advanced Power Control registers (0xF000/0xF001) as HD-Wave."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 20448
+size_bytes: 20537
 dkb_id: "solaredge_legacy"
-sha256: "696d58dce447dcfb9f1ee5f3265728dac3bf327216e194e8c2fd46dc6d613ec9"
+sha256: "e9862b4b89e761f3edebea1b812e1910d8ce415b034d9ac5393eb162de3bf58c"
 signature: ""
 
 bytecode_sha256: ""
