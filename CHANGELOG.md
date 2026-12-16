@@ -35,6 +35,10 @@ to 204). If it does not, the driver sends no meter: no total, no phases and no
 energy. Some SolarEdge firmware puts the meter at another address; FTW then
 shows no meter for such an inverter, where it showed a wrong one before.
 
+A single-phase meter marks L2 and L3 as not measured. The driver read the mark
+as a number and sent up to 32768 A of import on phases the home does not have.
+It now leaves out every meter value marked that way, the energy counters too.
+
 An owner who uses this driver as site meter will see a different grid power.
 
 Covered by the Lua harness; not tried on hardware, and not checked against

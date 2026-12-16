@@ -701,8 +701,8 @@ drivers:
     connectivity: local
     ders: [meter, pv]
     control: true
-    size_bytes: 24242
-    sha256: "e81e99bf8f0a3483b4d9169cdb7dba3a7c3cc7eb74b31d233306c78f82725612"
+    size_bytes: 24447
+    sha256: "ef2f0ebb5c5c0d613547c6f326cf3eec1b8c358faaaae4398ca5bff08f2de801"
   - name: "solaredge_legacy"
     version: "0.3.5"
     tier: core

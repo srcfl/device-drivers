@@ -229,3 +229,37 @@ poll(1)
 report("p")
 ''', {40206: 0x8000})
     assert out["p.meter.count"] == "0"
+
+
+def test_solaredge_single_phase_meter_sends_only_its_own_phase() -> None:
+    # Model 201 leaves L2 and L3 as 0x8000. Decoded, that read as 32768 A of
+    # import on phases the home does not have.
+    unused = {addr: 0x8000 for addr in (40192, 40193, 40197, 40198,
+                                        40208, 40209)}
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''', unused | {40188: 201, 40191: 52, 40194: SF_MINUS_1, 40207: 12000})
+    assert float(out["p.meter.w"]) == pytest.approx(-1200.0)
+    assert float(out["p.meter.l1_w"]) == pytest.approx(-1200.0)
+    assert float(out["p.meter.l1_a"]) == pytest.approx(-5.2)
+    assert float(out["p.meter.l1_v"]) == pytest.approx(230.1)
+    for phase in ("l2", "l3"):
+        for unit in ("w", "a", "v"):
+            assert f"p.meter.{phase}_{unit}" not in out
+            assert f"p.metric.meter_{phase}_{unit}" not in out
+
+
+@pytest.mark.parametrize("addr, missing, kept", [
+    (40226, "export_wh", "import_wh"), (40234, "import_wh", "export_wh")])
+def test_solaredge_energy_counter_not_implemented_is_left_out(
+        addr: int, missing: str, kept: str) -> None:
+    counters = {40226: 1, 40227: 0, 40234: 1, 40235: 0, 40242: 0}
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''', counters | {addr: 0xFFFF, addr + 1: 0xFFFF})
+    assert f"p.meter.{missing}" not in out
+    assert float(out[f"p.meter.{kept}"]) == 65536

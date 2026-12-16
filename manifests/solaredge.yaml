@@ -36,12 +36,12 @@ tested_devices:
     notes: "Residential single-phase series"
     min_driver_version: "1.2.0"
 min_host_version: "2.0.0"
-size_bytes: 24242
+size_bytes: 24447
 dkb_id: "solaredge"
-sha256: "e81e99bf8f0a3483b4d9169cdb7dba3a7c3cc7eb74b31d233306c78f82725612"
+sha256: "ef2f0ebb5c5c0d613547c6f326cf3eec1b8c358faaaae4398ca5bff08f2de801"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads grid power from the meter instead of the inverter's own DC power, and sends no meter when the inverter shows none. Not tried on hardware."
+changelog: "Reads grid power from the meter instead of the inverter's own DC power, and sends no meter when the inverter shows none, and no phase the meter does not measure. Not tried on hardware."
