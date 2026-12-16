@@ -12,13 +12,14 @@ car already charges. Covered by the Lua harness; not run against a car.
 ### tibber 1.1.4: daily totals are not lifetime counters
 
 The driver sent `accumulatedConsumption` and `accumulatedProduction` as the
-meter's lifetime `import_wh` and `export_wh`. Tibber's API reference describes
-both as totals since midnight, so the counters fell to 0 once a day. Core books
-that as a counter reset, but the cloud payload and the Home Assistant bridge
-passed on a value that is not a lifetime count. The driver no longer asks for
-these fields and sends no energy counters; power, voltage and current are
-unchanged. The midnight reset comes from Tibber's reference, which this repo
-does not cite and which was not checked offline. Not run against a Pulse.
+meter's lifetime `import_wh` and `export_wh`. As we know Tibber's API, both are
+totals since midnight, so the counters fell to 0 once a day; we have not
+checked this against Tibber's reference. Core books the fall as a counter
+reset, but the cloud payload and the Home Assistant bridge passed on a value
+that is not a lifetime count. The driver no longer asks for these fields and
+sends no energy counters; power, voltage and current are unchanged. Core's test
+of the bundled driver still expects the two counters, so the FTW pull request
+that moves the pin must change it. Not run against a Pulse.
 
 ### shelly 1.1.4: a field the reply does not carry is left out
 
