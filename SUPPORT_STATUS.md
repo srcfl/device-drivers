@@ -102,6 +102,8 @@ Catalog source is not proof that a target can install or run a driver.
 | lk_arc | 0.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | mennekes | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | mennekes | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| mqtt_room_sensor | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| mqtt_room_sensor | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | myenergi_zappi | 0.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | myenergi_zappi | 0.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | myuplink | 1.2.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |

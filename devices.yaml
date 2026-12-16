@@ -527,6 +527,19 @@ manufacturers:
             control: false
         firmware_versions: "8.4"
         notes: "Telemetry only. Status read from the local REST API; no control."
+  - name: "Generic"
+    model_families:
+      - name: "MQTT room temperature sensor"
+        variants: [ESPHome, Home Assistant, Zigbee2MQTT]
+        regions: []
+        protocols:
+          - protocol: mqtt
+            driver: "mqtt_room_sensor"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: false
+        firmware_versions: ""
+        notes: "Read-only room temperature (and optional humidity) over MQTT, supporting plain numbers and JSON payloads. Harness-tested only; not yet verified on live hardware."
   - name: "Ginlong Solis"
     model_families:
       - name: "Solis string inverter"
