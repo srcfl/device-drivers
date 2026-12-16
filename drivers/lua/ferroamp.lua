@@ -8,7 +8,7 @@ DRIVER = {
   id           = "ferroamp",
   name         = "Ferroamp EnergyHub",
   manufacturer = "Ferroamp",
-  version      = "2.2.1",
+  version      = "2.3.0",
   protocols    = { "mqtt" },
   capabilities = { "meter", "pv", "battery" },
   description  = "Ferroamp EnergyHub with ESO battery + SSO solar strings (3-phase).",
@@ -30,6 +30,8 @@ DRIVER = {
 --   extapi/data/ehub  - main hub data (grid, frequency, energy counters, PV summary)
 --   extapi/data/eso   - battery storage object (SoC, battery power, voltage, current)
 --   extapi/data/sso   - solar string object (per-string PV power)
+--   extapi/control/response - the EnergyHub's receipt for a command (ack/nak)
+--   extapi/control/result   - the outcome, when the command has been carried out
 --
 -- Ferroamp payload format: {"key": {"val": value}} or {"key": {"L1": v1, "L2": v2, "L3": v3}}
 -- Energy counters are in mJ (millijoules); convert to Wh: mJ / 3,600,000
@@ -205,11 +207,11 @@ local last_commanded_w = 0      -- magnitude of the last DISPATCH command (pre-s
                                 -- active threshold keys off THIS, not the scaled on-wire
                                 -- value, so a rising scale can't inflate the threshold and
                                 -- spuriously exclude units that are delivering (feedback bug)
--- Cumulative count of Ferroamp extapi `nak` responses since driver
+-- Cumulative count of Ferroamp extapi `nak` answers since driver
 -- start. Surfaced as the `extapi_nak_count` metric so an operator can
--- alert on any non-zero rate. NAKs are early signals of EMS-side
--- trouble (e.g. "no available ESOs detected in system" preceded the
--- 2026-05-27 brick by minutes).
+-- alert on its rate. NAKs are early signals of EMS-side trouble (e.g.
+-- "no available ESOs detected in system" preceded the 2026-05-27 brick
+-- by minutes).
 local extapi_nak_count           = 0
 local extapi_ack_count           = 0
 
@@ -253,6 +255,50 @@ local ehub_max_w_learned = 0
 -- return 0 on the very first poll (sub-millisecond since startup), so
 -- we can't use 0 to mean "never set".
 local last_eso_counts_ms         = -1
+
+-- One command at a time. The EnergyHub takes a request, answers it on
+-- control/response and reports the outcome on control/result. Until that
+-- result it refuses every other request with "Other transaction in progress"
+-- (External API specification, revision E, chapter 5). The ack is only a
+-- receipt. Core asks on every control tick, every 2 s by default, so sending
+-- each time got most commands refused.
+--
+-- So an order that comes while the hub is busy waits, and only the latest one
+-- is kept. driver_poll sends it when the result is in. Two orders are too
+-- important to wait for that: a stop (0 W) and the return to `auto` also go
+-- out at once, as they always did, in case the hub is free after all. A
+-- refused try costs nothing, and the order stays queued until it is accepted.
+--
+-- The specification gives no times. If a hub needs longer than these limits,
+-- extapi_timeout_count climbs.
+local ANSWER_LIMIT_MS  = 3000      -- no ack or nak by then: the request is lost
+local RESULT_LIMIT_MS  = 12000     -- from the request; no result by then: go on
+-- Core sends `auto` and the release of a PV limit once, so the driver repeats
+-- them when another transaction got in the way. Setpoints come on every tick.
+local RETRY_FOR_MS     = 60000
+-- The hub keeps a PV limit until it gets another one. Repeating an accepted
+-- limit on every tick would take every second turn from the battery.
+local PPLIM_REPEAT_MS  = 60000
+local NAK_LOG_EVERY_MS = 3600000   -- per reason
+
+local function new_hub()
+    return {
+        seq      = 0,    -- makes every transId unique
+        sent     = {},   -- transId -> request without an answer yet
+        running  = nil,  -- the request the hub accepted, until its result
+        next_bat = nil,  -- latest battery order that waits for its turn
+        next_pv  = nil,  -- latest PV limit that waits for its turn
+        last     = nil,  -- "battery" or "pplim": who had the last turn
+        -- Battery mode the hub accepted last; nil once another mode has been
+        -- sent, so an unconfirmed stop is never taken for done.
+        mode     = nil,
+        pplim_w  = nil,  -- PV limit the hub accepted last, and when
+        pplim_ms = nil,
+        naks     = {},   -- start of the reason -> { count, msg, logged_ms }
+        timeouts = 0,
+    }
+end
+local hub = new_hub()
 
 ----------------------------------------------------------------------------
 -- Helpers
@@ -378,11 +424,69 @@ local function sso_power(data)
     return upv * scale * ipv
 end
 
-local function publish_auto(trans_id)
+----------------------------------------------------------------------------
+-- Commands to the EnergyHub, one at a time
+----------------------------------------------------------------------------
+
+local function hub_busy()
+    return hub.running ~= nil or next(hub.sent) ~= nil
+end
+
+local function hub_tid(prefix, now)
+    hub.seq = hub.seq + 1
+    return prefix .. "-" .. tostring(now) .. "-" .. tostring(hub.seq)
+end
+
+-- Publish one request and remember it until the hub answers. `req` holds
+-- lane, sent_ms, mode or w, and `order` if Core sends that order only once.
+local function hub_request(tid, name, arg, req)
+    local cmd = string.format('{"name":"%s"}', name)
+    if arg then cmd = string.format('{"name":"%s","arg":%d}', name, arg) end
     local err = host.mqtt_publish("extapi/control/request",
-        string.format('{"transId":"%s","cmd":{"name":"auto"}}', trans_id))
-    if not err then last_control_mode = "auto" end
+        string.format('{"transId":"%s","cmd":%s}', tid, cmd))
+    if err then return err end
+    req.tid = tid
+    hub.sent[tid] = req
+    hub.last = req.lane
+    if req.lane == "battery" then
+        last_control_mode = req.mode
+        if hub.mode ~= req.mode then hub.mode = nil end
+    end
+    return nil
+end
+
+local function send_auto(order, now)
+    return hub_request(hub_tid(order.prefix, now), "auto", nil,
+        { lane = "battery", mode = "auto", sent_ms = now, order = order })
+end
+
+-- Hand the battery back to the hub: at once, and again when the hub is free
+-- if it was busy now.
+local function order_auto(prefix, now)
+    hub.next_bat = nil
+    local busy = hub_busy()
+    if busy and hub.mode == "auto" then return nil end
+    local order = { auto = true, prefix = prefix, since_ms = now }
+    local err = send_auto(order, now)
+    if busy or err then hub.next_bat = order end
     return err
+end
+
+local function send_pplim(order, now)
+    hub.pplim_w = nil   -- unknown until the hub accepts this one
+    return hub_request(hub_tid(order.prefix, now), "pplim", order.w,
+        { lane = "pplim", w = order.w, sent_ms = now, order = order.once and order })
+end
+
+-- `once`: Core does not repeat this one (a release), so the driver does.
+local function order_pplim(prefix, w, now, once)
+    local order = { prefix = prefix, w = w, since_ms = now, once = once }
+    if hub_busy() then
+        hub.next_pv = order
+        return nil
+    end
+    hub.next_pv = nil
+    return send_pplim(order, now)
 end
 
 -- Force the EnergyHub to hold the battery at 0 W instead of handing
@@ -391,11 +495,299 @@ end
 -- any planner slot that wants the battery idle so PV surplus can
 -- export. `discharge` with arg=0 keeps the inverter in forced mode
 -- but locked at zero — equivalent to Sungrow's forced-idle path.
-local function publish_idle(trans_id)
-    local err = host.mqtt_publish("extapi/control/request",
-        string.format('{"transId":"%s","cmd":{"name":"discharge","arg":0}}', trans_id))
-    if not err then last_control_mode = "idle" end
+local function send_idle(now)
+    return hub_request(hub_tid("ems", now), "discharge", 0,
+        { lane = "battery", mode = "idle", sent_ms = now })
+end
+
+-- The per-ESO snapshot is recent enough to act on.
+local function eso_counts_fresh(now)
+    return last_eso_counts_ms >= 0 and (now - last_eso_counts_ms) <= STALE_AFTER_MS
+end
+
+-- Every unit floored/ceilinged for this direction: nothing can honour it.
+local function pack_at_limit(power_w, now)
+    if power_w == 0 or last_eso_count == 0 or not eso_counts_fresh(now) then
+        return false
+    end
+    if power_w > 0 then return last_eso_charge_capable == 0 end
+    return last_eso_discharge_capable == 0
+end
+
+local function is_stop(power_w, now)
+    return power_w == 0 or pack_at_limit(power_w, now)
+end
+
+-- Scale a battery order by what the ESOs deliver and publish it.
+local function send_battery(power_w, now)
+    -- Up-scale the on-wire setpoint so the units that ARE delivering cover
+    -- the even share of any unit stuck at 0 (the EHub splits the setpoint
+    -- evenly across all ESOs). Inactive units are detected by actual power
+    -- delivery, not SoC (see the active-detector note near
+    -- MAX_DISPATCH_SCALE). The SoC-capable count is used ONLY to detect
+    -- "every unit floored/ceilinged → idle". We act only when the per-ESO
+    -- snapshot is fresh (<= STALE_AFTER_MS) so a broker stall can't scale
+    -- off a stale snapshot.
+    --
+    -- Runs when the command goes out, not when Core asks for it: each sent
+    -- command is measured once, against the one the hub carried out before it.
+    --
+    -- Reset the active counts on a direction flip so each direction
+    -- re-converges from 1.0x instead of inheriting the other's count.
+    if (power_w > 0 and last_control_mode ~= "charge") or
+       (power_w < 0 and last_control_mode ~= "discharge") then
+        last_eso_active_charge    = nil
+        last_eso_active_discharge = nil
+    end
+    local dir = nil
+    if power_w > 0 then dir = "charge" elseif power_w < 0 then dir = "discharge" end
+    if dir == nil then
+        -- Idle: nothing to measure against on the next command.
+        reset_learning()
+    elseif dir ~= learned_dir then
+        learned_scale = nil
+        learned_dir   = dir
+    end
+    local on_wire_w = power_w
+    local scale     = 1.0
+    local fresh     = eso_counts_fresh(now)
+    if not fresh then learned_scale = nil end
+    if fresh and last_eso_count > 0 and power_w ~= 0 then
+        if pack_at_limit(power_w, now) then
+            -- Every unit floored/ceilinged for this direction — publish
+            -- idle rather than command something nothing can honour.
+            host.log("warn", string.format(
+                "Ferroamp: all %d ESOs at SoC limit for requested %d W — idling",
+                last_eso_count, math.floor(power_w)))
+            host.emit_metric("eso_dispatch_scale_x1000", 0)
+            host.emit_metric("eso_dispatch_commanded_w", 0)
+            last_on_wire_w = 0
+            last_commanded_w = 0
+            reset_learning()
+            -- Keep re-publishing (see the zero branch below): a
+            -- one-shot idle lets the EHub's forced mode expire and
+            -- revert to autonomous charging from grid.
+            return send_idle(now)
+        end
+        -- Scale by N_eso / N_active in the commanded direction, where
+        -- N_active is how many units actually DELIVERED power last tick
+        -- (measured, not SoC). Same detector both directions: a full unit
+        -- on charge and an empty unit on discharge both read "0 delivered"
+        -- → excluded → the rest cover their share. The active units split
+        -- the commanded power exactly, so the pack delivers the commanded
+        -- total and never more (scale 1.0 when all deliver). nil active
+        -- (fresh dispatch / direction flip / sub-noise command) → 1.0x and
+        -- re-measure next tick.
+        local active
+        if power_w > 0 then active = last_eso_active_charge
+        else                 active = last_eso_active_discharge end
+        local base = 1.0
+        if active ~= nil and active > 0 and active < last_eso_count then
+            base = last_eso_count / active
+            if base > MAX_DISPATCH_SCALE then base = MAX_DISPATCH_SCALE end
+        end
+        local upper = math.min(MAX_DISPATCH_SCALE, base * LEARN_HEADROOM)
+        -- Measure the previous command, if it went the same way, was
+        -- accepted and has had time to act (see LEARN_SETTLE_MS).
+        if last_cmd_dir == dir and not last_cmd_nak
+           and last_on_wire_w >= SCALE_FB_MIN_W
+           and last_cmd_ms >= 0 and last_delivered_ms >= 0
+           and (last_delivered_ms - last_cmd_ms) >= LEARN_SETTLE_MS
+           and last_delivered_w >= SCALE_FB_MIN_W then
+            local target = last_on_wire_w / last_delivered_w
+            local cur = learned_scale or base
+            if learned_scale ~= nil or math.abs(target / base - 1) > LEARN_DEADBAND then
+                if target < cur then
+                    learned_scale = target   -- over-delivering: back off at once
+                else
+                    learned_scale = cur + LEARN_UP_RATE * (target - cur)
+                end
+            end
+        end
+        scale = learned_scale or base
+        if scale > upper then scale = upper end
+        if scale < 1.0 then scale = 1.0 end
+        if learned_scale ~= nil then learned_scale = scale end
+        on_wire_w = power_w * scale
+    end
+    -- Never ask the EHub for more than it accepts: it refuses the whole
+    -- command and keeps its previous setpoint.
+    local cap = ehub_cap_w()
+    if cap > 0 and math.abs(on_wire_w) > cap then
+        if on_wire_w > 0 then on_wire_w = cap else on_wire_w = -cap end
+    end
+    local arg_w = math.floor(math.abs(on_wire_w))
+    last_on_wire_w = arg_w                 -- scaled setpoint actually sent
+    last_commanded_w = math.abs(power_w)   -- dispatch command — the active threshold base
+    host.emit_metric("eso_dispatch_scale_x1000",  math.floor(scale * 1000 + 0.5))
+    host.emit_metric("eso_dispatch_commanded_w",  math.floor(power_w))
+    host.emit_metric("eso_dispatch_on_wire_w",    power_w < 0 and -arg_w or arg_w)
+    host.emit_metric("ehub_max_w",                cap)
+    if dir == nil then
+        -- Zero: force idle at 0 W, published again for as long as Core asks
+        -- for it. The EHub's forced-mode command (discharge arg=0) EXPIRES if
+        -- not refreshed — a one-shot idle let the EHub revert to autonomous
+        -- self-consumption and charge the battery ~2.6 kW from the GRID
+        -- while FtW believed it was idling (observed on a live site
+        -- 2026-06-10: dispatch target 0, battery charging 2.6 kW anyway,
+        -- FtW silent on the control topic for 12 s). The charge/discharge
+        -- setpoints are refreshed the same way.
+        return send_idle(now)
+    end
+    local tid = hub_tid("ems", now)
+    local err = hub_request(tid, dir, arg_w,
+        { lane = "battery", mode = dir, sent_ms = now })
+    if not err then
+        last_cmd_ms  = now
+        last_cmd_dir = dir
+        last_cmd_tid = tid
+        last_cmd_nak = false
+    end
     return err
+end
+
+-- Give the hub the next waiting order, if it is free.
+local function send_waiting(now)
+    if hub_busy() then return end
+    local b, p = hub.next_bat, hub.next_pv
+    -- The lanes take turns, except that a stop or a hand-back the hub has not
+    -- accepted yet always goes first.
+    local first = false
+    if b then
+        if b.auto then
+            first = hub.mode ~= "auto"
+        else
+            first = hub.mode ~= "idle" and is_stop(b.power_w, now)
+        end
+    end
+    if b and (first or not p or hub.last ~= "battery") then
+        hub.next_bat = nil
+        if not b.auto then
+            send_battery(b.power_w, now)
+        elseif send_auto(b, now) and (now - b.since_ms) < RETRY_FOR_MS then
+            hub.next_bat = b   -- could not publish; nobody sends `auto` again
+        end
+    elseif p then
+        hub.next_pv = nil
+        if send_pplim(p, now) and p.once and (now - p.since_ms) < RETRY_FOR_MS then
+            hub.next_pv = p
+        end
+    end
+end
+
+-- Count a refusal. The reasons are logged in hub_turn, at most one line per
+-- reason and hour: a line per refusal was tens of thousands a day.
+local function note_nak(msg)
+    extapi_nak_count = extapi_nak_count + 1
+    local reason = string.sub(msg, 1, 24)
+    local n = hub.naks[reason]
+    if not n then
+        n = { count = 0 }
+        hub.naks[reason] = n
+    end
+    n.count = n.count + 1
+    n.msg = msg
+end
+
+-- Queue an order Core sends only once again, unless a newer one waits.
+local function retry_order(order, now)
+    if not order or (now - order.since_ms) >= RETRY_FOR_MS then return end
+    if order.auto then
+        hub.next_bat = hub.next_bat or order
+    else
+        hub.next_pv = hub.next_pv or order
+    end
+end
+
+-- A message on control/response or control/result.
+local function hub_answer(topic, data, now)
+    local tid, status = tostring(data["transId"]), data["status"]
+    local req = hub.sent[tid]
+    hub.sent[tid] = nil
+
+    if status == "nak" then
+        local msg = tostring(data["msg"] or "?")
+        note_nak(msg)
+        -- The hub kept its previous setpoint, so the next measurement says
+        -- nothing about this command.
+        if tid == last_cmd_tid then last_cmd_nak = true end
+        -- Keep the match in a local: on FTW's Lua 5.1 a failed match passes
+        -- no value at all, and tonumber() raises.
+        local limit_s = string.match(msg,
+            "[Mm]ax allowed power level is%s*([%d%.]+)")
+        local limit = limit_s and tonumber(limit_s)
+        if limit and limit > 0 and math.floor(limit) ~= ehub_max_w_learned then
+            ehub_max_w_learned = math.floor(limit)
+            host.log("warn", string.format(
+                "Ferroamp: EnergyHub refuses setpoints above %d W — capping there",
+                ehub_max_w_learned))
+        end
+    end
+
+    if topic == "extapi/control/result" then
+        -- One transaction at a time, so any result ends one we did not start.
+        local r = hub.running
+        if r and (r.tid == nil or r.tid == tid) then hub.running = nil end
+        if r and r.tid == tid and status == "nak" then
+            -- Accepted but not carried out.
+            if r.lane == "pplim" then hub.pplim_w = nil else hub.mode = nil end
+            retry_order(r.order, now)
+        end
+    elseif status == "ack" then
+        extapi_ack_count = extapi_ack_count + 1
+        if req then
+            -- The hub accepts only when it is free, so this replaces whatever
+            -- we thought was running.
+            req.free_ms = req.sent_ms + RESULT_LIMIT_MS
+            hub.running = req
+            if req.lane == "pplim" then
+                hub.pplim_w, hub.pplim_ms = req.w, now
+            else
+                hub.mode = req.mode
+                if req.mode == "auto" and hub.next_bat and hub.next_bat.auto then
+                    hub.next_bat = nil
+                end
+            end
+        end
+    elseif status == "nak" and req
+        and string.find(tostring(data["msg"]), "in progress", 1, true) then
+        -- The hub works on a request we do not follow: another client's, or
+        -- one whose answer was lost. Wait for any result, or a moment.
+        if not hub.running then
+            hub.running = { free_ms = now + ANSWER_LIMIT_MS }
+        end
+        retry_order(req.order, now)
+    end
+end
+
+-- Once per poll: let go of what never got an answer, report refusals, and
+-- send the next order.
+local function hub_turn(now)
+    for tid, req in pairs(hub.sent) do
+        if (now - req.sent_ms) >= ANSWER_LIMIT_MS then
+            hub.sent[tid] = nil
+            hub.timeouts = hub.timeouts + 1
+        end
+    end
+    local r = hub.running
+    if r and now >= r.free_ms then
+        hub.running = nil
+        if r.tid then hub.timeouts = hub.timeouts + 1 end
+    end
+    -- A steady climb means this firmware does not report results, and the time
+    -- limit sets the pace.
+    host.emit_metric("extapi_timeout_count", hub.timeouts)
+    for _, n in pairs(hub.naks) do
+        if n.count > 0
+           and (n.logged_ms == nil or (now - n.logged_ms) >= NAK_LOG_EVERY_MS) then
+            host.log("warn", string.format(
+                "Ferroamp: EnergyHub refused %d command(s)%s, latest: %s",
+                n.count, n.logged_ms and " since the last report" or "", n.msg))
+            n.count = 0
+            n.logged_ms = now
+        end
+    end
+    send_waiting(now)
 end
 
 ----------------------------------------------------------------------------
@@ -515,23 +907,24 @@ function driver_init(config)
     host.mqtt_subscribe("extapi/data/eso")
     host.mqtt_subscribe("extapi/data/sso")
 
-    -- Subscribe to the EMS-side response channel for every command we
-    -- publish. We parse `{"status":"ack|nak", ...}` from each message
-    -- and count NAKs in a metric for operator alerting. The 2026-05-27
-    -- brick was preceded by minutes of `{"status":"nak","msg":"no
-    -- available ESOs detected in system"}` that we couldn't see at the
-    -- time because the driver subscribed to the wrong topic. Older
-    -- code used "extapi/result"; the actual response topic on the
-    -- firmwares we've tested is "extapi/control/response".
+    -- Subscribe to the EMS-side answers to every command we publish: the
+    -- receipt on control/response and the outcome on control/result, both
+    -- `{"transId":..., "status":"ack|nak", "msg":...}`. NAKs are counted in
+    -- a metric for operator alerting. The 2026-05-27 brick was preceded by
+    -- minutes of `{"status":"nak","msg":"no available ESOs detected in
+    -- system"}` that we couldn't see at the time because the driver
+    -- subscribed to the wrong topic ("extapi/result").
     host.mqtt_subscribe("extapi/control/response")
+    host.mqtt_subscribe("extapi/control/result")
 
-    -- Query API version to verify connectivity and external API access
-    local version_cmd = '{"transId":"init","cmd":{"name":"extapiversion"}}'
+    -- Query API version to verify connectivity and external API access. The
+    -- hub answers it on control/response and sends no result.
+    local version_cmd = '{"transId":"version","cmd":{"name":"extapiversion"}}'
     host.mqtt_publish("extapi/control/request", version_cmd)
     host.log("info", "Ferroamp: sent extapiversion query")
 
     -- Ensure we start in auto mode (clean state)
-    publish_auto("init")
+    order_auto("init", host.millis())
     host.log("info", "Ferroamp: set auto mode on init")
 end
 
@@ -565,39 +958,9 @@ function driver_poll()
                 eso_ts_by_id[eid]   = now
             elseif msg.topic == "extapi/data/sso" then
                 sso_data = data; sso_ts = now
-            elseif msg.topic == "extapi/control/response" then
-                -- Track EMS-side ack/nak counters per published cmd.
-                -- A NAK is the canary for trouble (`"no available ESOs
-                -- detected in system"` preceded the 2026-05-27 brick by
-                -- minutes). Log every NAK so operators can correlate
-                -- with their command stream; surface the count as a
-                -- metric so ops dashboards can alert on rate.
-                local status = data["status"]
-                if status == "nak" then
-                    extapi_nak_count = extapi_nak_count + 1
-                    local nak_msg = tostring(data["msg"] or "?")
-                    host.log("warn", string.format(
-                        "Ferroamp: extapi NAK (transId=%s msg=%s)",
-                        tostring(data["transId"] or "?"), nak_msg))
-                    -- The hub kept its previous setpoint, so the next
-                    -- measurement says nothing about this command.
-                    if last_cmd_tid ~= nil and tostring(data["transId"]) == last_cmd_tid then
-                        last_cmd_nak = true
-                    end
-                    -- Keep the match in a local: on FTW's Lua 5.1 a failed
-                    -- match passes no value at all, and tonumber() raises.
-                    local limit_s = string.match(nak_msg,
-                        "[Mm]ax allowed power level is%s*([%d%.]+)")
-                    local limit = limit_s and tonumber(limit_s)
-                    if limit and limit > 0 and math.floor(limit) ~= ehub_max_w_learned then
-                        ehub_max_w_learned = math.floor(limit)
-                        host.log("warn", string.format(
-                            "Ferroamp: EnergyHub refuses setpoints above %d W — capping there",
-                            ehub_max_w_learned))
-                    end
-                elseif status == "ack" then
-                    extapi_ack_count = extapi_ack_count + 1
-                end
+            elseif msg.topic == "extapi/control/response"
+                or msg.topic == "extapi/control/result" then
+                hub_answer(msg.topic, data, now)
             end
         end
     end
@@ -1014,10 +1377,7 @@ function driver_poll()
                 local cool_ok = stuck_pv_last_recovery_ms < 0
                             or (now - stuck_pv_last_recovery_ms) > STUCK_PV_RECOVERY_COOLDOWN_MS
                 if PPLIM_RELEASE_W > 0 and cool_ok then
-                    local payload = string.format(
-                        '{"transId":"stuck-pv-recover","cmd":{"name":"pplim","arg":%d}}',
-                        PPLIM_RELEASE_W)
-                    local err = host.mqtt_publish("extapi/control/request", payload)
+                    local err = order_pplim("stuck-pv-recover", PPLIM_RELEASE_W, now, true)
                     if not err then
                         stuck_pv_last_recovery_ms = now
                         stuck_pv_recovery_count   = stuck_pv_recovery_count + 1
@@ -1040,6 +1400,9 @@ function driver_poll()
         host.emit_metric("stuck_pv_recovery_count", stuck_pv_recovery_count)
     end
 
+    -- Last, so that a battery order is scaled by what this poll measured.
+    hub_turn(now)
+
     return 1000
 end
 
@@ -1055,144 +1418,21 @@ end
 --   {"transId":"...","cmd":{"name":"discharge","arg":<watts>}} — force discharge (arg always positive)
 --   {"transId":"...","cmd":{"name":"auto"}}                    — return to auto mode
 -- EMS convention: positive power_w = charge, negative = discharge
+-- An order that has to wait for the hub counts as taken and returns nil.
 function driver_command(action, power_w, cmd)
     if action == "init" then
         return true
     elseif action == "battery" then
         local now = host.millis()
-        local tid = "ems-" .. tostring(now)
-        -- Up-scale the on-wire setpoint so the units that ARE delivering cover
-        -- the even share of any unit stuck at 0 (the EHub splits the setpoint
-        -- evenly across all ESOs). Inactive units are detected by actual power
-        -- delivery, not SoC (see the active-detector note near
-        -- MAX_DISPATCH_SCALE). The SoC-capable count is used ONLY to detect
-        -- "every unit floored/ceilinged → idle". We act only when the per-ESO
-        -- snapshot is fresh (<= STALE_AFTER_MS) so a broker stall can't scale
-        -- off a stale snapshot.
-        --
-        -- Reset the active counts on a direction flip so each direction
-        -- re-converges from 1.0x instead of inheriting the other's count.
-        if (power_w > 0 and last_control_mode ~= "charge") or
-           (power_w < 0 and last_control_mode ~= "discharge") then
-            last_eso_active_charge    = nil
-            last_eso_active_discharge = nil
-        end
-        local dir = nil
-        if power_w > 0 then dir = "charge" elseif power_w < 0 then dir = "discharge" end
-        if dir == nil then
-            -- Idle: nothing to measure against on the next command.
-            reset_learning()
-        elseif dir ~= learned_dir then
-            learned_scale = nil
-            learned_dir   = dir
-        end
-        local on_wire_w = power_w
-        local scale     = 1.0
-        local fresh     = last_eso_counts_ms >= 0
-                          and (now - last_eso_counts_ms) <= STALE_AFTER_MS
-        if not fresh then learned_scale = nil end
-        if fresh and last_eso_count > 0 and power_w ~= 0 then
-            local capable
-            if power_w > 0 then capable = last_eso_charge_capable
-            else                 capable = last_eso_discharge_capable end
-            if capable == 0 then
-                -- Every unit floored/ceilinged for this direction — publish
-                -- idle rather than command something nothing can honour.
-                host.log("warn", string.format(
-                    "Ferroamp: all %d ESOs at SoC limit for requested %d W — idling",
-                    last_eso_count, math.floor(power_w)))
-                host.emit_metric("eso_dispatch_scale_x1000", 0)
-                host.emit_metric("eso_dispatch_commanded_w", 0)
-                last_on_wire_w = 0
-                last_commanded_w = 0
-                reset_learning()
-                -- Re-publish every tick (see the zero branch below): a
-                -- one-shot idle lets the EHub's forced mode expire and
-                -- revert to autonomous charging from grid.
-                return publish_idle(tid)
+        if hub_busy() then
+            hub.next_bat = { power_w = power_w }
+            if hub.mode == "idle" or not is_stop(power_w, now) then
+                return nil
             end
-            -- Scale by N_eso / N_active in the commanded direction, where
-            -- N_active is how many units actually DELIVERED power last tick
-            -- (measured, not SoC). Same detector both directions: a full unit
-            -- on charge and an empty unit on discharge both read "0 delivered"
-            -- → excluded → the rest cover their share. The active units split
-            -- the commanded power exactly, so the pack delivers the commanded
-            -- total and never more (scale 1.0 when all deliver). nil active
-            -- (fresh dispatch / direction flip / sub-noise command) → 1.0x and
-            -- re-measure next tick.
-            local active
-            if power_w > 0 then active = last_eso_active_charge
-            else                 active = last_eso_active_discharge end
-            local base = 1.0
-            if active ~= nil and active > 0 and active < last_eso_count then
-                base = last_eso_count / active
-                if base > MAX_DISPATCH_SCALE then base = MAX_DISPATCH_SCALE end
-            end
-            local upper = math.min(MAX_DISPATCH_SCALE, base * LEARN_HEADROOM)
-            -- Measure the previous command, if it went the same way, was
-            -- accepted and has had time to act (see LEARN_SETTLE_MS).
-            if last_cmd_dir == dir and not last_cmd_nak
-               and last_on_wire_w >= SCALE_FB_MIN_W
-               and last_cmd_ms >= 0 and last_delivered_ms >= 0
-               and (last_delivered_ms - last_cmd_ms) >= LEARN_SETTLE_MS
-               and last_delivered_w >= SCALE_FB_MIN_W then
-                local target = last_on_wire_w / last_delivered_w
-                local cur = learned_scale or base
-                if learned_scale ~= nil or math.abs(target / base - 1) > LEARN_DEADBAND then
-                    if target < cur then
-                        learned_scale = target   -- over-delivering: back off at once
-                    else
-                        learned_scale = cur + LEARN_UP_RATE * (target - cur)
-                    end
-                end
-            end
-            scale = learned_scale or base
-            if scale > upper then scale = upper end
-            if scale < 1.0 then scale = 1.0 end
-            if learned_scale ~= nil then learned_scale = scale end
-            on_wire_w = power_w * scale
-        end
-        -- Never ask the EHub for more than it accepts: it refuses the whole
-        -- command and keeps its previous setpoint.
-        local cap = ehub_cap_w()
-        if cap > 0 and math.abs(on_wire_w) > cap then
-            if on_wire_w > 0 then on_wire_w = cap else on_wire_w = -cap end
-        end
-        local arg_w = math.floor(math.abs(on_wire_w))
-        last_on_wire_w = arg_w                 -- scaled setpoint actually sent
-        last_commanded_w = math.abs(power_w)   -- dispatch command — the active threshold base
-        host.emit_metric("eso_dispatch_scale_x1000",  math.floor(scale * 1000 + 0.5))
-        host.emit_metric("eso_dispatch_commanded_w",  math.floor(power_w))
-        host.emit_metric("eso_dispatch_on_wire_w",    power_w < 0 and -arg_w or arg_w)
-        host.emit_metric("ehub_max_w",                cap)
-        if power_w ~= 0 then
-            local name = "charge"
-            if power_w < 0 then name = "discharge" end
-            local payload = string.format(
-                '{"transId":"%s","cmd":{"name":"%s","arg":%d}}',
-                tid, name, arg_w
-            )
-            local err = host.mqtt_publish("extapi/control/request", payload)
-            if not err then
-                last_control_mode = name
-                last_cmd_ms  = now
-                last_cmd_dir = dir
-                last_cmd_tid = tid
-                last_cmd_nak = false
-            end
-            return err
         else
-            -- Zero: force idle at 0 W, re-published EVERY tick. The EHub's
-            -- forced-mode command (discharge arg=0) EXPIRES if not
-            -- refreshed — a one-shot idle let the EHub revert to autonomous
-            -- self-consumption and charge the battery ~2.6 kW from the GRID
-            -- while FtW believed it was idling (observed on Stefan's site
-            -- 2026-06-10: dispatch target 0, battery charging 2.6 kW anyway,
-            -- FtW silent on the control topic for 12 s). Re-publishing each
-            -- tick keeps the EHub under our control, exactly as the
-            -- charge/discharge branches above already refresh their setpoints.
-            return publish_idle(tid)
+            hub.next_bat = nil
         end
+        return send_battery(power_w, now)
     elseif action == "curtail" then
         -- Ferroamp's extapi treats `pplim arg=0` as "limit PV output to
         -- 0 W" — same wire bytes as a release would have, opposite
@@ -1213,9 +1453,12 @@ function driver_command(action, power_w, cmd)
                 math.floor(power_w)))
             return nil
         end
-        local payload = string.format(
-            '{"transId":"ems","cmd":{"name":"pplim","arg":%d}}', watts)
-        return host.mqtt_publish("extapi/control/request", payload)
+        local now = host.millis()
+        if watts == hub.pplim_w and (now - hub.pplim_ms) < PPLIM_REPEAT_MS then
+            hub.next_pv = nil
+            return nil
+        end
+        return order_pplim("ems-pv", watts, now)
     elseif action == "curtail_disable" then
         -- DO NOT send `pplim arg=0` here. On Ferroamp's extapi that is
         -- "limit to 0 W", not "release the limit", and it sticks until
@@ -1225,29 +1468,28 @@ function driver_command(action, power_w, cmd)
         -- received in place — operator can clear it from the portal).
         -- See drivers/ferroamp.lua docs section for pplim_release_w.
         if PPLIM_RELEASE_W > 0 then
-            local payload = string.format(
-                '{"transId":"ems","cmd":{"name":"pplim","arg":%d}}',
-                PPLIM_RELEASE_W)
-            return host.mqtt_publish("extapi/control/request", payload)
+            return order_pplim("ems-pv", PPLIM_RELEASE_W, host.millis(), true)
         end
+        hub.next_pv = nil   -- a limit that still waits must not go out now
         host.log("info",
             "Ferroamp: curtail_disable skipped (set config.pplim_release_w to enable; default behaviour avoids the sticky pplim=0 trap)")
         return nil
     elseif action == "deinit" then
-        return publish_auto("ems")
+        return order_auto("ems", host.millis())
     end
     return false
 end
 
 function driver_default_mode()
-    publish_auto("watchdog")
+    order_auto("watchdog", host.millis())
 end
 
 function driver_cleanup()
     -- Leave the EnergyHub in autonomous self-consumption when the EMS
     -- stops or the driver hot-reloads. Otherwise the last forced
     -- charge/discharge reference can remain visible in the Ferroamp app.
-    pcall(publish_auto, "cleanup")
+    pcall(hub_request, "cleanup", "auto", nil,
+        { lane = "battery", mode = "auto", sent_ms = 0 })
     ehub_data = nil
     last_ehub_soc    = nil
     last_ehub_soc_ts = 0
@@ -1266,4 +1508,5 @@ function driver_cleanup()
     last_delivered_w           = 0
     last_delivered_ms          = -1
     ehub_max_w_learned         = 0
+    hub                        = new_hub()
 end

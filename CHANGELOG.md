@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+### ferroamp 2.3.0: one command at a time
+
+The EnergyHub carries out one command at a time. It acknowledges a request,
+reports the result when it is done, and refuses every request in between with
+"Other transaction in progress" (External API specification, revision E,
+chapter 5). The driver published on every control tick and never read
+`extapi/control/result`, so at FTW's default interval of 2 s the hub refused
+most commands.
+
+The driver now waits for the result before it sends the next command, and keeps
+only the latest order meanwhile. A request without an answer is given up after
+3 s, one without a result after 12 s. The scale for ESOs that deliver less than
+asked is worked out when the command goes out, once per command. At a 2 s
+control interval that scale hardly ever moved before: each tick restarted its
+3 s settling time.
+
+A stop (0 W, or a pack at its SoC limit) still goes out at once and on every
+tick until the hub accepts it. The return to `auto` also goes out at once, and
+again when the hub is free if it was refused; before, a refused one was lost.
+The release of a PV limit, which Core sends once, is repeated the same way. PV
+limits take turns with battery commands, and an accepted limit is repeated once
+a minute.
+
+Not changed: at shutdown the driver sends `auto` without waiting, so a busy hub
+can still refuse that one.
+
+Refusals are logged once per reason and hour with a count, not one line each.
+`extapi_nak_count` still counts every one. The new `extapi_timeout_count` counts
+requests that never got an answer or a result.
+
+Covered by the Lua harness against a model of the hub; not run on hardware.
+
 ### ferroamp 2.2.1: a battery under 1 % is not nearly full
 
 Ferroamp sends state of charge in percent (External API specification,

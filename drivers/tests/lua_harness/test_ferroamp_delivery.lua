@@ -14,8 +14,32 @@ local function publish_like_ftw(topic, payload)
     return nil
 end
 
+-- The EnergyHub takes one command at a time, so the next one goes out only
+-- when it has answered. Here it carries out every command before the next
+-- poll, except the ones the test refuses; test_ferroamp_one_command.lua
+-- covers the timing.
+local answered = {}
+local function hub_answers(refused)
+    local out = {}
+    for _, c in ipairs(host._calls) do
+        local tid = c.func == "mqtt_publish"
+            and string.match(c.args[2], '"transId":"([^"]+)"')
+        if tid and not answered[tid] then
+            answered[tid] = true
+            if not string.find(refused, tid, 1, true) then
+                for _, kind in ipairs({ "response", "result" }) do
+                    out[#out + 1] = { topic = "extapi/control/" .. kind,
+                        payload = '{"transId":"' .. tid .. '","status":"ack","msg":""}' }
+                end
+            end
+        end
+    end
+    return out
+end
+
 local function fresh_driver(config)
     host.reset()
+    answered = {}
     host.mqtt_publish = publish_like_ftw
     host._millis_step = 0
     host._millis_counter = 1000
@@ -37,7 +61,12 @@ local function poll(esos, extra)
     local buf = { { topic = "extapi/data/ehub",
                     payload = '{"pext":{"L1":0,"L2":0,"L3":0},"ppv":{"val":0}}' } }
     for _, e in ipairs(esos) do buf[#buf + 1] = { topic = "extapi/data/eso", payload = e } end
-    for _, m in ipairs(extra or {}) do buf[#buf + 1] = m end
+    local refused = ""
+    for _, m in ipairs(extra or {}) do
+        buf[#buf + 1] = m
+        refused = refused .. m.payload
+    end
+    for _, m in ipairs(hub_answers(refused)) do buf[#buf + 1] = m end
     host._mqtt_buffer = buf
     driver_poll()
 end
@@ -59,7 +88,13 @@ end
 
 local function command(t, power_w)
     at(t)
+    local before = #host._calls
     check(driver_command("battery", power_w) == nil, "command failed")
+    local sent = false
+    for i = before + 1, #host._calls do
+        sent = sent or host._calls[i].func == "mqtt_publish"
+    end
+    check(sent, "the command at " .. t .. " ms was not sent")
     return last_cmd()
 end
 
@@ -79,6 +114,7 @@ at(1500); poll({ eso("A", 50, 0), eso("B", 50, 0), eso("C", 50, 0) },
 _, arg = command(1600, 24000)
 check(arg == 18000, "after the refusal the setpoint should be capped at 18000, got " .. arg)
 check(host._metrics.ehub_max_w.value == 18000, "ehub_max_w metric should report 18000")
+at(1650); poll({ eso("A", 50, 0), eso("B", 50, 0), eso("C", 50, 0) })
 _, arg = command(1700, -24000)
 check(arg == 18000, "the cap applies to discharge too, got " .. arg)
 
@@ -138,7 +174,9 @@ at(0); poll({ eso("A", 12, 1300), eso("B", 40, 1300), eso("C", 40, 1300) })
 _, arg, tid = command(100, -4000)
 at(3500)
 poll({ eso("A", 10, 0, 520), eso("B", 40, 1000), eso("C", 40, 1000) },
-     { nak(tid, "Other transaction in progress") })
+     { nak(tid, "Other transaction in progress"),
+       { topic = "extapi/control/result",
+         payload = '{"transId":"another client","status":"ack","msg":""}' } })
 _, arg = command(3600, -4000)
 check(arg == 6000, "after a refusal only the N/active estimate (1.5x) applies, got " .. arg)
 
@@ -179,6 +217,7 @@ check(name == "charge" and arg == 3000, "a flip to charge should go out unscaled
 -- 8. Idle forgets what was learned.
 _, arg = command(7300, 0)
 at(10800); poll({ eso("A", 10, 0, 520), eso("B", 40, 1000), eso("C", 40, 1000) })
+at(10850); poll({ eso("A", 10, 0, 520), eso("B", 40, 1000), eso("C", 40, 1000) })
 _, arg = command(10900, -4000)
 check(arg == 4000, "after idle the next discharge starts unscaled, got " .. arg)
 
