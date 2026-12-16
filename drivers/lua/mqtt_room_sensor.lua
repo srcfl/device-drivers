@@ -35,6 +35,7 @@ DRIVER = {
   capabilities = { "heatpump" },
   description  = "Read-only room temperature (and optional humidity) over MQTT, supporting plain numeric payloads and JSON objects (Zigbee2MQTT, ESPHome, Home Assistant). One room per instance.",
   authors      = { "hannesb90" },
+  read_only    = true,
   controls     = {},
   sensors      = {
     { metric = "room_temp_c", asset = "space_heat" },
@@ -101,6 +102,11 @@ function driver_init(config)
     last_hum_ts  = 0
     if topic == "" then
         host.log("warn", "mqtt_room_sensor: config.topic is empty")
+    else
+        host.mqtt_subscribe(topic)
+    end
+    if humidity_topic ~= "" then
+        host.mqtt_subscribe(humidity_topic)
     end
 end
 
