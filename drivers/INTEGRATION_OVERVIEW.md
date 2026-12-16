@@ -181,14 +181,13 @@ Every driver passes 4 layers of validation:
 |-------|------|-------|
 | **Static analysis** | Contract, sandbox, Lua 5.5 syntax | 2339 Python tests |
 | **Manifest validation** | Schema, protocol/DER matching, semver | 53 manifests |
-| **Mock execution** | Full lifecycle with simulated device | 53 Lua harness tests |
+| **Mock execution** | Full lifecycle with simulated device | Lua harness scripts, run by pytest |
 | **Sandbox safety** | No io/os/debug, no require, no globals leak | 53 drivers |
 
 ```bash
 # Run everything
 cd drivers
 python3 -m pytest tests/ -v          # 2339 tests
-lua tests/lua_harness/test_all_drivers.lua  # 53 drivers
 python3 tools/validate_manifest.py    # 53 manifests
 bash tools/check_sandbox.sh           # sandbox safety
 ```
