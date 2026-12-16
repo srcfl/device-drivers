@@ -47,7 +47,7 @@ DRIVER = {
   id           = "heishamon",
   name         = "Panasonic Aquarea (Heishamon)",
   manufacturer = "Panasonic",
-  version      = "0.8.3",
+  version      = "0.8.4",
   protocols    = { "mqtt" },
   capabilities = { "heatpump" },
   description  = "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Controls Zone 1 heat curve offset (Z1_Heat_Request_Temp) in range -3..+3 °C.",
@@ -258,22 +258,23 @@ end
 
 -- Return the offset FTW wrote to safe_offset, so the pump runs on its own
 -- heat curve. If FTW wrote nothing since start, leave the pump alone: the
--- offset belongs to whoever set it. A failed reset keeps the mark so the
--- next default mode tries again.
+-- offset belongs to whoever set it. A failed reset keeps the mark and returns
+-- false, so Core calls default mode again until the reset holds.
 local function release_offset(reason)
     if not ftw_wrote_offset then
         host.log("info", "Heishamon: " .. reason .. " — FTW wrote no offset, leaving it as is")
-        return
+        return true
     end
     host.log("info", "Heishamon: " .. reason .. " — resetting offset to " .. tostring(safe_offset))
-    if apply_offset(safe_offset) then
-        ftw_wrote_offset = false
-    end
+    if not apply_offset(safe_offset) then return false end
+    ftw_wrote_offset = false
+    return true
 end
 
 -- Called by Core at startup, on watchdog trips and when control is released.
+-- Core reads true (or nothing) as "stood down" and stops calling.
 function driver_default_mode()
-    release_offset("default_mode")
+    return release_offset("default_mode")
 end
 
 function driver_cleanup()

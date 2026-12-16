@@ -33,7 +33,7 @@ DRIVER = {
   id           = "solaredge_legacy",
   name         = "SolarEdge legacy (K-series with display)",
   manufacturer = "SolarEdge",
-  version      = "0.3.5",
+  version      = "0.3.6",
   protocols    = { "modbus" },
   capabilities = { "pv", "pv-curtail" },
   description  = "SolarEdge K-series (SE7K / SE10K / SE17K / SE25K) PV inverter via Modbus TCP — reads use FC 0x03 holding; curtail writes use FC 0x10 multi-holding on the same Advanced Power Control registers (0xF000/0xF001) as HD-Wave.",
@@ -107,6 +107,10 @@ local mppt_present = nil
 -- Curtail state — see header comment for the protocol.
 local nominal_w = 0
 local curtail_active = false
+-- When driver_default_mode last tried a release, so a refused one is retried
+-- at most once a minute.
+local RELEASE_RETRY_MS = 60000
+local release_try_ms = nil
 local REG_APC_ENABLE = 61440  -- 0xF000
 local REG_APC_LIMIT  = 61441  -- 0xF001
 
@@ -416,12 +420,13 @@ local function apply_curtail(power_w)
     if pct < 0   then pct = 0   end
     if pct > 100 then pct = 100 end
 
+    -- Marked before the write: a write that failed may still have landed.
+    curtail_active = true
     local ok, err = write_apc(1, pct)
     if not ok then
         host.log("warn", "SolarEdge-legacy: write APC enable+limit failed: " .. err)
         return false
     end
-    curtail_active = true
     host.log("info",
         "SolarEdge-legacy: curtail " .. tostring(pct) .. "% (" .. tostring(power_w) ..
         " W of " .. tostring(nominal_w) .. " W nominal)")
@@ -442,6 +447,7 @@ local function release_curtail()
 end
 
 function driver_command(action, power_w, cmd)
+    release_try_ms = nil
     if action == "curtail" then
         return apply_curtail(power_w)
     elseif action == "curtail_disable" or action == "deinit" then
@@ -452,7 +458,17 @@ function driver_command(action, power_w, cmd)
 end
 
 function driver_default_mode()
-    release_curtail()
+    -- Release any cap, so the panels produce normally. Core also runs this at
+    -- every start, when an FTW that stopped mid-curtail may have left one.
+    -- Core reads true (or nothing) as "stood down" and stops retrying, so a
+    -- refused release is false once FTW has tried to set a cap in this run.
+    -- Before that a refusal reports held: the inverter may not have the APC registers.
+    local now = host.millis()
+    if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then
+        return not curtail_active
+    end
+    release_try_ms = now
+    return release_curtail() or not curtail_active
 end
 
 function driver_cleanup()

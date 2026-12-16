@@ -19,7 +19,7 @@ DRIVER = {
   id           = "solaredge",
   name         = "SolarEdge inverter + meter",
   manufacturer = "SolarEdge",
-  version      = "2.1.2",
+  version      = "2.1.3",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
@@ -108,10 +108,13 @@ local sn_read = false
 local sf_cache = {}
 
 -- Curtail state. nominal_w comes from the YAML driver config block.
--- curtail_active tracks whether F000 is currently set to 1, so we
--- don't redundantly re-enable on every refresh tick.
+-- curtail_active is true from the first try at a cap until a release holds.
 local nominal_w = 0
 local curtail_active = false
+-- When driver_default_mode last tried a release, so a refused one is retried
+-- at most once a minute.
+local RELEASE_RETRY_MS = 60000
+local release_try_ms = nil
 
 -- SolarEdge "Advanced Power Control" register addresses (proprietary).
 local REG_APC_ENABLE = 61440  -- 0xF000  u16  0 = disabled, 1 = enabled
@@ -530,12 +533,13 @@ local function apply_curtail(power_w)
     if pct < 0   then pct = 0   end
     if pct > 100 then pct = 100 end
 
+    -- Marked before the write: a write that failed may still have landed.
+    curtail_active = true
     local ok, err = write_apc(1, pct)
     if not ok then
         host.log("warn", "SolarEdge: write APC enable+limit failed: " .. err)
         return false
     end
-    curtail_active = true
     host.log("info",
         "SolarEdge: curtail " .. tostring(pct) .. "% (" .. tostring(power_w) ..
         " W of " .. tostring(nominal_w) .. " W nominal)")
@@ -562,6 +566,7 @@ local function release_curtail()
 end
 
 function driver_command(action, power_w, cmd)
+    release_try_ms = nil
     if action == "curtail" then
         return apply_curtail(power_w)
     elseif action == "curtail_disable" or action == "deinit" then
@@ -572,10 +577,17 @@ function driver_command(action, power_w, cmd)
 end
 
 function driver_default_mode()
-    -- "Default mode" on the watchdog path means "drop back to the
-    -- safe autonomous behavior". For a PV inverter that's just
-    -- releasing any curtail cap so the panels can produce normally.
-    release_curtail()
+    -- Release any cap, so the panels produce normally. Core also runs this at
+    -- every start, when an FTW that stopped mid-curtail may have left one.
+    -- Core reads true (or nothing) as "stood down" and stops retrying, so a
+    -- refused release is false once FTW has tried to set a cap in this run.
+    -- Before that a refusal reports held: the inverter may not have the APC registers.
+    local now = host.millis()
+    if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then
+        return not curtail_active
+    end
+    release_try_ms = now
+    return release_curtail() or not curtail_active
 end
 
 function driver_cleanup()

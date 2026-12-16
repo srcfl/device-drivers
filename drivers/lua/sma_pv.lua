@@ -14,7 +14,7 @@ DRIVER = {
   id           = "sma_pv",
   name         = "SMA PV inverter (non-hybrid)",
   manufacturer = "SMA",
-  version      = "1.1.3",
+  version      = "1.1.4",
   protocols    = { "modbus" },
   capabilities = { "pv", "meter", "pv_curtail" },
   description  = "SMA Sunny Tripower commercial string inverters (STP 50-40 / 50-41 / X-class) via Modbus TCP, with active-power curtailment over Modbus holding register 40915.",
@@ -168,8 +168,9 @@ local REG_W_SETPOINT = 40915
 --                    curtailment. Sampled from the inverter's current
 --                    setpoint in the first poll where PV power answered
 --                    (i.e. its natural ceiling).
---   curtail_active — true while a curtailment is in effect. Used by the
---                    watchdog path to know whether to issue a release.
+--   curtail_active — true from the first try at a curtailment until a
+--                    release holds. Used by the watchdog path to know
+--                    whether to issue a release.
 --
 -- Whether a meter is paired and which lifetime register the firmware has
 -- are decided on every poll from what the inverter answers. Up to 1.1.2 both
@@ -179,6 +180,10 @@ local sn_read = false
 local release_probed = false
 local release_w = 50000
 local curtail_active = false
+-- When driver_default_mode last tried a release, so a refused one is retried
+-- at most once a minute.
+local RELEASE_RETRY_MS = 60000
+local release_try_ms = nil
 
 -- The I32 / U32 at regs[i], regs[i + 1]. SMA's NaN still reads as 0, as
 -- before; a read that failed never gets here and leaves the field nil.
@@ -432,17 +437,19 @@ local function write_w_setpoint(watts)
 end
 
 function driver_command(action, power_w, cmd)
+    release_try_ms = nil
     if action == "init" then
         return true
     elseif action == "curtail" then
         local target = math.abs(power_w or 0)
         if target > release_w then target = release_w end
+        -- Marked before the write: a write that failed may still have landed.
+        curtail_active = true
         local err = write_w_setpoint(target)
         if err then
             host.log("warn", "SMA_PV curtail failed: " .. tostring(err))
             return false
         end
-        curtail_active = true
         host.log("info", string.format("SMA_PV curtail → %d W (cap=%d W)", target, release_w))
         return true
     elseif action == "curtail_disable" or action == "deinit" then
@@ -462,15 +469,23 @@ end
 -- Watchdog / fallback path. If we'd issued a curtailment and then lost the
 -- planner, the inverter would sit at the last setpoint indefinitely. Release
 -- it so the inverter returns to autonomous full-power output.
+--
+-- Core reads true (or nothing) as "stood down" and stops retrying, so a
+-- refused release is false. It is tried again at most once a minute.
 function driver_default_mode()
-    if not curtail_active then return end
+    if not curtail_active then return true end
+    local now = host.millis()
+    if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then return false end
+    release_try_ms = now
     local err = write_w_setpoint(release_w)
     if err then
         host.log("warn", "SMA_PV default_mode release failed: " .. tostring(err))
-        return
+        return false
     end
     curtail_active = false
+    release_try_ms = nil
     host.log("info", "SMA_PV watchdog: released curtailment")
+    return true
 end
 
 function driver_cleanup()

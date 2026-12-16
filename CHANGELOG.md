@@ -2,6 +2,104 @@
 
 ## [Unreleased]
 
+### sonnen 2.1.1: a refused hand-back is reported, and a missing SoC is not 0 %
+
+When the unit refused to leave manual mode, the stand-down answered false
+three times and then true, while the unit still held FTW's setpoint. FTW Core
+reads true as "stood down" and stopped retrying. While this run holds the
+unit, a refused hand-back now stays false until it goes through, and the
+driver writes it again at most once a minute. A setpoint this run never took
+still reports held.
+
+When `/latestdata` carried neither USOC nor RSOC, the driver sent 0 %, which
+the planner takes for an empty battery. The SoC is now left out. Covered by
+the Lua harness; not run on hardware.
+
+### SVK drivers: a refused safe revert is tried again
+
+50-125k-svk 0.3.2, 50-125k-svk-slew 0.2.2, 50-125k-svk-ac-slew 0.3.2,
+deye-svk 0.2.6 and konja-261-svk 0.5.2.
+
+After three refused safe reverts the drivers stopped writing and answered
+false at once. FTW Core blocks every command after a refused stand-down until
+a later one holds, so three refusals, which fit in under a second of bus
+trouble, kept the battery out of reach until FTW restarted.
+
+The counter is gone. A refused revert is now written again at most once a
+minute until it holds, and a command re-arms it at once. Covered by the Lua
+harness; not run on hardware.
+
+### heishamon 0.8.4: a failed reset of the heat curve offset is reported
+
+When the stand-down could not publish the safe offset, the driver kept a note
+to try again but returned nothing. FTW Core reads nothing as "stood down" and
+does not call again, so the heat pump kept FTW's offset until a new command
+came. The stand-down now returns false until the reset is published. Covered
+by the Lua harness; not run on hardware.
+
+### solaredge 2.1.3, solaredge_legacy 0.3.6, solaredge_pv 1.2.6: a refused release is reported
+
+When the stand-down could not lift a curtailment, the drivers logged it and
+returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
+so the inverter kept the cap until a new command came. The stand-down now
+returns false until the release holds, and tries the write again at most once
+a minute. A curtailment that failed counts too: the write may still have
+reached the inverter.
+
+The release still runs at every start, so a cap left by an FTW that stopped
+mid-curtail is lifted. An inverter that refuses the APC registers, with
+nothing curtailed in this run, reports held and gets one try a minute instead
+of one on every call. Covered by the Lua harness; not run on hardware.
+
+### sma_pv 1.1.4: a refused release of a curtailment is reported
+
+When the stand-down could not lift a curtailment, the driver logged it and
+returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
+so the inverter kept the cap until a new command came. The stand-down now
+returns false until the release holds, and tries the write again at most once
+a minute. A curtailment that failed counts too: the write may still have
+reached the inverter. Covered by the Lua harness; not run on hardware.
+
+### solinteg 1.2.2: a refused write is reported
+
+The driver returned true from every command, whether or not the inverter took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused return to General Mode it stopped retrying
+while the inverter stayed in EMS battery control.
+
+Each command now checks every write, stops at the first refusal and returns
+false. Once FTW has commanded the inverter in this run, a refused stand-down
+returns false and is tried again at most once a minute. An inverter FTW never
+commanded reports held, and its stand-down is no longer rewritten on every
+call. Covered by the Lua harness; not run on hardware.
+
+### sigenergy 1.2.2: a refused write is reported
+
+The driver returned true from every command, whether or not the inverter took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused release of Remote EMS it stopped retrying
+while the inverter still followed the last forced mode.
+
+Each command now checks every write, stops at the first refusal and returns
+false. Once FTW has commanded the inverter in this run, a refused stand-down
+returns false and is tried again at most once a minute. An inverter FTW never
+commanded reports held, and its stand-down is no longer rewritten on every
+call. Covered by the Lua harness; not run on hardware.
+
+### atmoce 1.1.3: a refused write is reported
+
+The driver returned true from every command, whether or not the gateway took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused stand-down it stopped retrying while the
+battery was still forced.
+
+Each command now checks every write, stops at the first refusal and returns
+false. The stand-down tries both its writes, so a refused exit from forced mode
+does not leave remote control on. Once FTW has commanded the gateway in this run, a refused stand-down
+returns false and is tried again at most once a minute. A gateway FTW never
+commanded reports held, and its stand-down is no longer rewritten on every
+call. Covered by the Lua harness; not run on hardware.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

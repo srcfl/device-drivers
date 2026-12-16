@@ -1,5 +1,5 @@
 name: "50-125k-svk-ac-slew"
-version: "0.3.1"
+version: "0.3.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,9 +15,9 @@ tested_devices:
     notes: "AC-stage variant (44284/85) of 50-125k-svk-slew; PV shares the AC stage."
     min_driver_version: "0.2.3"
 min_host_version: "2.0.0"
-size_bytes: 43069
+size_bytes: 42478
 dkb_id: "50-125k-svk-ac-slew"
-sha256: "fb881fa6840cac25232ba6a83f3fcac25802f0375d41f05a8e8b5b06d31c0a30"
+sha256: "9d93e8111149777910066ac7aa93eda0d01e128e2bed896aae6d61af55a658fd"
 signature: ""
 
 bytecode_sha256: ""

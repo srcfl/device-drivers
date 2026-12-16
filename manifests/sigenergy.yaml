@@ -1,5 +1,5 @@
 name: "sigenergy"
-version: "1.2.1"
+version: "1.2.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -41,9 +41,9 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 11368
+size_bytes: 12431
 dkb_id: "sigenergy"
-sha256: "7b90d35dbded2558859e2f0ac4b88598cebc1fb373c3ccaae34dcca09fc0de14"
+sha256: "5e4aa7f5cbeac92084111143810b3684af1332d69c8c0184dca5acf6fbe32a31"
 signature: ""
 
 bytecode_sha256: ""

@@ -60,13 +60,16 @@ assert(driver_command("set_heat_curve_offset", 0, {}) == false, "command without
 driver_default_mode()
 assert(#publishes() == 0, "a rejected command armed a reset")
 
--- A failed reset keeps the mark, so the next default mode tries again.
+-- A failed reset keeps the mark and says so: Core reads true (or nothing) as
+-- "stood down" and stops calling default mode, so it must hear false until the
+-- reset holds.
 fresh_driver()
 driver_command("set_heat_curve_offset", 0, { value = 2 })
 local real_publish = host.mqtt_publish
 host.mqtt_publish = function() return "broker down" end
-driver_default_mode()
+assert(driver_default_mode() == false, "a failed reset reported held")
 host.mqtt_publish = real_publish
-driver_default_mode()
+assert(driver_default_mode() == true, "a reset that held did not report it")
 p = publishes()
 assert(#p == 2 and p[2] == "0", "a failed reset was not retried")
+assert(driver_default_mode() == true, "with nothing to reset, default mode did not report held")
