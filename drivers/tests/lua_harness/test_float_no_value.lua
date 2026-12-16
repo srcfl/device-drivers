@@ -46,6 +46,11 @@ local DEVICES = {
         others = { [0] = "L1_V", [6] = "L1_A", [36] = "Hz",
                    [40] = "total_import_Wh", [42] = "total_export_Wh" },
     },
+    sdm630 = {
+        kind = "input", stream = "meter", power = 0x34, scale = KWH,
+        others = { [0x00] = "L1_V", [0x06] = "L1_A", [0x0C] = "L1_W", [0x46] = "Hz",
+                   [0x48] = "total_import_Wh", [0x4A] = "total_export_Wh" },
+    },
 }
 
 local device = DEVICES[id] or error("no such device here: " .. tostring(id))

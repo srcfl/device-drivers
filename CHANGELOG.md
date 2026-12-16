@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### sdm630 2.0.3: a float without a value is left out, not sent as 0
+
+A register that held NaN or infinity went out as 0, and a 0 W meter looks like
+a home in balance. float32's largest value went out as 3.4e38 W, or as 3.4e41 Wh
+in FTW. Such a field is now left out, and without total power there is no meter
+reading. The decoder also works on the 16-bit halves: where Lua integers are 32
+bits, every value came out negative. FTW was not affected by that last fault.
+Covered by the Lua harness with both number types; not run on hardware.
+
 ### carlo_gavazzi, chint, circutor 1.0.7: the largest float is not a reading
 
 The same fault as in ferroamp_modbus 2.2.4. A power register that held
