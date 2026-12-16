@@ -141,9 +141,9 @@ tested_devices:
     notes: "HDLC/DLMS/COSEM, often AES-GCM encrypted"
     min_driver_version: "2.0.0"
 min_host_version: "2.0.0"
-size_bytes: 16566
+size_bytes: 16891
 dkb_id: "p1_meter"
-sha256: "8fe9aba2b65bb07d8f2d36a6aa5f50a695682d95670f8428e7a516ddc8ff1a67"
+sha256: "095cc96c713ff93101b752b57784290e064f46f6fab1808c056c473680ddde43"
 signature: ""
 
 bytecode_sha256: ""

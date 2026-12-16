@@ -526,8 +526,8 @@ drivers:
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 7197
-    sha256: "b5506be176727fb8bb454f1160327cf5ac87a6064ce306d8ae16a52dfd0e5442"
+    size_bytes: 7233
+    sha256: "8b9b5e0d2b92fccdbd5468ff6091a2063c643afc41cf97fa0d7a0f3a511d634e"
   - name: "p1_encrypted"
     version: "2.0.3"
     tier: core
@@ -535,8 +535,8 @@ drivers:
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 11344
-    sha256: "e612a031fc110b308d82115b1a831ba20d5e0211b27525fd0ffc7ee2e45f50ad"
+    size_bytes: 11633
+    sha256: "70679c91d1e60a09b617cd33377183bc07c527bd94401198ac4ded8bfd440e97"
   - name: "p1_hdlc"
     version: "2.0.3"
     tier: core
@@ -553,8 +553,8 @@ drivers:
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 16566
-    sha256: "8fe9aba2b65bb07d8f2d36a6aa5f50a695682d95670f8428e7a516ddc8ff1a67"
+    size_bytes: 16891
+    sha256: "095cc96c713ff93101b752b57784290e064f46f6fab1808c056c473680ddde43"
   - name: "pixii"
     version: "2.2.1"
     tier: core

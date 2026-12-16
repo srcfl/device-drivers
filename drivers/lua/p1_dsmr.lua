@@ -88,8 +88,8 @@ local function parse_dsmr(telegram)
     end
     values.total_import_wh = values.total_import_wh or values.import_tariffs_wh
     values.total_export_wh = values.total_export_wh or values.export_tariffs_wh
-    -- A telegram is always complete, so a missing export line means a meter
-    -- that measures import only.
+    -- Every telegram lists all the meter measures, so one without an export
+    -- line is read as coming from a meter that measures import only.
     for _, phase in ipairs({ "", "l1_", "l2_", "l3_" }) do
         if values[phase .. "import_w"] and not values[phase .. "export_w"] then
             values[phase .. "export_w"] = 0

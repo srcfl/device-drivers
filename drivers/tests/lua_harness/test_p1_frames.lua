@@ -149,6 +149,11 @@ scenarios["binary-not-dsmr"] = function()
             "frame cut after byte " .. cut .. ": " .. #e .. " emits")
     end
 
+    -- The driver starts in the middle of a frame, so the first bytes hold
+    -- '/', '!' and a newline but no HDLC flag. It must not settle on DSMR.
+    e = run("p1_meter", {}, { f1:sub(2, -2), "\x7E", f2, f2 })
+    check(#e > 0 and e[#e].W == 1700, "started in the middle of a frame: no reading")
+
     -- DSMR text holds no HDLC flag, so it is still found.
     e = run("p1_meter", {}, { DSMR_FULL })
     check(#e == 1 and e[1].W == 1250, "the DSMR telegram was not read")
@@ -194,6 +199,21 @@ scenarios["gcm"] = function()
         driver_poll()
         local e = host._emitted.meter or {}
         check(#e == 1 and e[1].W == 2500, id .. ": did not decrypt the frame")
+    end
+end
+
+-- A wrong key fails on every frame. The log must say so once, not per frame.
+scenarios["wrong-key"] = function()
+    local frame = hdlc("\xDB\x08" .. string.rep("\x01", 8) .. "\x36\x30" .. string.rep("\x02", 40))
+    for _, id in ipairs({ "p1_meter", "p1_encrypted" }) do
+        local warnings = 0
+        local log = host.log
+        host.log = function(level) if level == "warn" then warnings = warnings + 1 end end
+        host.aes_gcm_decrypt = function() error("aes_gcm_decrypt: authentication failed") end
+        local e = run(id, DLMS_CONFIG.p1_encrypted, { frame, frame, frame })
+        host.log = log
+        check(#e == 0, id .. ": emitted from a frame it could not open")
+        check(warnings == 1, id .. ": want one warning for three frames, got " .. warnings)
     end
 end
 

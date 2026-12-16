@@ -183,6 +183,7 @@ end
 
 local encryption_key = nil
 local auth_key = nil
+local decrypt_warned = false
 
 -- data is the payload after the 0xDB or 0xDC tag: system title length,
 -- system title, BER length, security control byte (SC), invocation counter,
@@ -210,7 +211,12 @@ local function decrypt_gcm(data)
         string.sub(data, pos, ct_end), string.char(sc) .. (auth_key or ""),
         string.sub(data, ct_end + 1))
     if not ok or not plaintext then
-        host.log("warn", "GCM decryption failed")
+        -- A wrong key fails on every frame, so say it once.
+        if not decrypt_warned then
+            decrypt_warned = true
+            host.log("warn", string.format("cannot decrypt the meter's frames "
+                .. "(security control 0x%02X): check encryption_key and auth_key", sc))
+        end
         return nil
     end
     return plaintext

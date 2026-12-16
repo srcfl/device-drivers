@@ -27,7 +27,9 @@ only once a frame yields a field.
 length byte of the system title, where the standard has the security control
 byte. No frame with both encryption and authentication could be read. Both now
 use the security control byte. Frames that are encrypted but not authenticated
-carry no tag; the host cannot open those, so they still give no reading.
+carry no tag; the host cannot open those, so they still give no reading. When
+a frame does not open, both drivers log one warning that names the keys to
+check, instead of one per frame (`p1_meter`) or none (`p1_encrypted`).
 
 `p1_meter` also loses three checksum functions that nothing called. The four
 drivers keep their shared code as identical text, and a test fails when one

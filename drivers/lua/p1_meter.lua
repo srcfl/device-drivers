@@ -82,8 +82,8 @@ local function parse_dsmr(telegram)
     end
     values.total_import_wh = values.total_import_wh or values.import_tariffs_wh
     values.total_export_wh = values.total_export_wh or values.export_tariffs_wh
-    -- A telegram is always complete, so a missing export line means a meter
-    -- that measures import only.
+    -- Every telegram lists all the meter measures, so one without an export
+    -- line is read as coming from a meter that measures import only.
     for _, phase in ipairs({ "", "l1_", "l2_", "l3_" }) do
         if values[phase .. "import_w"] and not values[phase .. "export_w"] then
             values[phase .. "export_w"] = 0
@@ -268,6 +268,7 @@ end
 
 local encryption_key = nil
 local auth_key = nil
+local decrypt_warned = false
 
 -- data is the payload after the 0xDB or 0xDC tag: system title length,
 -- system title, BER length, security control byte (SC), invocation counter,
@@ -295,7 +296,12 @@ local function decrypt_gcm(data)
         string.sub(data, pos, ct_end), string.char(sc) .. (auth_key or ""),
         string.sub(data, ct_end + 1))
     if not ok or not plaintext then
-        host.log("warn", "GCM decryption failed")
+        -- A wrong key fails on every frame, so say it once.
+        if not decrypt_warned then
+            decrypt_warned = true
+            host.log("warn", string.format("cannot decrypt the meter's frames "
+                .. "(security control 0x%02X): check encryption_key and auth_key", sc))
+        end
         return nil
     end
     return plaintext
