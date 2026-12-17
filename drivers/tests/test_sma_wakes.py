@@ -127,11 +127,33 @@ report("p")
     assert float(out["p.pv.lifetime_wh"]) == 12345
 
 
-def test_sma_pv_without_a_meter_sends_none() -> None:
-    out = run("sma_pv", 'driver_init({}) poll(2) report("p")',
-              {30885: 0xFFFF, 30886: 0xFFFF})
+def grid(bought: list[int], sold: list[int]) -> dict[int, int]:
+    """Newer inverters: 30885 says nothing, 30865 and 30867 do."""
+    words = {30885: [0xFFFF] * 8, 30865: bought + sold}
+    return {addr + i: w for addr, ws in words.items() for i, w in enumerate(ws)}
+
+
+NAN = [0x8000, 0]
+
+
+@pytest.mark.parametrize("driver", ["sma", "sma_pv"])
+def test_sma_without_a_meter_sends_none(driver: str) -> None:
+    out = run(driver, 'driver_init({}) poll(2) report("p")', grid(NAN, NAN))
     assert out["p.meter.count"] == "0"
     assert out["p.pv.count"] == "2"
+
+
+@pytest.mark.parametrize("driver", ["sma", "sma_pv"])
+@pytest.mark.parametrize("bought, sold, want", [(783, 0, 783), (0, 2400, -2400)])
+def test_sma_reads_the_meter_where_newer_inverters_keep_it(
+        driver: str, bought: int, sold: int, want: int) -> None:
+    """A Sunny Tripower Smart Energy read -1 W while its home bought 783 W."""
+    out = run(driver, 'driver_init({}) poll(1) report("p")',
+              grid(u32(bought), u32(sold)) | dict(zip(range(30581, 30585), u32(1000) + u32(500))))
+    assert float(out["p.meter.w"]) == want
+    assert float(out["p.meter.import_wh"]) == 1000
+    assert float(out["p.meter.export_wh"]) == 500
+    assert "p.meter.l1_w" not in out
 
 
 def test_sma_pv_older_firmware_reads_lifetime_from_30529() -> None:
