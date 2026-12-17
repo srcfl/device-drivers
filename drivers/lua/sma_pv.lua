@@ -14,7 +14,7 @@ DRIVER = {
   id           = "sma_pv",
   name         = "SMA PV inverter (non-hybrid)",
   manufacturer = "SMA",
-  version      = "1.1.3",
+  version      = "1.1.4",
   protocols    = { "modbus" },
   capabilities = { "pv", "meter", "pv_curtail" },
   description  = "SMA Sunny Tripower commercial string inverters (STP 50-40 / 50-41 / X-class) via Modbus TCP, with active-power curtailment over Modbus holding register 40915.",
@@ -57,17 +57,6 @@ local function i32_valid(v)
 end
 local function u64_valid(h1, h2, h3, h4)
     return not (h1 == 65535 and h2 == 65535 and h3 == 65535 and h4 == 65535)
-end
-
--- Raw-word NaN check. Some SMA firmware variants leave "not applicable"
--- registers as 0xFFFF on every word regardless of the field's declared type
--- — string PV models do this for battery/meter sections rather than emitting
--- the canonical 0x80000000 I32 sentinel. Checking the raw words catches both.
-local function regs_all_ffff(regs, n)
-    for i = 1, n do
-        if regs[i] ~= 65535 then return false end
-    end
-    return true
 end
 
 -- Registers this device has stopped answering.
@@ -217,11 +206,44 @@ local function metric(name, value)
     if value ~= nil then host.emit_metric(name, value) end
 end
 
--- Meter (SMA Energy Meter / Sunny Home Manager), given the read of total
--- power at 30885-30886 (I32 BE, watts; + = import, - = export). Sent only
--- when that read answered; any other field that did not answer is left out.
-local function poll_meter(mw_regs)
-    local meter_w = mw_regs and i32_at(mw_regs, 1) or nil
+-- Power at the grid connection, + = import, and whether the phases come with
+-- it. 30885-30886 (I32 BE, watts) holds it where an SMA Energy Meter reports
+-- to the inverter. The Sunny Tripower Smart Energy and the Sunny Boy "-41"
+-- leave that register, and the phases after it, at 0xFFFFFFFF although they
+-- have a meter, and give what the home buys (30865-30866) and sells
+-- (30867-30868) instead: read on four inverters on 16 December 2026. With no
+-- meter those are NaN too, and nothing is reported.
+local function read_grid_w()
+    local regs = probe_read(30885, 2, "input")
+    if regs == nil then return nil end
+    local w = host.decode_i32_be(regs[1], regs[2])
+    if i32_valid(w) and not (regs[1] == 65535 and regs[2] == 65535) then
+        return w, true
+    end
+    regs = probe_read(30865, 4, "input")
+    if regs == nil or regs[4] == nil then return nil end
+    local bought = host.decode_i32_be(regs[1], regs[2])
+    local sold = host.decode_i32_be(regs[3], regs[4])
+    if not i32_valid(bought) or not i32_valid(sold) or bought < 0 or sold < 0 then
+        return nil
+    end
+    return bought - sold, false
+end
+
+-- Meter (SMA Energy Meter / Sunny Home Manager). Sent only with a grid power;
+-- any other field that did not answer is left out.
+local function poll_meter()
+    local meter_w, with_phases = read_grid_w()
+    if meter_w == nil then return end
+
+    if not with_phases then
+        host.emit("meter", {
+            w         = meter_w,
+            import_wh = read_u32(30581),
+            export_wh = read_u32(30583),
+        })
+        return
+    end
 
     -- Per-phase meter power: 30887-30892, I32 BE pairs, watts (signed)
     local l1_w, l2_w, l3_w = nil, nil, nil
@@ -255,23 +277,21 @@ local function poll_meter(mw_regs)
     local import_wh = read_u32(30581)
     local export_wh = read_u32(30583)
 
-    if meter_w ~= nil then
-        host.emit("meter", {
-            w         = meter_w,
-            l1_w      = l1_w,
-            l2_w      = l2_w,
-            l3_w      = l3_w,
-            l1_v      = l1_v,
-            l2_v      = l2_v,
-            l3_v      = l3_v,
-            l1_a      = l1_a,
-            l2_a      = l2_a,
-            l3_a      = l3_a,
-            hz        = hz,
-            import_wh = import_wh,
-            export_wh = export_wh,
-        })
-    end
+    host.emit("meter", {
+        w         = meter_w,
+        l1_w      = l1_w,
+        l2_w      = l2_w,
+        l3_w      = l3_w,
+        l1_v      = l1_v,
+        l2_v      = l2_v,
+        l3_v      = l3_v,
+        l1_a      = l1_a,
+        l2_a      = l2_a,
+        l3_a      = l3_a,
+        hz        = hz,
+        import_wh = import_wh,
+        export_wh = export_wh,
+    })
     metric("meter_l1_w", l1_w)
     metric("meter_l2_w", l2_w)
     metric("meter_l3_w", l3_w)
@@ -390,12 +410,8 @@ local function poll_once()
     host.emit_metric("curtail_cap_w", release_w)
 
     --------------------------------------------------------------- Meter --
-    -- Skipped on inverters without a paired SMA Energy Meter / Sunny Home
-    -- Manager — the registers return all-0xFFFF which would otherwise emit
-    -- as meter_w = -1 (decoded as signed I32) and confuse the site meter.
-    -- Most commercial string inverters have none.
-    local mw_regs = probe_read(30885, 2, "input")
-    if mw_regs and not regs_all_ffff(mw_regs, 2) then poll_meter(mw_regs) end
+    -- Sends nothing on an inverter with no meter beside it.
+    poll_meter()
 
     -- The serial last, and only once the inverter has answered this poll:
     -- a read that times out makes the host skip the rest of the poll.

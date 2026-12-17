@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### sma 2.2.3, sma_pv 1.1.4: the grid meter on newer inverters
+
+The Sunny Tripower Smart Energy and the Sunny Boy "-41" leave register 30885
+empty (0xFFFFFFFF) although they have a meter, and give what the home buys and
+sells in 30865 and 30867. `sma` read the empty register as -1 W, so a home
+that bought 1.1 kW was shown at -1 W. `sma_pv` reported no meter. Both now
+read the second pair when the first is empty, and report no meter when both
+are.
+
+Read on ten inverters on 16 December 2026: STP8.0-3SE-40, STP10.0-3SE-40,
+SB5.0-1AV-41 and an older Sunny Boy with a meter, and STP50-40, STP50-41,
+SB3.6-1AV-41 and an older Sunny Boy without one.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,
