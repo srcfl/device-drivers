@@ -58,6 +58,14 @@ close(got.mppt1_v, 33.4, "input 1 voltage")
 close(got.mppt2_a, 8.5, "input 2 current")
 if got.mppt3_v ~= nil then error("an input the model lacks was reported") end
 
+-- State 4 comes from inverters that deliver power: it is no fault.
+start(inverter({ [59] = 4 }))
+driver_poll()
+if not pv() or pv().status ~= 4 then error("state 4 was not passed on") end
+for _, call in ipairs(calls("set_device_fault")) do
+    error("a working inverter was called faulty")
+end
+
 -- The inverter sleeps: nothing is reported, and it is read again at dawn.
 start(inverter())
 driver_poll()

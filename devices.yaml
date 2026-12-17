@@ -274,7 +274,7 @@ manufacturers:
             ders: [pv]
             control: false
         firmware_versions: ""
-        notes: "Needs an FTW Core that knows solarman_serial. Not read from a real inverter yet."
+        notes: "Needs an FTW Core that knows solarman_serial. Read on two 600 W inverters with two inputs."
       - name: "SUN Single-Phase Hybrid (LV)"
         variants: [SUN-5K-SG01LP1-EU, SUN-6K-SG01LP1-EU, SUN-8K-SG01LP1-EU]
         regions: [EU]

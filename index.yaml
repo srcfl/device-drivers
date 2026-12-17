@@ -203,8 +203,8 @@ drivers:
     setup: [vendor_app]
     ders: [pv]
     control: false
-    size_bytes: 6113
-    sha256: "8d2bc4c86b69a6d2e2d5c1d0095d80c776a47ebc54b9d6e91123b11a1b71c5b9"
+    size_bytes: 6281
+    sha256: "698ac50e919f452e10254b9b0c49fa4d1c2316cbe58998b370f33c6d7d829c56"
   - name: "easee_cloud"
     version: "1.5.4"
     tier: core

@@ -26,11 +26,14 @@
 --
 -- Register map. Deye's own document (Modbus protocol V118) is not published
 -- at a lasting address; these agree in two open implementations that run on
--- real units, kbialek/deye-inverter-mqtt and davidrapan/ha-solarman:
+-- real units, kbialek/deye-inverter-mqtt and davidrapan/ha-solarman, and were
+-- read on two 600 W inverters on 17 December 2026:
 --   0        device type: 0x0004 or 0x0400 is a microinverter
 --   3-7      serial number, ASCII
 --   16-17    rated power, 0.1 W, low word first
---   59       state: 0 standby, 1 self-test, 2 normal, 3 alarm, 4 fault
+--   59       state. The implementations call 4 a fault, but two inverters that
+--            delivered power said 4, one with no bit set in its fault
+--            registers (103-106), so it is passed on and not judged
 --   63-64    energy since new, 0.1 kWh, low word first
 --   73       grid voltage, 0.1 V
 --   76       AC current, 0.1 A, signed
@@ -57,7 +60,7 @@ DRIVER = {
   homepage     = "https://www.deyeinverter.com",
   authors      = { "Sourceful Labs AB" },
   verification_status = "experimental",
-  verification_notes = "Not read from a real inverter yet. The register map comes from open implementations that run on real units.",
+  verification_notes = "Read on two 600 W inverters on 17 December 2026, with the same values as pysolarmanv5. Models with three or four inputs are not read yet.",
   connection_defaults = {
     port    = 8899,
     unit_id = 1,
@@ -128,8 +131,6 @@ function driver_poll()
     if not regs then return POLL_MS end
 
     local state = at(regs, 59)
-    host.set_device_fault(state == 4, "the inverter reports a fault")
-
     local pv = {
         lifetime_wh = host.decode_u32_le(at(regs, 63), at(regs, 64)) * 100,
         l1_v        = at(regs, 73) * 0.1,
