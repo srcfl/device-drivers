@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### heishamon 0.9.0: read-only
+
+FTW controls energy, not comfort. The Zone 1 heat curve offset is comfort, so
+the driver no longer offers it. `DRIVER.controls` is empty, `driver_command`
+refuses every action, and default mode and cleanup write nothing: the driver
+never publishes `Z1_Heat_Request_Temp` or anything else under `set/`. The
+offset belongs to Home Assistant or the pump's own controller. All readings
+stay, the offset among them (`hp_z1_heat_offset`).
+
+A config that still sets `control`, `min_offset`, `max_offset` or
+`safe_offset` loads and the keys are ignored. Covered by the Lua harness; not
+tested on hardware.
+
 ### sma 2.2.3, sma_pv 1.1.4: the grid meter on newer inverters
 
 The Sunny Tripower Smart Energy and the Sunny Boy "-41" leave register 30885

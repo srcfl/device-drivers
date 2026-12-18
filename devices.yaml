@@ -1095,11 +1095,11 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "heishamon"
-            version: "0.8.3"
+            version: "0.9.0"
             ders: [heatpump]
-            control: true
+            control: false
         firmware_versions: ""
-        notes: "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Controls Zone 1 heat curve offset (Z1_Heat_Request_Temp) in range -3..+3 °C."
+        notes: "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Metrics tested 2026-06-21. Read-only from 0.9.0; the heat curve offset control it once had was tested on this pump but is removed."
   - name: "Pixii"
     model_families:
       - name: "Pixii PowerShaper (PV + meter)"
