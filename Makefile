@@ -6,7 +6,7 @@ LEVEL ?= patch
 
 .PHONY: bootstrap new-driver test-driver check boundary \
 	refused-write-report absent-register-report invented-number-report \
-	sync-manifests bump-driver history ftw-baseline ftw-baseline-report \
+	sync-manifests bump-driver history \
 	host-api site watch-upstream-docs
 
 # Build the public driver catalog page into site/, exactly as GitHub Pages
@@ -17,15 +17,6 @@ site:
 # Does any driver call a host function no host provides?
 host-api:
 	uv run --frozen --extra package --extra dev python tools/host_api_check.py
-
-
-# Re-import FTW's bundled drivers into baselines/ftw. Needs the GitHub API.
-ftw-baseline:
-	uv run --frozen --extra package --extra dev python tools/import_ftw_baseline.py
-
-# Show what stands between each FTW baseline and a catalog driver.
-ftw-baseline-report:
-	uv run --frozen --extra package --extra dev python tools/import_ftw_baseline.py --report
 
 # Which registers a driver reads forever while still reporting telemetry.
 # Every one takes the driver offline on hardware that omits that register.
@@ -99,7 +90,6 @@ check: boundary
 	uv run --frozen --extra package --extra dev python tools/generate_support_status.py
 	git diff --exit-code -- support-status.json SUPPORT_STATUS.md
 	uv run --frozen --extra package --extra dev python tools/generate_history.py --check
-	uv run --frozen --extra package --extra dev python tools/import_ftw_baseline.py --check
 	uv run --frozen --extra package --extra dev python tools/host_api_check.py --check
 	bash tools/check_sandbox.sh
 	uv run --frozen --extra package --extra dev pytest -q drivers/tests tests

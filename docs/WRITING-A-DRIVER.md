@@ -444,9 +444,7 @@ A driver has one id, its file name and catalog name, and one version. Its
 bundled copy with the signed channel by them. `make bump-driver ID=<id>`
 moves the manifest and the `DRIVER` table together.
 
-37 drivers came from FTW in #27; `baselines/ftw/drivers/` records what they
-were. All of them have changed since, and the same rules apply to every
-driver.
+37 drivers came from FTW in #27. The same rules apply to every driver.
 
 ## Control feedback
 

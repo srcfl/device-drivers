@@ -34,7 +34,6 @@ host._emitted = {}          -- map: der_type -> list of data tables
 host._metrics = {}          -- map: metric name -> {value, unit}
 host._make    = nil         -- brand name set via set_make
 host._logs    = {}          -- list of logged messages
-host._errors  = {}          -- list of error messages for test reporting
 host._faulted = false       -- current device fault state
 host._fault_reason = ""     -- current device fault reason
 
@@ -94,7 +93,6 @@ function host.reset()
     host._model   = nil
     host._sn      = nil
     host._logs    = {}
-    host._errors  = {}
     host._faulted = false
     host._fault_reason = ""
     host._modbus_registers = { holding = {}, input = {} }
