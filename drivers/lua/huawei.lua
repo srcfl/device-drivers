@@ -7,11 +7,12 @@
 --
 -- Reference: Huawei SUN2000 Modbus Interface Definition
 -- (inverter + LUNA2000 battery module via SDongle / embedded Modbus TCP).
--- The battery and limit registers below were checked against Huawei's
--- "Solar Inverter Modbus Interface Definitions", issue 02 (2021-08-12) and
--- issue 05 (2023-02-16), table 3-2 "Battery Equipment Register". Huawei does
--- not publish that document at a public URL of its own; the copies found
--- were forum uploads, so it is named here instead of in upstream_docs.
+-- The battery, limit and control registers below were checked against
+-- Huawei's "Solar Inverter Modbus Interface Definitions", issue 02
+-- (2021-08-12), issue 05 (2023-02-16) and issue 09 (2025-06-13), table 3-2
+-- "Battery Equipment Register". Huawei does not publish that document at a
+-- public URL of its own; the copies found were forum uploads, so it is named
+-- here instead of in upstream_docs.
 --
 -- Sign convention (site convention — positive W = INTO the site):
 --   pv.w:       always negative (generation)
@@ -21,6 +22,21 @@
 -- Huawei's meter register reports power with the OPPOSITE sign from our
 -- convention (positive = export on Huawei), so meter power + per-phase
 -- power + per-phase current are all negated at the boundary.
+--
+-- Control (LUNA2000), from the same table:
+--   47075-47076  Maximum charging power     U32 W, RW, range includes 0
+--   47077-47078  Maximum discharging power  U32 W, RW, range includes 0
+--   47083        Forcible period            U16 minutes, not stored
+--   47100        Forcible charge/discharge  0=stop, 1=charge, 2=discharge
+--   47246        Forcible setting mode      0=duration
+--   47247-47248  Forcible charge power      U32, unit kW gain 1000 (watts)
+--   47249-47250  Forcible discharge power   U32, unit kW gain 1000 (watts)
+-- Charge and discharge use the forcible sequence. A 0 W command stops
+-- forcible mode and writes both ceilings to 0 W so the battery cannot
+-- charge or discharge while FTW is holding zero. Stopping forcible mode
+-- alone returns the inverter to self-consumption, which is not a hold.
+-- UINT32 values need a multi-register write. None of this path has been
+-- proved on hardware yet.
 
 DRIVER = {
   host_api_min = 1,
@@ -28,17 +44,16 @@ DRIVER = {
   id           = "huawei",
   name         = "Huawei SUN2000 Hybrid Inverter",
   manufacturer = "Huawei",
-  version      = "2.3.0",
+  version      = "2.4.0",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
-  read_only    = true,
-  description  = "Huawei SUN2000 hybrid inverter telemetry with LUNA2000 battery via Modbus TCP. Read-only until a held-zero command is verified on hardware.",
+  description  = "Huawei SUN2000 hybrid inverter with LUNA2000 battery via Modbus TCP. Battery charge, discharge and a 0 W hold; telemetry still reports PV and battery when no Huawei meter answers.",
   setup_hint   = "Ask your installer to set Modbus TCP on the SDongle to Enable (unrestricted) in FusionSolar.",
   homepage     = "https://solar.huawei.com",
   authors      = { "FTW contributors" },
   tested_models = { "SUN2000L1", "SUN2000-LUNA2000" },
   verification_status = "experimental",
-  verification_notes = "Ported from a reference implementation. No model or firmware HIL record exists for the former control path. Its 0 W command wrote stop-forcible-mode, which releases the inverter to self-consumption instead of holding zero. Control stays disabled until a named SUN2000/LUNA2000 model and firmware prove held zero and a safe release.",
+  verification_notes = "Telemetry was ported from a reference implementation. The control path writes Huawei's documented LUNA2000 forcible-charge/discharge registers and holds 0 W by setting maximum charge and discharge power to 0 W, then restoring the ceilings it saved. Synthetic harness tests cover charge, discharge, held zero, default mode, release, refused writes and a missing meter register. No SUN2000/LUNA2000 model or firmware has yet proved held zero or a safe release on hardware.",
   connection_defaults = {
     port    = 502,
     unit_id = 1,
@@ -53,6 +68,8 @@ local sn_read = false
 -- power above 0 (37007/37009). Kept for the run, since a rating does not
 -- change while the inverter runs; a restart reads it again.
 local esu1_rated = false
+local rated_charge_w = nil
+local rated_discharge_w = nil
 
 ----------------------------------------------------------------------------
 -- Helpers
@@ -85,17 +102,21 @@ end
 -- polls is cheap, and a register that answers again is back within minutes
 -- instead of after a restart.
 --
--- The meter power register (37113) deliberately does NOT go through here:
--- when it fails the driver emits nothing at all, so it never claims the
--- device is fine while paying for a failed read. Giving up on it would
--- silence the driver for good after three transient blips instead of
--- letting it recover the moment the meter answers again. It is read first,
--- and every other register is asked only once it has answered: an inverter
--- asleep or held by another Modbus client at start-up then uses up no tries.
+-- A miss counts only in a poll where another read answered. A poll in which
+-- nothing answered is an inverter asleep, restarting or held by another
+-- Modbus client, and says nothing about any one register.
+--
+-- The Huawei meter power register (37113) is optional. A site whose grid
+-- meter is a Sourceful Zap on HAN/P1 has no DTSU666-H, so 37113 never
+-- answers. PV and battery still emit. If 37113, PV power and battery power
+-- all fail, the driver emits nothing so the watchdog can see a silent
+-- inverter.
 local GIVE_UP_AFTER = 3
 local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
 local last_try_ms = {}
+local poll_answered = false
+local poll_missed = {}
 
 -- Every register asked for, not just the first. A short reply leaves the rest
 -- nil, and arithmetic on nil ends the whole poll.
@@ -117,6 +138,7 @@ local function probe_read(addr, count, kind)
     last_try_ms[addr] = now_ms
     local ok, regs = pcall(host.modbus_read, addr, count, kind)
     if ok and complete(regs, count) then
+        poll_answered = true
         if failures >= GIVE_UP_AFTER then
             host.log("info", string.format(
                 "Huawei: register %d answers again", addr))
@@ -124,15 +146,24 @@ local function probe_read(addr, count, kind)
         read_failures[addr] = nil
         return regs
     end
-    failures = failures + 1
-    read_failures[addr] = failures
-    if failures == GIVE_UP_AFTER then
-        host.log("info", string.format(
-            "Huawei: register %d did not answer %d times; asking again " ..
-            "every %d minutes", addr, GIVE_UP_AFTER,
-            math.floor(RETRY_EVERY_MS / 60000)))
-    end
+    poll_missed[#poll_missed + 1] = addr
     return nil
+end
+
+local function settle_poll()
+    if poll_answered then
+        for _, addr in ipairs(poll_missed) do
+            local failures = (read_failures[addr] or 0) + 1
+            read_failures[addr] = failures
+            if failures == GIVE_UP_AFTER then
+                host.log("info", string.format(
+                    "Huawei: register %d did not answer %d times; asking again " ..
+                    "every %d minutes", addr, GIVE_UP_AFTER,
+                    math.floor(RETRY_EVERY_MS / 60000)))
+            end
+        end
+    end
+    poll_answered, poll_missed = false, {}
 end
 
 -- What the battery can do now (docs/WRITING-A-DRIVER.md). A value outside
@@ -154,6 +185,18 @@ end
 local function positive_w(v)
     local w = plausible_power_w(v)
     return w ~= nil and w > 0
+end
+
+local function write_ok(err)
+    return err == nil or err == ""
+end
+
+local function first_write_error(...)
+    for i = 1, select("#", ...) do
+        local err = select(i, ...)
+        if not write_ok(err) then return tostring(err) end
+    end
+    return nil
 end
 
 ----------------------------------------------------------------------------
@@ -194,7 +237,7 @@ end
 ----------------------------------------------------------------------------
 
 -- Serial number (register 30015, 10 registers, ASCII). FTW Core keys the
--- device on it. Read last in a poll whose meter read answered: a timeout here
+-- device on it. Read last in a poll that already answered: a timeout here
 -- starts the host's reconnect backoff, which would skip any read after it.
 local function read_serial()
     if sn_read then return end
@@ -209,24 +252,20 @@ local function read_serial()
     end
 end
 
--- Meter total power: 37113-37114, I32 BE, watts. Asked on every poll.
--- Logs once when it stops answering and once when it answers again.
 local meter_silent = false
 
-local function read_meter_power()
-    local ok, regs = pcall(host.modbus_read, 37113, 2, "holding")
-    if ok and complete(regs, 2) then
+local function note_meter(answered)
+    if answered then
         if meter_silent then
             host.log("info", "Huawei: meter power answers again")
             meter_silent = false
         end
-        return regs
+        return
     end
     if not meter_silent then
-        host.log("warn", "Huawei: meter power read failed, skipping all emits")
+        host.log("info", "Huawei: meter power did not answer; reporting PV and battery without a Huawei meter")
         meter_silent = true
     end
-    return nil
 end
 
 local function metric(name, value)
@@ -238,16 +277,36 @@ local function negate(v)
     return -v
 end
 
-function driver_poll()
-    -- Meter total power first.
-    -- Huawei sign: positive = export, negative = import. Negate for site convention.
-    -- If this read fails, skip ALL emits so the watchdog catches staleness —
-    -- emitting PV/battery while meter is down would keep the driver "healthy"
-    -- but give the control loop a stale grid reading. Nothing else is asked
-    -- in such a poll, so a silent inverter does not use up their tries.
-    local mw_regs = read_meter_power()
-    if mw_regs == nil then return 5000 end
-    local meter_w = host.decode_i32_be(mw_regs[1], mw_regs[2])
+local function poll_once()
+    -- Liveness: meter power, PV input power, battery power. A site with a
+    -- Huawei meter answers 37113. A site whose grid meter is a Zap answers
+    -- PV or battery instead. If none of the three answers, emit nothing.
+    local mw_regs = probe_read(37113, 2, "holding")
+    local meter_w = nil
+    if mw_regs then
+        meter_w = host.decode_i32_be(mw_regs[1], mw_regs[2])
+        note_meter(true)
+    end
+
+    -- PV input power is also a liveness read, so ask it before deciding the
+    -- inverter is silent.
+    local pvw_regs = probe_read(32064, 2, "holding")
+    local pv_w = nil
+    if pvw_regs then
+        pv_w = host.decode_i32_be(pvw_regs[1], pvw_regs[2]) * 0.001 * 1000
+    end
+
+    local bw_regs = probe_read(37001, 2, "holding")
+    local bat_w = nil
+    if bw_regs then
+        bat_w = host.decode_i32_be(bw_regs[1], bw_regs[2])
+    end
+
+    if mw_regs == nil and pvw_regs == nil and bw_regs == nil then
+        note_meter(false)
+        return 5000
+    end
+    if mw_regs == nil then note_meter(false) end
 
     -- A field whose register did not answer is left out, never sent as 0.
 
@@ -269,13 +328,6 @@ function driver_poll()
         pv2_a = host.decode_i16(pv2_regs[2]) * 0.01
     end
 
-    -- Input power (PV total): 32064-32065, I32 BE × 0.001 kW → × 1000 for W
-    local pvw_regs = probe_read(32064, 2, "holding")
-    local pv_w = nil
-    if pvw_regs then
-        pv_w = host.decode_i32_be(pvw_regs[1], pvw_regs[2]) * 0.001 * 1000
-    end
-
     -- Inverter internal temperature: 32087, I16 × 0.1 °C. Left out when the
     -- read fails: 0 °C is a reading, not a placeholder.
     local itemp_regs = probe_read(32087, 1, "holding")
@@ -295,11 +347,6 @@ function driver_poll()
 
     -- Battery power: 37001-37002, I32 BE, watts
     -- Huawei sign: positive = charging, negative = discharging (matches site convention).
-    local bw_regs = probe_read(37001, 2, "holding")
-    local bat_w = nil
-    if bw_regs then
-        bat_w = host.decode_i32_be(bw_regs[1], bw_regs[2])
-    end
 
     -- Battery bus voltage: 37003, U16 × 0.1 V
     local bv_regs = probe_read(37003, 1, "holding")
@@ -334,9 +381,11 @@ function driver_poll()
     if not esu1_rated and (bw_regs or bsoc_regs) then
         local rated_regs = probe_read(37007, 4, "holding")
         if rated_regs then
-            esu1_rated =
-                positive_w(host.decode_u32_be(rated_regs[1], rated_regs[2])) or
-                positive_w(host.decode_u32_be(rated_regs[3], rated_regs[4]))
+            local charge_rating = host.decode_u32_be(rated_regs[1], rated_regs[2])
+            local discharge_rating = host.decode_u32_be(rated_regs[3], rated_regs[4])
+            if positive_w(charge_rating) then rated_charge_w = charge_rating end
+            if positive_w(discharge_rating) then rated_discharge_w = discharge_rating end
+            esu1_rated = rated_charge_w ~= nil or rated_discharge_w ~= nil
         end
     end
 
@@ -387,48 +436,79 @@ function driver_poll()
         bat_discharge_wh = host.decode_u32_be(benergy_regs[3], benergy_regs[4]) * 0.01 * 1000
     end
 
+    -- Fresh control registers, so Core can compare a command with what the
+    -- inverter latched. Left out when a read fails.
+    local setpoint_w = nil
+    if esu1_rated then
+        local force_regs = probe_read(47100, 1, "holding")
+        local ceil_regs = probe_read(47075, 4, "holding")
+        if force_regs and ceil_regs then
+            local forcible = force_regs[1]
+            local max_charge = host.decode_u32_be(ceil_regs[1], ceil_regs[2])
+            local max_discharge = host.decode_u32_be(ceil_regs[3], ceil_regs[4])
+            if forcible == 1 then
+                local p_regs = probe_read(47247, 2, "holding")
+                if p_regs then
+                    setpoint_w = host.decode_u32_be(p_regs[1], p_regs[2])
+                end
+            elseif forcible == 2 then
+                local p_regs = probe_read(47249, 2, "holding")
+                if p_regs then
+                    setpoint_w = -host.decode_u32_be(p_regs[1], p_regs[2])
+                end
+            elseif forcible == 0 and max_charge == 0 and max_discharge == 0 then
+                setpoint_w = 0
+            end
+        end
+    end
+
     -- ---- Meter ----
+    -- The rest of the Huawei meter block is asked only when 37113 answered.
+    -- A meterless inverter would otherwise pay a failed read for every
+    -- phase register on every poll until each one settled.
 
-    -- Per-phase voltage: 37101-37106, I32 BE × 0.1 pairs (L1 V, L2 V, L3 V)
-    local lv_regs = probe_read(37101, 6, "holding")
     local l1_v, l2_v, l3_v = nil, nil, nil
-    if lv_regs then
-        l1_v = host.decode_i32_be(lv_regs[1], lv_regs[2]) * 0.1
-        l2_v = host.decode_i32_be(lv_regs[3], lv_regs[4]) * 0.1
-        l3_v = host.decode_i32_be(lv_regs[5], lv_regs[6]) * 0.1
-    end
-
-    -- Per-phase current: 37107-37112, I32 BE × 0.01 pairs (L1 A, L2 A, L3 A)
-    local la_regs = probe_read(37107, 6, "holding")
     local l1_a, l2_a, l3_a = nil, nil, nil
-    if la_regs then
-        l1_a = host.decode_i32_be(la_regs[1], la_regs[2]) * 0.01
-        l2_a = host.decode_i32_be(la_regs[3], la_regs[4]) * 0.01
-        l3_a = host.decode_i32_be(la_regs[5], la_regs[6]) * 0.01
-    end
-
-    -- Grid frequency: 37118, I16 × 0.01 Hz
-    local hz_regs = probe_read(37118, 1, "holding")
     local hz = nil
-    if hz_regs then
-        hz = host.decode_i16(hz_regs[1]) * 0.01
-    end
-
-    -- Export/Import lifetime energy: 37119-37122, I32 BE × 0.01 kWh pairs
-    local energy_regs = probe_read(37119, 4, "holding")
     local export_wh, import_wh = nil, nil
-    if energy_regs then
-        export_wh = host.decode_i32_be(energy_regs[1], energy_regs[2]) * 0.01 * 1000
-        import_wh = host.decode_i32_be(energy_regs[3], energy_regs[4]) * 0.01 * 1000
-    end
-
-    -- Per-phase power: 37132-37137, I32 BE pairs, watts (Huawei sign).
-    local lpw_regs = probe_read(37132, 6, "holding")
     local l1_w, l2_w, l3_w = nil, nil, nil
-    if lpw_regs then
-        l1_w = host.decode_i32_be(lpw_regs[1], lpw_regs[2])
-        l2_w = host.decode_i32_be(lpw_regs[3], lpw_regs[4])
-        l3_w = host.decode_i32_be(lpw_regs[5], lpw_regs[6])
+    if mw_regs then
+        -- Per-phase voltage: 37101-37106, I32 BE × 0.1 pairs (L1 V, L2 V, L3 V)
+        local lv_regs = probe_read(37101, 6, "holding")
+        if lv_regs then
+            l1_v = host.decode_i32_be(lv_regs[1], lv_regs[2]) * 0.1
+            l2_v = host.decode_i32_be(lv_regs[3], lv_regs[4]) * 0.1
+            l3_v = host.decode_i32_be(lv_regs[5], lv_regs[6]) * 0.1
+        end
+
+        -- Per-phase current: 37107-37112, I32 BE × 0.01 pairs (L1 A, L2 A, L3 A)
+        local la_regs = probe_read(37107, 6, "holding")
+        if la_regs then
+            l1_a = host.decode_i32_be(la_regs[1], la_regs[2]) * 0.01
+            l2_a = host.decode_i32_be(la_regs[3], la_regs[4]) * 0.01
+            l3_a = host.decode_i32_be(la_regs[5], la_regs[6]) * 0.01
+        end
+
+        -- Grid frequency: 37118, I16 × 0.01 Hz
+        local hz_regs = probe_read(37118, 1, "holding")
+        if hz_regs then
+            hz = host.decode_i16(hz_regs[1]) * 0.01
+        end
+
+        -- Export/Import lifetime energy: 37119-37122, I32 BE × 0.01 kWh pairs
+        local energy_regs = probe_read(37119, 4, "holding")
+        if energy_regs then
+            export_wh = host.decode_i32_be(energy_regs[1], energy_regs[2]) * 0.01 * 1000
+            import_wh = host.decode_i32_be(energy_regs[3], energy_regs[4]) * 0.01 * 1000
+        end
+
+        -- Per-phase power: 37132-37137, I32 BE pairs, watts (Huawei sign).
+        local lpw_regs = probe_read(37132, 6, "holding")
+        if lpw_regs then
+            l1_w = host.decode_i32_be(lpw_regs[1], lpw_regs[2])
+            l2_w = host.decode_i32_be(lpw_regs[3], lpw_regs[4])
+            l3_w = host.decode_i32_be(lpw_regs[5], lpw_regs[6])
+        end
     end
 
     -- ---- Emit what answered ----
@@ -466,6 +546,7 @@ function driver_poll()
             discharge_wh          = bat_discharge_wh,
             available_charge_W    = avail_charge_w,
             available_discharge_W = avail_discharge_w,
+            setpoint_w            = setpoint_w,
         })
     end
     metric("battery_dc_v",    bat_v)
@@ -475,57 +556,373 @@ function driver_poll()
     metric("battery_available_discharge_w", avail_discharge_w)
 
     -- Negate meter power + per-phase power + per-phase current to site convention
-    -- (positive = import from grid).
-    host.emit("meter", {
-        w         = -meter_w,
-        l1_w      = negate(l1_w),
-        l2_w      = negate(l2_w),
-        l3_w      = negate(l3_w),
-        l1_v      = l1_v,
-        l2_v      = l2_v,
-        l3_v      = l3_v,
-        l1_a      = negate(l1_a),
-        l2_a      = negate(l2_a),
-        l3_a      = negate(l3_a),
-        hz        = hz,
-        import_wh = import_wh,
-        export_wh = export_wh,
-    })
-    metric("meter_l1_w", negate(l1_w))
-    metric("meter_l2_w", negate(l2_w))
-    metric("meter_l3_w", negate(l3_w))
-    metric("meter_l1_v", l1_v)
-    metric("meter_l2_v", l2_v)
-    metric("meter_l3_v", l3_v)
-    metric("meter_l1_a", negate(l1_a))
-    metric("meter_l2_a", negate(l2_a))
-    metric("meter_l3_a", negate(l3_a))
-    metric("grid_hz",    hz)
+    -- (positive = import from grid). Emitted only when 37113 answered: a
+    -- fabricated meter reading would hide a Zap that is the real site meter.
+    if meter_w ~= nil then
+        host.emit("meter", {
+            w         = -meter_w,
+            l1_w      = negate(l1_w),
+            l2_w      = negate(l2_w),
+            l3_w      = negate(l3_w),
+            l1_v      = l1_v,
+            l2_v      = l2_v,
+            l3_v      = l3_v,
+            l1_a      = negate(l1_a),
+            l2_a      = negate(l2_a),
+            l3_a      = negate(l3_a),
+            hz        = hz,
+            import_wh = import_wh,
+            export_wh = export_wh,
+        })
+        metric("meter_l1_w", negate(l1_w))
+        metric("meter_l2_w", negate(l2_w))
+        metric("meter_l3_w", negate(l3_w))
+        metric("meter_l1_v", l1_v)
+        metric("meter_l2_v", l2_v)
+        metric("meter_l3_v", l3_v)
+        metric("meter_l1_a", negate(l1_a))
+        metric("meter_l2_a", negate(l2_a))
+        metric("meter_l3_a", negate(l3_a))
+        metric("grid_hz",    hz)
+    end
 
-    read_serial()
+    if poll_answered then read_serial() end
 
     return 5000
 end
 
+function driver_poll()
+    poll_answered, poll_missed = false, {}
+    local interval = poll_once()
+    settle_poll()
+    return interval
+end
+
 ----------------------------------------------------------------------------
--- Read-only boundary
+-- Battery control
 ----------------------------------------------------------------------------
 
--- A 0 W Huawei forcible command is a release to the inverter's native
--- self-consumption mode, not a held battery setpoint. Core uses 0 W as an
--- enforceable hold, so exposing the former write path made an idle/export slot
--- look controlled while the inverter could still absorb PV on its own.
--- Keep every command inert until a real SUN2000/LUNA2000 rig proves a distinct
--- held-zero sequence and its safe default.
-function driver_command(_action, _power_w, _cmd)
+local REG_MAX_CHARGE      = 47075
+local REG_MAX_DISCHARGE   = 47077
+local REG_FORCE_PERIOD    = 47083
+local REG_FORCIBLE        = 47100
+local REG_FORCE_KIND      = 47246
+local REG_FORCE_CHARGE    = 47247
+local REG_FORCE_DISCHARGE = 47249
+
+local FORCE_STOP      = 0
+local FORCE_CHARGE    = 1
+local FORCE_DISCHARGE = 2
+local FORCE_BY_TIME   = 0
+local FORCE_MINUTES   = 1440
+
+local WRITE_ATTEMPTS = 3
+local STAND_DOWN_RETRY_MS = 60 * 1000
+
+local owner_max_charge_w = nil
+local owner_max_discharge_w = nil
+local ceilings_held = false
+local commanded = false
+local write_failures = 0
+local stood_down = false
+local stand_down_try_ms = nil
+
+local function write_u16(addr, value)
+    return host.modbus_write(addr, value)
+end
+
+-- UINT32 holding values occupy two registers, high word first. Huawei's
+-- 32-bit battery settings are written as a block, not as two single writes.
+local function write_u32(addr, value)
+    value = math.floor(math.abs(value))
+    local hi = math.floor(value / 65536)
+    local lo = value % 65536
+    return host.modbus_write_multi(addr, { hi, lo })
+end
+
+local function read_u32(addr)
+    local ok, regs = pcall(host.modbus_read, addr, 2, "holding")
+    if not ok or not complete(regs, 2) then return nil end
+    return host.decode_u32_be(regs[1], regs[2])
+end
+
+local function read_u16(addr)
+    local ok, regs = pcall(host.modbus_read, addr, 1, "holding")
+    if not ok or not complete(regs, 1) then return nil end
+    return regs[1]
+end
+
+local function note_write(err)
+    if write_ok(err) then
+        write_failures = 0
+        return
+    end
+    write_failures = write_failures + 1
+end
+
+local function battery_present()
+    if esu1_rated then return true end
+    local ok, regs = pcall(host.modbus_read, 37007, 4, "holding")
+    if not ok or not complete(regs, 4) then return false end
+    local charge_rating = host.decode_u32_be(regs[1], regs[2])
+    local discharge_rating = host.decode_u32_be(regs[3], regs[4])
+    if positive_w(charge_rating) then rated_charge_w = charge_rating end
+    if positive_w(discharge_rating) then rated_discharge_w = discharge_rating end
+    esu1_rated = rated_charge_w ~= nil or rated_discharge_w ~= nil
+    return esu1_rated
+end
+
+-- Save the ceilings the owner (or installer) had before FTW wrote them.
+-- A leftover 0 W hold from an earlier run is not an owner setting.
+local function remember_owner_ceilings()
+    if owner_max_charge_w ~= nil and owner_max_discharge_w ~= nil then
+        return true
+    end
+    local charge = read_u32(REG_MAX_CHARGE)
+    local discharge = read_u32(REG_MAX_DISCHARGE)
+    if charge == nil or discharge == nil then return false end
+    if charge > 0 then owner_max_charge_w = charge end
+    if discharge > 0 then owner_max_discharge_w = discharge end
+    if owner_max_charge_w == nil then
+        owner_max_charge_w = rated_charge_w
+    end
+    if owner_max_discharge_w == nil then
+        owner_max_discharge_w = rated_discharge_w
+    end
+    return owner_max_charge_w ~= nil and owner_max_discharge_w ~= nil
+end
+
+local function restore_target_ceilings()
+    local charge = owner_max_charge_w or rated_charge_w
+    local discharge = owner_max_discharge_w or rated_discharge_w
+    return charge, discharge
+end
+
+local function restore_ceilings()
+    local charge, discharge = restore_target_ceilings()
+    if charge == nil or discharge == nil then
+        if not remember_owner_ceilings() then
+            -- Last resort after a restart that found a leftover 0 W hold:
+            -- put back the unit rating so the battery is not stranded.
+            if not battery_present() then return "no battery rating to restore" end
+            charge, discharge = rated_charge_w, rated_discharge_w
+        else
+            charge, discharge = restore_target_ceilings()
+        end
+    end
+    if charge == nil or discharge == nil then
+        return "cannot restore charge and discharge ceilings"
+    end
+    local err = first_write_error(
+        write_u32(REG_MAX_CHARGE, charge),
+        write_u32(REG_MAX_DISCHARGE, discharge))
+    if err then return err end
+    ceilings_held = false
+    return nil
+end
+
+local function clamp_power(power_w, ceiling)
+    local watts = math.floor(math.abs(power_w))
+    if ceiling ~= nil and watts > ceiling then watts = math.floor(ceiling) end
+    -- Never write more than Core asked for.
+    local asked = math.floor(math.abs(power_w))
+    if watts > asked then watts = asked end
+    return watts
+end
+
+local function stop_forcible()
+    return write_u16(REG_FORCIBLE, FORCE_STOP)
+end
+
+local function set_held_zero()
+    if not remember_owner_ceilings() then
+        host.log("warn", "Huawei: 0 W hold refused — charge/discharge ceilings did not answer")
+        return false
+    end
+    local err = first_write_error(
+        stop_forcible(),
+        write_u32(REG_MAX_CHARGE, 0),
+        write_u32(REG_MAX_DISCHARGE, 0))
+    note_write(err)
+    if err then
+        host.log("warn", "Huawei: 0 W hold write failed: " .. err)
+        return false
+    end
+    ceilings_held = true
+    commanded = true
+    stood_down = false
+    local forcible = read_u16(REG_FORCIBLE)
+    local charge = read_u32(REG_MAX_CHARGE)
+    local discharge = read_u32(REG_MAX_DISCHARGE)
+    if forcible ~= nil and forcible ~= FORCE_STOP then
+        host.log("warn", "Huawei: forcible mode still running after 0 W hold")
+        return false
+    end
+    if charge ~= nil and charge ~= 0 then
+        host.log("warn", "Huawei: max charge power not latched at 0 W")
+        return false
+    end
+    if discharge ~= nil and discharge ~= 0 then
+        host.log("warn", "Huawei: max discharge power not latched at 0 W")
+        return false
+    end
+    host.log("debug", "Huawei: holding battery at 0 W")
+    return true
+end
+
+local function start_forcible(direction, watts)
+    if ceilings_held or (owner_max_charge_w ~= nil) then
+        local restore_err = restore_ceilings()
+        if restore_err then
+            host.log("warn", "Huawei: could not restore ceilings before forcible command: " .. restore_err)
+            return false
+        end
+    end
+    local power_reg = direction == FORCE_CHARGE and REG_FORCE_CHARGE or REG_FORCE_DISCHARGE
+    local err = first_write_error(
+        write_u32(power_reg, watts),
+        write_u16(REG_FORCE_KIND, FORCE_BY_TIME),
+        write_u16(REG_FORCE_PERIOD, FORCE_MINUTES),
+        write_u16(REG_FORCIBLE, direction))
+    note_write(err)
+    if err then
+        host.log("warn", "Huawei: forcible command write failed: " .. err)
+        return false
+    end
+    commanded = true
+    stood_down = false
+    local forcible = read_u16(REG_FORCIBLE)
+    local latched = read_u32(power_reg)
+    if forcible ~= nil and forcible ~= direction then
+        host.log("warn", "Huawei: forcible mode not latched")
+        return false
+    end
+    if latched ~= nil and math.abs(latched - watts) > 10 then
+        host.log("warn", string.format(
+            "Huawei: forcible power not latched (got %dW want %dW)", latched, watts))
+        return false
+    end
+    host.log("debug", string.format("Huawei: force %s %dW",
+        direction == FORCE_CHARGE and "charge" or "discharge", watts))
+    return true
+end
+
+local function set_battery_power(power_w)
+    if type(power_w) ~= "number" then
+        host.log("warn", "Huawei: battery command refused — power_w is missing")
+        return false
+    end
+    if not battery_present() then
+        host.log("warn", "Huawei: battery command refused — no LUNA2000 rating answered")
+        return false
+    end
+    if power_w > 0 then
+        local ceiling = owner_max_charge_w or rated_charge_w
+        return start_forcible(FORCE_CHARGE, clamp_power(power_w, ceiling))
+    elseif power_w < 0 then
+        local ceiling = owner_max_discharge_w or rated_discharge_w
+        return start_forcible(FORCE_DISCHARGE, clamp_power(power_w, ceiling))
+    end
+    return set_held_zero()
+end
+
+-- Hand the battery back to the inverter. Stop any forcible run and put
+-- back the ceilings FTW wrote. Working mode is left as the owner set it.
+local function hand_back()
+    local err = stop_forcible()
+    if ceilings_held or commanded then
+        local restore_err = restore_ceilings()
+        err = first_write_error(err, restore_err)
+    else
+        -- A previous run may have left a 0 W hold. Restore only when both
+        -- ceilings currently read 0 and a battery is fitted.
+        local charge = read_u32(REG_MAX_CHARGE)
+        local discharge = read_u32(REG_MAX_DISCHARGE)
+        if charge == 0 and discharge == 0 and battery_present() then
+            local restore_err = restore_ceilings()
+            err = first_write_error(err, restore_err)
+        end
+    end
+    note_write(err)
+    if err then
+        host.log("warn", "Huawei: release write failed: " .. tostring(err))
+        return false
+    end
+    ceilings_held = false
+    host.log("debug", "Huawei: handed the battery back")
+    return true
+end
+
+function driver_command(action, power_w, cmd)
+    if action == "init" then
+        return true
+    elseif action == "battery" then
+        return set_battery_power(power_w)
+    elseif action == "deinit" then
+        return hand_back()
+    elseif action == "curtail" or action == "curtail_disable" then
+        host.log("warn", "Huawei: PV curtailment is not implemented")
+        return false
+    end
     return false
 end
 
+-- Watchdog, lease expiry and shutdown. A device FTW never steered and that
+-- refuses the release is reported as held after three refusals. Once FTW
+-- has written, a refused stand-down returns false and is retried at most
+-- once a minute.
 function driver_default_mode()
-    -- Read-only: the driver never took control, so there is nothing to release.
+    if stood_down then return true end
+    if write_failures >= WRITE_ATTEMPTS and not commanded then
+        return true
+    end
+    if commanded then
+        local now = host.millis()
+        if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
+            return false
+        end
+        stand_down_try_ms = now
+    end
+    host.log("info", "Huawei: standing down to self-consumption")
+    if hand_back() then
+        stood_down = true
+        commanded = false
+        stand_down_try_ms = nil
+        write_failures = 0
+        return true
+    end
+    if not commanded and write_failures >= WRITE_ATTEMPTS then
+        return true
+    end
+    return false
+end
+
+-- The owner removed or disabled the driver. Put back the ceilings FTW
+-- saved, or the unit rating if a leftover 0 W hold is still in place.
+function driver_release()
+    stood_down = false
+    local ok = hand_back()
+    if ok then
+        commanded = false
+        stood_down = true
+    end
+    return ok
 end
 
 function driver_cleanup()
+    pcall(hand_back)
     sn_read = false
     esu1_rated = false
+    rated_charge_w = nil
+    rated_discharge_w = nil
+    owner_max_charge_w = nil
+    owner_max_discharge_w = nil
+    ceilings_held = false
+    commanded = false
+    write_failures = 0
+    stood_down = false
+    stand_down_try_ms = nil
+    read_failures, last_try_ms = {}, {}
+    poll_answered, poll_missed = false, {}
+    meter_silent = false
 end
