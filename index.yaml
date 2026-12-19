@@ -395,6 +395,16 @@ drivers:
     control: true
     size_bytes: 27489
     sha256: "7aeb138aa693a1a183d0497996397d796c0e220ff17d52e34827555b802a6462"
+  - name: "home_assistant_pv"
+    version: "0.1.0"
+    tier: community
+    protocol: mqtt
+    connectivity: local
+    setup: [bridge]
+    ders: [pv]
+    control: false
+    size_bytes: 8282
+    sha256: "5e12c83abb8a17959f462bc2e42d3dd0c3bf1f829f8cb23b8032abb6879ec7ac"
   - name: "home_assistant_vehicle"
     version: "0.1.1"
     tier: community

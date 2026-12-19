@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### home_assistant_pv 0.1.0: solar production read from Home Assistant
+
+New read-only driver for a solar inverter whose production Home Assistant
+already reads (Solarman, Modbus, SolarEdge, Fronius and others). One Home
+Assistant automation publishes a JSON message every 10 seconds; the driver
+only subscribes and sends nothing back. It emits `w` (generation negative)
+and `lifetime_wh`, and emits nothing for a reading older than 3 minutes or a
+`pv_w` Home Assistant does not know while the sun is up, so there is no made-up
+zero. `docs/home-assistant-pv.md` has the automation and the field test.
+
+Field test (issue #215): one week, 13-19 December 2026, on a SOFAR 11KTL-X read
+through Home Assistant's Solarman integration. No driver errors. Against
+Solarman's own 5-minute export, 437 paired daytime values gave MAE 16.8 W, bias
+-0.1 W and an energy ratio of 0.999. Night values were exactly 0 W. The
+inverter sleeps for 20 to 50 minutes after sunrise each morning, and the
+driver emits nothing then. Winter only (peak about 2.6 kW); summer
+production is untested.
+
 ### solis 2.3.0, huawei 2.3.0: discovery recognises them
 
 When FTW looked for devices, a Solis hybrid or a Huawei SUN2000 answered on
