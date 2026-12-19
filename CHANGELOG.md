@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### huawei 2.4.0: LUNA2000 battery control, and telemetry without a Huawei meter
+
+The driver can charge, discharge and hold a LUNA2000 at 0 W. Charge and
+discharge use Huawei's forcible sequence (47247/47249, 47246, 47083, 47100).
+A 0 W command stops forcible mode and writes maximum charge and discharge
+power (47075/47077) to 0 W, so the battery cannot charge or discharge while
+FTW is holding zero. Stopping forcible mode alone would return the inverter
+to self-consumption. Default mode and release stop forcible mode and restore
+the ceilings the driver saved. Control stays experimental until a named
+SUN2000/LUNA2000 model and firmware prove held zero and a safe release.
+
+When Huawei meter register 37113 does not answer, PV and battery telemetry
+still emit. A site whose grid meter is a Sourceful Zap on HAN/P1 no longer
+loses inverter readings. If 37113, PV power and battery power all fail, the
+driver emits nothing. Covered by the Lua harness; not tested on hardware.
+
 ### solis 2.3.0, huawei 2.3.0: discovery recognises them
 
 When FTW looked for devices, a Solis hybrid or a Huawei SUN2000 answered on
