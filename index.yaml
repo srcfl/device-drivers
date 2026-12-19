@@ -282,14 +282,14 @@ drivers:
     size_bytes: 45084
     sha256: "c5febc8365cf81f59cbae76a0f05d738fb03708a7ef7b1f0912eb1a5d494fd37"
   - name: "fronius"
-    version: "2.3.2"
+    version: "2.4.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 24197
-    sha256: "bb9960537a4e7c4e3a285b4689eed62829727b1a90829c68bf59e94ef64f3eb1"
+    size_bytes: 26128
+    sha256: "9c73488b73f24b02832adef041a8aee39c80d4e898d7222e5e6406cd19c3349e"
   - name: "fronius_api"
     version: "1.0.2"
     tier: community
@@ -688,24 +688,24 @@ drivers:
     size_bytes: 11368
     sha256: "7b90d35dbded2558859e2f0ac4b88598cebc1fb373c3ccaae34dcca09fc0de14"
   - name: "sma"
-    version: "2.2.3"
+    version: "2.3.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 16688
-    sha256: "70524edf95c36d1679279da96fb5759b393a2cf66b718ccfaf12ead701787bea"
+    size_bytes: 18373
+    sha256: "0ba6821ed4d74896dde9c248458ba021e77c9393f99289657146f9b10caa9c79"
   - name: "sma_pv"
-    version: "1.1.4"
+    version: "1.2.0"
     tier: core
     protocol: modbus
     connectivity: local
     setup: [installer]
     ders: [pv, meter]
     control: true
-    size_bytes: 19507
-    sha256: "300e32d30b57919391f2d0af67952397264f9f33bbcbf2f27ce0e2074b5635e9"
+    size_bytes: 21074
+    sha256: "46634570c9796d9dfbd812235f52b9138035c56227b104d7638a766e44b6dbaa"
   - name: "socomec"
     version: "1.0.5"
     tier: community
@@ -725,14 +725,14 @@ drivers:
     size_bytes: 13123
     sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
   - name: "solaredge"
-    version: "2.1.2"
+    version: "2.2.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter, pv]
     control: true
-    size_bytes: 22947
-    sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
+    size_bytes: 23358
+    sha256: "654dc3519b59a4933a94fafe9153473678fbb9e0c3537458d431e1093795d447"
   - name: "solaredge_legacy"
     version: "0.3.5"
     tier: core
@@ -743,14 +743,14 @@ drivers:
     size_bytes: 19681
     sha256: "0b9931e17e5c5964c73d6fc9cf067b7f282ac98330d46927a574365f34788903"
   - name: "solaredge_pv"
-    version: "1.2.5"
+    version: "1.3.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 14093
-    sha256: "d1a9c29805e798f9ed322573294cb875a2466f2977947a82e363c3aba181d393"
+    size_bytes: 15670
+    sha256: "af792fed20da08673c93c1133d88543ea230ea0d55e4ccd15c6d16af9286262c"
   - name: "solax"
     version: "1.2.2"
     tier: community
@@ -885,14 +885,14 @@ drivers:
     size_bytes: 5808
     sha256: "0cc696865265c52beb0614f29be900f666ea0bb998d7db1a4c20c4988ccea7b1"
   - name: "victron"
-    version: "2.2.3"
+    version: "2.3.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 11712
-    sha256: "fc9a55328f9282b22c97d5e6727f26f68e867f96496c6f78558fa372237cd232"
+    size_bytes: 12723
+    sha256: "1e2cfbc6b5795fc8c84eec69da68c5c8b48c2f68a83921260122ac7557592ae5"
   - name: "victron_mqtt"
     version: "1.2.1"
     tier: community

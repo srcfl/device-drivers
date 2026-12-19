@@ -19,7 +19,7 @@ DRIVER = {
   id           = "solaredge",
   name         = "SolarEdge inverter + meter",
   manufacturer = "SolarEdge",
-  version      = "2.1.2",
+  version      = "2.2.0",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
@@ -311,7 +311,15 @@ function driver_fingerprint()
     if sok and sn_regs ~= nil then
         serial = decode_ascii(sn_regs, 16)
     end
-    return true, { make = "SolarEdge", serial = serial, confidence = 0.97 }
+    -- A grid meter's own common block (model 1) follows the inverter's, at
+    -- 40121. Without one there is nothing here that solaredge_pv does not
+    -- read, and that driver should be the one offered.
+    local confidence = 0.97
+    local aok, after = pcall(host.modbus_read, 40121, 1, "input")
+    if aok and after ~= nil and after[1] ~= nil and after[1] ~= 1 then
+        confidence = 0.8
+    end
+    return true, { make = "SolarEdge", serial = serial, confidence = confidence }
 end
 
 ----------------------------------------------------------------------------
