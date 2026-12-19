@@ -1,5 +1,5 @@
 name: "solaredge"
-version: "2.1.2"
+version: "2.2.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -36,9 +36,9 @@ tested_devices:
     notes: "Residential single-phase series"
     min_driver_version: "1.2.0"
 min_host_version: "2.0.0"
-size_bytes: 22947
+size_bytes: 23358
 dkb_id: "solaredge"
-sha256: "85afdd594154aeec51733decda9bd48c4e13ee2cd61c8861c594975ae893e639"
+sha256: "654dc3519b59a4933a94fafe9153473678fbb9e0c3537458d431e1093795d447"
 signature: ""
 
 bytecode_sha256: ""

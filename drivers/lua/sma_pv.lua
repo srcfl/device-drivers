@@ -14,7 +14,7 @@ DRIVER = {
   id           = "sma_pv",
   name         = "SMA PV inverter (non-hybrid)",
   manufacturer = "SMA",
-  version      = "1.1.4",
+  version      = "1.2.0",
   protocols    = { "modbus" },
   capabilities = { "pv", "meter", "pv_curtail" },
   description  = "SMA Sunny Tripower commercial string inverters (STP 50-40 / 50-41 / X-class) via Modbus TCP, with active-power curtailment over Modbus holding register 40915.",
@@ -335,6 +335,46 @@ end
 ----------------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------------
+
+----------------------------------------------------------------------------
+-- Discovery (driver_fingerprint, read-only)
+----------------------------------------------------------------------------
+-- SMA's own registers name the device: 30051 its class, 30053 its type and
+-- 30057 its serial number, all U32 on the inverter's Unit ID (3 unless
+-- somebody changed it). A PV
+-- inverter is class 8001. A hybrid, 8009, and a battery inverter, 8007, are
+-- sma's.
+--
+-- true: this driver's. false: an SMA for another driver. nil: not known to be
+-- an SMA. These reads do not go through probe_read, which counts misses for
+-- driver_poll.
+local FINGERPRINT_CLASSES = { [8001] = true }
+
+local function fingerprint_words(addr)
+    local ok, regs = pcall(host.modbus_read, addr, 2, "input")
+    if not ok or not complete(regs, 2) then return nil end
+    local hi, lo = regs[1], regs[2]
+    -- SMA's "no value" is 0xFFFFFFFF, or 0x00FFFFFD on a Unit ID that is not
+    -- the inverter's own.
+    if hi == 0xFFFF and lo == 0xFFFF or hi == 0x00FF and lo == 0xFFFD
+        or hi == 0 and lo == 0 then
+        return nil
+    end
+    return hi, lo
+end
+
+function driver_fingerprint()
+    local over, class = fingerprint_words(30051)
+    if over ~= 0 or class < 8000 or class > 8999 then return nil end
+    local hi, lo = fingerprint_words(30057)
+    if hi == nil then return nil end
+    if not FINGERPRINT_CLASSES[class] then return false end
+    return true, {
+        make = "SMA",
+        serial = tostring(host.decode_u32_be(hi, lo)),
+        confidence = 0.95,
+    }
+end
 
 function driver_init(config)
     host.set_make("SMA")
