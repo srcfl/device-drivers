@@ -22,7 +22,10 @@ the ones these devices answer on. A device already set up keeps its own.
 
 The register shapes are those of real devices: the device class was read from
 eleven SMA inverters (two hybrids, nine PV) and the serial from a GX device.
-The hooks themselves are covered by the Lua harness; not yet run on hardware.
+FTW's own search, with these drivers, recognised five real devices: an SMA
+STP10.0-3SE-40 and an STP50-41, a Fronius Symo GEN24 8.0 and a Primo 10.0-1,
+and a Victron GX. The SolarEdge hooks and SMA class 8007 are covered by the
+Lua harness only.
 
 ### solis 2.3.0, huawei 2.3.0: discovery recognises them
 
