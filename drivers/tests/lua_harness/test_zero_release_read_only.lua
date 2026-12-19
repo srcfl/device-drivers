@@ -1,7 +1,7 @@
 dofile("drivers/tests/lua_harness/host_mock.lua")
 
 local driver_name = arg[1]
-if driver_name ~= "huawei" and driver_name ~= "ferroamp_modbus" then
+if driver_name ~= "ferroamp_modbus" then
     error("unsupported driver " .. tostring(driver_name))
 end
 
