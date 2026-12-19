@@ -406,14 +406,14 @@ drivers:
     size_bytes: 13488
     sha256: "cd6ae56ed1605709857cbf07b7f560a7481f1606200689c1cbfcd585059bfed3"
   - name: "huawei"
-    version: "2.3.1"
+    version: "2.4.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
-    control: false
-    size_bytes: 21096
-    sha256: "c5b91efa0235a812c3e7eafe1590c9c63fd5ce34f04a5aba841607b3627d92eb"
+    control: true
+    size_bytes: 35290
+    sha256: "06c513b3ccfc01779c087904b1dc5e6654b8bec48fc339395a24ce0d83dfab93"
   - name: "janitza"
     version: "1.0.6"
     tier: community
