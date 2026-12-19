@@ -28,7 +28,7 @@ DRIVER = {
   id           = "huawei",
   name         = "Huawei SUN2000 Hybrid Inverter",
   manufacturer = "Huawei",
-  version      = "2.2.2",
+  version      = "2.3.0",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -159,6 +159,30 @@ end
 ----------------------------------------------------------------------------
 -- Initialization
 ----------------------------------------------------------------------------
+
+-- Discovery (driver_fingerprint, read-only). FTW asks this when a scan
+-- finds an open Modbus port: 502 for a network cable in the inverter, 6607
+-- for the Smart Dongle once FusionSolar sets Modbus TCP to Enable
+-- (unrestricted). Holding registers 30000-30014 hold the model name in
+-- ASCII; a SUN2000 names itself there. Anything else stays unknown.
+function driver_fingerprint()
+    local ok, regs = pcall(host.modbus_read, 30000, 15, "holding")
+    if not ok or not complete(regs, 15) then return nil end
+    local model = ""
+    for i = 1, 15 do
+        local hi = math.floor(regs[i] / 256)
+        local lo = regs[i] % 256
+        if hi >= 32 and hi < 127 then model = model .. string.char(hi) end
+        if lo >= 32 and lo < 127 then model = model .. string.char(lo) end
+    end
+    model = model:gsub("^%s+", ""):gsub("%s+$", "")
+    if model:sub(1, 7) ~= "SUN2000" then return nil end
+    return true, {
+        make = "Huawei",
+        model = model,
+        confidence = 0.95,
+    }
+end
 
 function driver_init(config)
     host.set_make("Huawei")

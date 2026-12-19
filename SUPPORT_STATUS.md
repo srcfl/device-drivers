@@ -90,8 +90,8 @@ Catalog source is not proof that a target can install or run a driver.
 | home_assistant_charger | 0.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | home_assistant_vehicle | 0.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | home_assistant_vehicle | 0.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| huawei | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| huawei | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| huawei | 2.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| huawei | 2.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | janitza | 1.0.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | janitza | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | keba | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -166,8 +166,8 @@ Catalog source is not proof that a target can install or run a driver.
 | solax | 1.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solinteg | 1.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solinteg | 1.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solis | 2.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solis | 2.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solis | 2.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solis | 2.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solis_string | 1.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solis_string | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sonnen | 2.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
