@@ -658,6 +658,17 @@ manufacturers:
             control: true
         firmware_versions: ""
         notes: "Any charger Home Assistant reads and steers through its own integration. One Home Assistant automation publishes power, cable, charging, session energy and the current the charger is set to give; a second one turns FTW's order (amps per phase, 0 to stop, or release) into the integration's own service calls. A charger that only starts and stops, such as a zappi in Fast and Stop, runs with on_off. Written from Home Assistant's MQTT and template documentation and tested with the Lua harness; not yet run against a charger. docs/home-assistant-charger.md has both automations."
+      - name: "PV (Home Assistant MQTT)"
+        variants: [SOFAR 11KTL-X via Solarman]
+        regions: [SE]
+        protocols:
+          - protocol: mqtt
+            driver: "home_assistant_pv"
+            version: "0.1.0"
+            ders: [pv]
+            control: false
+        firmware_versions: ""
+        notes: "Read-only. FTW reads a solar inverter's production, and its lifetime total when the integration has one, from a message a Home Assistant automation publishes over MQTT. FTW cannot curtail or command the inverter through it: the driver only listens and sends nothing back to Home Assistant. Tested with the Lua harness and run for a week (13-19 Dec 2026, winter, peak about 2.6 kW) on a SOFAR 11KTL-X read through Home Assistant's Solarman integration: no driver errors, and against Solarman's 5-minute export 437 paired daytime values gave MAE 16.8 W, bias -0.1 W and an energy ratio of 0.999. docs/home-assistant-pv.md has the automation."
       - name: "Vehicle (Home Assistant MQTT)"
         variants: [Model Y]
         regions: []

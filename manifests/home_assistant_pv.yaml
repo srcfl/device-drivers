@@ -1,0 +1,26 @@
+name: "home_assistant_pv"
+version: "0.1.0"
+tier: community
+author: "Sourceful Labs AB"
+protocol: mqtt
+connectivity: local
+setup: [bridge]
+ders: [pv]
+control: false
+tested_devices:
+  - manufacturer: "Home Assistant"
+    model_family: "PV (Home Assistant MQTT)"
+    variants: ["SOFAR 11KTL-X via Solarman"]
+    regions: ["SE"]
+    firmware_versions: ""
+    notes: "Read-only. FTW reads a solar inverter's production, and its lifetime total when the integration has one, from a message a Home Assistant automation publishes over MQTT. FTW cannot curtail or command the inverter through it: the driver only listens and sends nothing back to Home Assistant. Tested with the Lua harness and run for a week (13-19 Dec 2026, winter, peak about 2.6 kW) on a SOFAR 11KTL-X read through Home Assistant's Solarman integration: no driver errors, and against Solarman's 5-minute export 437 paired daytime values gave MAE 16.8 W, bias -0.1 W and an energy ratio of 0.999. docs/home-assistant-pv.md has the automation."
+    min_driver_version: "0.1.0"
+min_host_version: "2.0.0"
+size_bytes: 8282
+dkb_id: "home_assistant_pv"
+sha256: "5e12c83abb8a17959f462bc2e42d3dd0c3bf1f829f8cb23b8032abb6879ec7ac"
+signature: ""
+bytecode_sha256: ""
+bytecode_signature: ""
+bytecode_size: 0
+changelog: ""
