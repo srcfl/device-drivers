@@ -479,6 +479,16 @@ drivers:
     control: true
     size_bytes: 24070
     sha256: "a85fe5a94dc64535a77ef9e68dceb36254bdff380b4524503791e8bc317ac0f6"
+  - name: "mitsubishi_ln35"
+    version: "0.1.0"
+    tier: community
+    protocol: modbus
+    connectivity: local
+    setup: [bridge]
+    ders: [heatpump]
+    control: true
+    size_bytes: 18479
+    sha256: "cc62e2947464dad052c42c7e007b6c98ba534d3e3c89e37492c24dcf3c95f0ee"
   - name: "myenergi_zappi"
     version: "0.2.0"
     tier: community

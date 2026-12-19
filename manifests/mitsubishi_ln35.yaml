@@ -1,0 +1,31 @@
+name: "mitsubishi_ln35"
+version: "0.1.0"
+tier: community
+author: "Fredrik Ahlgren"
+protocol: modbus
+connectivity: local
+setup: [bridge]
+ders: [heatpump]
+control: true
+tested_devices:
+  - manufacturer: "Mitsubishi Electric"
+    model_family: "MSZ-LN"
+    variants: [MSZ-LN35]
+    regions: []
+    firmware_versions: ""
+    notes: "Air-to-air heat pump via the M5Stack Atom CN105 Modbus TCP bridge (frahlg/mitsubishi-ln35-modbus), port 502, unit ID 1. Input registers 0-11 are telemetry; holding registers 0-6 write power, mode, setpoint, fan, vanes and remote room temperature. The bridge reports on/off and compressor frequency, not watts; hp_power_w is emitted only when the owner sets rated_w. Not yet run on hardware."
+    min_driver_version: "0.1.0"
+upstream_docs:
+  - url: "https://github.com/frahlg/mitsubishi-ln35-modbus"
+    title: "Mitsubishi MSZ-LN35 CN105 to Modbus TCP bridge"
+    kind: register_map
+    url_stability: stable
+min_host_version: "2.0.0"
+size_bytes: 18479
+dkb_id: "mitsubishi_ln35"
+sha256: "cc62e2947464dad052c42c7e007b6c98ba534d3e3c89e37492c24dcf3c95f0ee"
+signature: ""
+bytecode_sha256: ""
+bytecode_signature: ""
+bytecode_size: 0
+changelog: "First version: MSZ-LN35 telemetry and holding-register control through the CN105 Modbus TCP bridge."

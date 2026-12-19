@@ -1035,6 +1035,19 @@ manufacturers:
             control: true
         firmware_versions: ""
         notes: "Control written from Mennekes' AMTRON Modbus description v1.031; not yet confirmed on hardware. The Modbus server is off in the Energy Manager and SCU operation modes. The charger keeps the last limit written, with no timeout: when Core stops or updates it writes 0 A, and the car waits until Core sends a new order, as with easee_cloud. Set phases: 1 for a single-phase installation."
+  - name: "Mitsubishi Electric"
+    model_families:
+      - name: "MSZ-LN"
+        variants: [MSZ-LN35]
+        regions: []
+        protocols:
+          - protocol: modbus
+            driver: "mitsubishi_ln35"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: true
+        firmware_versions: ""
+        notes: "Air-to-air heat pump via the M5Stack Atom CN105 Modbus TCP bridge (frahlg/mitsubishi-ln35-modbus), port 502, unit ID 1. Input registers 0-11 are telemetry; holding registers 0-6 write power, mode, setpoint, fan, vanes and remote room temperature. The bridge reports on/off and compressor frequency, not watts; hp_power_w is emitted only when the owner sets rated_w. Not yet run on hardware."
   - name: "MyUplink (NIBE, Bosch, Atlantic, Daikin, ...)"
     model_families:
       - name: "MyUplink Heat Pump (telemetry)"
