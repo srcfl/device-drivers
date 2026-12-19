@@ -406,14 +406,14 @@ drivers:
     size_bytes: 13488
     sha256: "5916c510d6d646a34516d7a887dab4518ba7587be160e16c788a6081e0334eab"
   - name: "huawei"
-    version: "2.2.2"
+    version: "2.3.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 20060
-    sha256: "ea39489cf08c1a1d4233c19678933050bbea367d87391b67b5dfb700b5ba1596"
+    size_bytes: 21064
+    sha256: "f583109a8692e3a577e8d409e5c49183d848f2236cac41e8782f95bb79b31672"
   - name: "janitza"
     version: "1.0.6"
     tier: community
@@ -760,14 +760,14 @@ drivers:
     size_bytes: 13484
     sha256: "87273f51f2f5c1fbe3c317e4132d0d8226ee839633da8b43ae87d07f85385435"
   - name: "solis"
-    version: "2.2.2"
+    version: "2.3.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 24392
-    sha256: "d9b4b4eb6d90dbb5c547065d3534d5dfad535dc040f90941509adcc82727ffde"
+    size_bytes: 26210
+    sha256: "3d5036690b75bd288b7bb33f04e841b068184a531d1243c7c0037ee0738d2128"
   - name: "solis_string"
     version: "1.1.4"
     tier: core

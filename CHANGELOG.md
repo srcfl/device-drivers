@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### solis 2.3.0, huawei 2.3.0: discovery recognises them
+
+When FTW looked for devices, a Solis hybrid or a Huawei SUN2000 answered on
+its Modbus port and was still listed as something FTW does not know yet, so
+the owner had to add it by hand. Neither driver had a `driver_fingerprint`.
+Both now have one that only reads. Solis is claimed when 33004 holds a serial
+and the battery block (33133, 33139) looks like a pack; a hybrid with no
+battery fitted, or a string inverter, stays unknown. Huawei is claimed when
+holding 30000-30014 names a SUN2000. Covered by the Lua harness; not tested
+on hardware.
+
 ### heishamon 0.9.0: read-only
 
 FTW controls energy, not comfort. The Zone 1 heat curve offset is comfort, so

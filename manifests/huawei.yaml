@@ -1,5 +1,5 @@
 name: "huawei"
-version: "2.2.2"
+version: "2.3.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -43,9 +43,9 @@ tested_devices:
     notes: "C&I aggregator gateway, Modbus TCP server"
     min_driver_version: "1.3.0"
 min_host_version: "2.0.0"
-size_bytes: 20060
+size_bytes: 21064
 dkb_id: "huawei_sun2000"
-sha256: "ea39489cf08c1a1d4233c19678933050bbea367d87391b67b5dfb700b5ba1596"
+sha256: "f583109a8692e3a577e8d409e5c49183d848f2236cac41e8782f95bb79b31672"
 signature: ""
 
 bytecode_sha256: ""
