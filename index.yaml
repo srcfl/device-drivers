@@ -486,9 +486,9 @@ drivers:
     connectivity: local
     setup: [bridge]
     ders: [heatpump]
-    control: true
-    size_bytes: 18479
-    sha256: "cc62e2947464dad052c42c7e007b6c98ba534d3e3c89e37492c24dcf3c95f0ee"
+    control: false
+    size_bytes: 9753
+    sha256: "7d4b1b8b290d584bbdc65df3ae3145b28a9bbfb02d6399f4eb18e970d067d4d2"
   - name: "myenergi_zappi"
     version: "0.2.0"
     tier: community

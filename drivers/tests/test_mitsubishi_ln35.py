@@ -1,6 +1,7 @@
-"""mitsubishi_ln35 decodes the CN105 Modbus TCP bridge register map."""
+"""mitsubishi_ln35 is a read-only CN105 Modbus TCP telemetry driver."""
 
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -31,6 +32,14 @@ def test_mitsubishi_ln35_parses_as_lua51():
     result = subprocess.run(
         [compiler, "-p", str(DRIVER)], text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_mitsubishi_ln35_source_is_read_only():
+    source = DRIVER.read_text(encoding="utf-8")
+    assert re.search(r"\bread_only\s*=\s*true\b", source)
+    assert "host.modbus_write" not in source
+    assert 'modbus_read' in source
+    assert '"holding"' not in source
 
 
 @pytest.mark.skipif(not LUA.exists(), reason="run make check to build ./lua55")

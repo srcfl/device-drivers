@@ -1,4 +1,5 @@
--- mitsubishi_ln35: decode the CN105 Modbus TCP bridge register map.
+-- mitsubishi_ln35: decode the CN105 Modbus TCP bridge input registers.
+-- Read-only: commands are refused and nothing is written.
 --
 -- Usage: lua55 test_mitsubishi_ln35.lua
 
@@ -30,23 +31,20 @@ local function absent(name)
     end
 end
 
-local function load_bridge(input, holding, config)
+local function load_bridge(input, config)
     host.reset()
     local inp = host._modbus_registers.input
-    local hr = host._modbus_registers.holding
     -- Connected, heating, 21.5 °C room, 21.0 °C setpoint, compressor 42 Hz.
     local defaults_in = { 1, 215, 1, 42, 1, 1, 210, 0, 0, 3, 2, 0 }
-    local defaults_hr = { 1, 1, 210, 0, 0, 3, 0 }
     for i, v in ipairs(defaults_in) do inp[i - 1] = v end
-    for i, v in ipairs(defaults_hr) do hr[i - 1] = v end
     for addr, v in pairs(input or {}) do inp[addr] = v end
-    for addr, v in pairs(holding or {}) do hr[addr] = v end
     dofile(ROOT .. "drivers/lua/mitsubishi_ln35.lua")
     driver_init(config or {})
     return driver_poll()
 end
 
 local interval = load_bridge()
+if DRIVER.read_only ~= true then fail("DRIVER.read_only must be true") end
 if interval ~= 5000 then fail("poll interval " .. tostring(interval)) end
 if host._make ~= "Mitsubishi Electric" then fail("make " .. tostring(host._make)) end
 if host._model ~= "MSZ-LN35" then fail("model " .. tostring(host._model)) end
@@ -56,20 +54,40 @@ expect("hp_operating", 1)
 expect("hp_compressor_frequency_current", 42, "Hz")
 expect("hp_active_power", 1)
 expect("hp_active_mode", 1)
+expect("hp_active_fan", 0)
+expect("hp_active_vane", 0)
+expect("hp_active_wide_vane", 3)
 expect("hp_comm_status", 1)
 expect("hp_poll_age_s", 2, "s")
+expect("hp_error_count", 0)
 expect("hp_poll_ok", 1)
-expect("hp_setpoint_set_c", 21.0, "°C")
 absent("hp_power_w")
+absent("hp_setpoint_set_c")
 absent("hp_remote_temp_c")
 
--- Negative room temperature, remote override, owner rated_w.
-load_bridge({ [1] = -50 }, { [6] = 198 }, { rated_w = 850 })
+-- The poll reads the input block only.
+local saw_holding = false
+local saw_input = false
+for _, call in ipairs(host._calls) do
+    if call.func == "modbus_read" then
+        if call.args[3] == "holding" then saw_holding = true end
+        if call.args[3] == "input" and call.args[1] == 0 and call.args[2] == 12 then
+            saw_input = true
+        end
+    end
+    if call.func == "modbus_write" or call.func == "modbus_write_multiple" then
+        fail("poll wrote a register")
+    end
+end
+if not saw_input then fail("poll did not read input 0..11") end
+if saw_holding then fail("poll read holding registers") end
+
+-- Negative room temperature and owner rated_w.
+load_bridge({ [1] = -50 }, { rated_w = 850 })
 expect("hp_indoor_temp_c", -5.0, "°C")
-expect("hp_remote_temp_c", 19.8, "°C")
 expect("hp_power_w", 850, "W")
 
-load_bridge({ [4] = 0 }, nil, { rated_w = 850 })
+load_bridge({ [4] = 0 }, { rated_w = 850 })
 expect("hp_power_w", 0, "W")
 
 -- Disconnected: keep bridge diagnostics, drop last sample.
@@ -101,51 +119,22 @@ expect("hp_poll_ok", 0)
 absent("hp_indoor_temp_c")
 absent("hp_power_w")
 
--- Control writes holding registers and refuses out-of-range values.
+-- Read-only: every command is refused and nothing is written.
 load_bridge()
-if not driver_command("heatpump", 0, { power = 0, mode = 3, setpoint_c = 22.5, fan = 5 }) then
-    fail("heatpump command refused a valid write")
+local writes_before = host._modbus_write_attempts
+if driver_command("heatpump", 0, { power = 0, mode = 3, setpoint_c = 22.5 }) then
+    fail("heatpump command should be refused")
 end
-if host._modbus_registers.holding[0] ~= 0 then fail("power not written") end
-if host._modbus_registers.holding[1] ~= 3 then fail("mode not written") end
-if host._modbus_registers.holding[2] ~= 225 then fail("setpoint not written") end
-if host._modbus_registers.holding[3] ~= 5 then fail("fan not written") end
-
-if driver_command("heatpump", 0, { setpoint_c = 15.0 }) then
-    fail("setpoint below 16.0 °C should be refused")
-end
-if driver_command("heatpump", 0, { mode = 4 }) then
-    fail("unknown mode should be refused")
+if driver_command("curtail", 0, {}) then
+    fail("curtail should be refused")
 end
 if driver_command("battery", 1000, {}) then
     fail("battery action should be refused")
 end
-
-if not driver_command("curtail", 0, {}) then fail("curtail failed") end
-if host._modbus_registers.holding[0] ~= 0 then fail("curtail did not write power 0") end
-if not driver_command("curtail_disable", 0, {}) then fail("curtail_disable failed") end
-if host._modbus_registers.holding[0] ~= 1 then fail("curtail_disable did not restore owner power") end
-
--- Default mode restores the owner snapshot taken before the first write.
-load_bridge()
-driver_command("heatpump", 0, { power = 0, setpoint_c = 18.0 })
-if host._modbus_registers.holding[0] ~= 0 then fail("pre-default power") end
-if not driver_default_mode() then fail("default_mode restore failed") end
-if host._modbus_registers.holding[0] ~= 1 then fail("default_mode did not restore power") end
-if host._modbus_registers.holding[2] ~= 210 then fail("default_mode did not restore setpoint") end
-
--- A refused restore returns false.
-load_bridge()
-driver_command("heatpump", 0, { power = 0 })
-host._modbus_write_error = "modbus exception"
-if driver_default_mode() ~= false then fail("refused restore should return false") end
-
--- Never written: default mode writes nothing.
-load_bridge()
-local writes_before = host._modbus_write_attempts
-if driver_default_mode() ~= true then fail("idle default_mode should hold") end
+driver_default_mode()
+driver_cleanup()
 if host._modbus_write_attempts ~= writes_before then
-    fail("idle default_mode wrote")
+    fail("read-only driver wrote a holding register")
 end
 
 if failed > 0 then

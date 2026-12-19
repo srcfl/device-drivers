@@ -1045,9 +1045,9 @@ manufacturers:
             driver: "mitsubishi_ln35"
             version: "0.1.0"
             ders: [heatpump]
-            control: true
+            control: false
         firmware_versions: ""
-        notes: "Air-to-air heat pump via the M5Stack Atom CN105 Modbus TCP bridge (frahlg/mitsubishi-ln35-modbus), port 502, unit ID 1. Input registers 0-11 are telemetry; holding registers 0-6 write power, mode, setpoint, fan, vanes and remote room temperature. The bridge reports on/off and compressor frequency, not watts; hp_power_w is emitted only when the owner sets rated_w. Not yet run on hardware."
+        notes: "Read-only air-to-air heat-pump telemetry via the M5Stack Atom CN105 Modbus TCP bridge (frahlg/mitsubishi-ln35-modbus), port 502, unit ID 1. Input registers 0-11 report CN105 link, room temperature, operating state, compressor frequency, on/off, mode, setpoint, fan and vanes. The bridge reports on/off and compressor frequency, not watts; hp_power_w is emitted only when the owner sets rated_w. Holding registers 0-6 can command the indoor unit; this driver does not write them. Heating and comfort control stay with Home Assistant on the ESP32 bridge. Not yet run on hardware."
   - name: "MyUplink (NIBE, Bosch, Atlantic, Daikin, ...)"
     model_families:
       - name: "MyUplink Heat Pump (telemetry)"

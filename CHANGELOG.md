@@ -2,17 +2,17 @@
 
 ## [Unreleased]
 
-### mitsubishi_ln35 0.1.0
+### mitsubishi_ln35 0.1.0: read-only
 
 Mitsubishi MSZ-LN35 air-to-air heat pump through the M5Stack Atom CN105
 Modbus TCP bridge (`frahlg/mitsubishi-ln35-modbus`), port 502, unit ID 1.
 Reads input registers 0-11 (CN105 link, room temperature, operating state,
-compressor frequency, on/off, mode, setpoint, fan and vanes) and writes
-holding registers 0-6. Stale or disconnected CN105 samples are not emitted
-as fresh. The bridge reports on/off, not watts; `hp_power_w` is emitted
-only when the owner sets `rated_w`. Control writes the same settings as
-the remote and restores the owner's holding registers in default mode.
-Covered by the Lua harness; not tested on hardware.
+compressor frequency, on/off, mode, setpoint, fan and vanes). Stale or
+disconnected CN105 samples are not emitted as fresh. The bridge reports
+on/off, not watts; `hp_power_w` is emitted only when the owner sets
+`rated_w`. The driver is read-only: FTW reads telemetry, and heating and
+comfort control stay with Home Assistant on the ESP32 bridge. Covered by
+the Lua harness; not tested on hardware.
 
 ### solis 2.3.0, huawei 2.3.0: discovery recognises them
 
