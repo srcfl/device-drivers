@@ -8,7 +8,7 @@ DRIVER = {
   id           = "victron",
   name         = "Victron Energy GX",
   manufacturer = "Victron Energy",
-  version      = "2.2.3",
+  version      = "2.3.0",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -21,7 +21,7 @@ DRIVER = {
   verification_notes = "Ported from a reference implementation. Not yet verified against live hardware on a FTW site.",
   connection_defaults = {
     port    = 502,
-    unit_id = 1,
+    unit_id = 100, -- the GX device's system service, which these registers belong to
   },
 }
 --
@@ -131,6 +131,30 @@ end
 ----------------------------------------------------------------------------
 -- Initialization
 ----------------------------------------------------------------------------
+
+----------------------------------------------------------------------------
+-- Discovery (driver_fingerprint, read-only)
+----------------------------------------------------------------------------
+-- The GX device's system service answers on Unit ID 100. Its serial number, at
+-- 800-805, is the network address: 12 small hexadecimal letters and digits.
+--
+-- These reads do not go through probe_read, which counts misses for
+-- driver_poll.
+function driver_fingerprint()
+    local ok, regs = pcall(host.modbus_read, 800, 6, "holding")
+    if not ok or not complete(regs, 6) then return nil end
+    local serial = ""
+    for i = 1, 6 do
+        local hi, lo = math.floor(regs[i] / 256), regs[i] % 256
+        serial = serial .. string.char(hi, lo)
+    end
+    if #serial ~= 12 or serial:find("[^0-9a-f]") then return nil end
+    return true, {
+        make = "Victron Energy",
+        serial = serial,
+        confidence = 0.95,
+    }
+end
 
 function driver_init(config)
     host.set_make("Victron")

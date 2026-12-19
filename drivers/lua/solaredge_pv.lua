@@ -13,7 +13,7 @@ DRIVER = {
   id           = "solaredge_pv",
   name         = "SolarEdge inverter (PV only)",
   manufacturer = "SolarEdge",
-  version      = "1.2.5",
+  version      = "1.3.0",
   protocols    = { "modbus" },
   capabilities = { "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge PV-only via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
@@ -216,6 +216,41 @@ end
 ----------------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------------
+
+----------------------------------------------------------------------------
+-- Discovery (driver_fingerprint, read-only)
+----------------------------------------------------------------------------
+-- A SolarEdge names itself in the SunSpec common block: the maker at 40004
+-- and the serial number at 40052. With a grid meter connected, the meter's
+-- own common block (model 1) follows the inverter's, at 40121. Then the
+-- solaredge driver, which also reads the meter, is the better one, and this
+-- one says it is less sure. It still answers: an older inverter refuses the
+-- input registers solaredge reads, and this driver reads it.
+--
+-- These reads do not go through probe_read, which counts misses for
+-- driver_poll.
+local function fingerprint_read(addr, count)
+    local ok, regs = pcall(host.modbus_read, addr, count, "holding")
+    if ok and complete(regs, count) then return regs end
+    return nil
+end
+
+function driver_fingerprint()
+    local mark = fingerprint_read(40000, 2)
+    if mark == nil then return nil end
+    if mark[1] ~= 0x5375 or mark[2] ~= 0x6E53 then return false end -- "SunS"
+    local maker = fingerprint_read(40004, 16)
+    if maker == nil then return nil end
+    if decode_ascii(maker, 16):sub(1, 9) ~= "SolarEdge" then return false end
+    local serial = fingerprint_read(40052, 16)
+    local after = fingerprint_read(40121, 1)
+    local meter = after ~= nil and after[1] == 1
+    return true, {
+        make = "SolarEdge",
+        serial = serial and decode_ascii(serial, 16) or "",
+        confidence = meter and 0.6 or 0.95,
+    }
+end
 
 function driver_init(config)
     host.set_make("SolarEdge")
