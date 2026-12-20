@@ -14,6 +14,14 @@ on/off, not watts; `hp_power_w` is emitted only when the owner sets
 comfort control stay with Home Assistant on the ESP32 bridge. Covered by
 the Lua harness; not tested on hardware.
 
+### A driver can state what it measures: `measurement_version`
+
+A meter, PV or battery driver can state `measurement_version = 1` in its
+`DRIVER` table. FTW then keeps a home's learned load and PV forecasts across
+changes to the driver's script and starts them over only when the number is
+raised. Raise it whenever the scale, sign or meaning of a reading changes.
+`make check` rejects a form FTW cannot read. No driver states it yet.
+
 ### sma 2.3.0, sma_pv 1.2.0, fronius 2.4.0, solaredge_pv 1.3.0, solaredge 2.2.0, victron 2.3.0: discovery recognises them
 
 When FTW looks for devices it now recognises SMA, Fronius and Victron
