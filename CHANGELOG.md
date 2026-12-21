@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### New DRIVER field: `unit_ids`
+
+When FTW looks for devices it asked a Modbus driver on one Unit ID, the one
+the driver is set up with. A driver may now name the Unit IDs its device may
+answer on, as `unit_ids = { 1, 3 },` in its `DRIVER` table. FTW asks the
+driver on each and sets the device up on the one where it answered. A driver
+that names none is asked on `connection_defaults.unit_id`, or 1.
+
+`make check` holds the field to what FTW Core can read, as it holds `ports`:
+one table of whole numbers on a line of its own at the top of the `DRIVER`
+table, each Unit ID once, 1 to 255, at most 8, and the Unit ID in
+`connection_defaults` among them. The signed channel copies the list into the
+header Core reads. That header carries no `connection_defaults`, so the list
+is also how a signed driver says its Unit ID to a look. A driver that names
+no Unit IDs keeps its published bytes. FTW Core ignores the field until it
+learns to read it. See `spec/manifest-v2.md`.
+
+### sma 2.3.1, sma_pv 1.2.1: Unit IDs 1 and 3
+
+An SMA answers on Unit ID 3 from the factory. Where an installer has set it
+to 1, a look for devices now finds it there. Both drivers are still set up on
+3 when a device is added by hand. Covered by the Lua harness and the channel
+tests; not tested on hardware.
+
+### victron 2.3.1: names its Unit ID, 100
+
+A GX device's system service is Unit ID 100, which the driver gave in
+`connection_defaults` alone. It now names it in `unit_ids` too, so a signed
+copy of the driver is asked on 100 by a look, as the bundled copy is.
+
 ### New DRIVER field: `ports`
 
 When FTW looks for devices it finds an open Modbus port and asks drivers what

@@ -34,6 +34,7 @@ from manifest_parser import (
     MQTT_READ_REQUEST_PAYLOAD_MAX_BYTES,
     MQTT_READ_REQUEST_TOPIC_MAX_BYTES,
     discovery_ports,
+    discovery_unit_ids,
     mqtt_read_request_topic_error,
     parse_tested_devices,
     parse_yaml_simple,
@@ -521,6 +522,9 @@ def _ftw_artifact(
     ports = metadata.get("ports")
     if ports:
         fields.append(f"    ports = {{ {', '.join(str(port) for port in ports)} }},")
+    unit_ids = metadata.get("unit_ids")
+    if unit_ids:
+        fields.append(f"    unit_ids = {{ {', '.join(str(unit) for unit in unit_ids)} }},")
     # A driver that declares itself read-only keeps the guards: those are
     # meters and telemetry gateways stating what they are. A driver the catalog
     # marks control: true keeps the control path it was ported with.
@@ -955,6 +959,15 @@ def _load_channel(config_path: Path, repo_root: Path) -> list[dict[str, Any]]:
             raise RepositoryError(f"{driver_id}: {ports_problem}")
         if ports:
             metadata["ports"] = ports
+        # unit_ids names the Modbus Unit IDs the device may answer on. Core
+        # asks the driver on each, and reads them from this header, where
+        # connection_defaults does not go; only drivers that name Unit IDs
+        # change bytes.
+        unit_ids, unit_ids_problem = discovery_unit_ids(source)
+        if unit_ids_problem:
+            raise RepositoryError(f"{driver_id}: {unit_ids_problem}")
+        if unit_ids:
+            metadata["unit_ids"] = unit_ids
 
         if auth_post_path and not controls:
             metadata["auth_post_path"] = auth_post_path

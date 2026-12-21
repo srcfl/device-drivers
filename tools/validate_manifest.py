@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from manifest_parser import (discovery_ports, mqtt_read_request_topic_error,
+from manifest_parser import (discovery_ports, discovery_unit_ids,
+                             mqtt_read_request_topic_error,
                              parse_tested_devices, parse_upstream_docs,
                              parse_yaml_simple, setup_hint)
 
@@ -170,6 +171,11 @@ def validate_manifest(yaml_path: Path, drivers_dir: Path) -> list[str]:
         # The DRIVER table's ports: the TCP ports a look for devices asks
         # this driver about. See manifest_parser.discovery_ports.
         _, problem = discovery_ports(source)
+        if problem:
+            errors.append(f"{driver_path.name}: {problem}")
+        # The DRIVER table's unit_ids: the Modbus Unit IDs a look for devices
+        # asks this driver on. See manifest_parser.discovery_unit_ids.
+        _, problem = discovery_unit_ids(source)
         if problem:
             errors.append(f"{driver_path.name}: {problem}")
 
