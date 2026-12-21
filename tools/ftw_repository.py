@@ -33,6 +33,7 @@ from manifest_parser import (
     MQTT_READ_REQUEST_NAMESPACE,
     MQTT_READ_REQUEST_PAYLOAD_MAX_BYTES,
     MQTT_READ_REQUEST_TOPIC_MAX_BYTES,
+    discovery_ports,
     mqtt_read_request_topic_error,
     parse_tested_devices,
     parse_yaml_simple,
@@ -517,6 +518,9 @@ def _ftw_artifact(
     hint = metadata.get("setup_hint")
     if isinstance(hint, str) and hint:
         fields.append(f"    setup_hint = {_lua_string(hint)},")
+    ports = metadata.get("ports")
+    if ports:
+        fields.append(f"    ports = {{ {', '.join(str(port) for port in ports)} }},")
     # A driver that declares itself read-only keeps the guards: those are
     # meters and telemetry gateways stating what they are. A driver the catalog
     # marks control: true keeps the control path it was ported with.
@@ -942,6 +946,15 @@ def _load_channel(config_path: Path, repo_root: Path) -> list[dict[str, Any]]:
             raise RepositoryError(f"{driver_id}: {hint_problem}")
         if hint:
             metadata["setup_hint"] = hint
+        # ports names the TCP ports the device answers on. Core asks a driver
+        # about an open port only when the port is one of them, and reads
+        # them from this header, as it reads setup_hint; only drivers that
+        # name ports change bytes.
+        ports, ports_problem = discovery_ports(source)
+        if ports_problem:
+            raise RepositoryError(f"{driver_id}: {ports_problem}")
+        if ports:
+            metadata["ports"] = ports
 
         if auth_post_path and not controls:
             metadata["auth_post_path"] = auth_post_path

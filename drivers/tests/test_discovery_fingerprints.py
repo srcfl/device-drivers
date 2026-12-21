@@ -48,13 +48,45 @@ def sunspec(maker: str, model: str, block: int, after: int = 701) -> Registers:
             40052: text("12345678"), 40069: [block], 40121: [after]}
 
 
-def fingerprint(driver: str, kind: str, registers: Registers) -> dict[str, str]:
-    """Ask the driver. No registers at all is a device that refuses every read."""
+COMMON = (1, 65)            # every SunSpec device starts with its common block
+INVERTER = (103, 50)        # three-phase inverter, integers with scale factors
+METER = (203, 105)          # three-phase grid meter, integers with scale factors
+MPPT = (160, 48)            # the MPPT extension model, for two strings
+
+
+def chain(*models: tuple[int, int], end: bool = True) -> Registers:
+    """The header of each SunSpec model, (id, length), each where the one
+    before it ends, the first at 40002. 0xFFFF ends the chain."""
+    registers: Registers = {}
+    addr = 40002
+    for model, length in models:
+        registers[addr] = [model, length]
+        addr += 2 + length
+    if end:
+        registers[addr] = [0xFFFF, 0]
+    return registers
+
+
+def solaredge(*after_inverter: tuple[int, int], end: bool = True) -> Registers:
+    """A SolarEdge inverter and the models that follow its own."""
+    return {**sunspec("SolarEdge", "SE7K", 103),
+            **chain(COMMON, INVERTER, *after_inverter, end=end)}
+
+
+def fingerprint(driver: str, kind: str, registers: Registers,
+                refuses: tuple[int, ...] = ()) -> dict[str, str]:
+    """Ask the driver. No registers at all is a device that refuses every
+    read; refuses names the addresses it refuses a read of."""
+    # One register to an address, so that a read may span what is given here
+    # as several pieces: a driver reads the whole common block at once.
     setup = "\n".join(
-        f"host._modbus_registers.{kind}[{addr}] = {{{', '.join(map(str, values))}}}"
-        for addr, values in registers.items())
+        f"host._modbus_registers.{kind}[{addr + i}] = {value}"
+        for addr, values in registers.items() for i, value in enumerate(values))
     if not registers:
         setup = 'host._modbus_read_error = "illegal data address"'
+    setup += "".join(
+        f'\nhost._modbus_read_fail_addresses[{addr}] = "illegal data address"'
+        for addr in refuses)
     script = f'''
 package.path = "{HARNESS}/?.lua;" .. package.path
 require("host_mock")
@@ -66,9 +98,12 @@ print("verdict " .. tostring(verdict))
 if hint then
   for k, v in pairs(hint) do print(k .. " " .. tostring(v)) end
 end
+local reads = 0
 for _, c in ipairs(host._calls) do
   if c.func:find("write") then print("wrote " .. tostring(c.args[1])) end
+  if c.func == "modbus_read" then reads = reads + 1 end
 end
+print("reads " .. reads)
 '''
     result = subprocess.run([str(LUA), "-e", script],
                             capture_output=True, text=True, cwd=ROOT)
@@ -141,29 +176,82 @@ def test_a_port_that_refuses_stays_unknown(driver: str) -> None:
     assert fingerprint(driver, "holding", {})["verdict"] == "nil"
 
 
-def confidence(driver: str, kind: str, after: int) -> float:
-    out = fingerprint(driver, kind, sunspec("SolarEdge", "SE7K", 103, after))
+def confidence(driver: str, kind: str, registers: Registers,
+               refuses: tuple[int, ...] = ()) -> float:
+    out = fingerprint(driver, kind, registers, refuses)
     assert out["verdict"] == "true"
     assert out["make"] == "SolarEdge"
     assert out["serial"] == "12345678"
     return float(out["confidence"])
 
 
-def test_solaredge_with_a_grid_meter_gets_the_driver_that_reads_it() -> None:
-    assert confidence("solaredge", "input", 1) >= 0.9
-    assert confidence("solaredge_pv", "holding", 1) < 0.9
+# The meter's own common block follows the inverter's model at 40121, and the
+# meter's model follows that at 40188: where the solaredge driver reads it.
+WITH_METER = solaredge(COMMON, METER)
 
 
-@pytest.mark.parametrize("after", [701, 0xFFFF])
-def test_solaredge_without_a_meter_gets_the_pv_driver(after: int) -> None:
-    assert confidence("solaredge_pv", "holding", after) >= 0.9
-    assert confidence("solaredge", "input", after) < 0.9
+@pytest.mark.parametrize("meter", [201, 202, 203, 204])
+def test_solaredge_with_a_grid_meter_gets_the_driver_that_reads_it(meter: int) -> None:
+    registers = solaredge(COMMON, (meter, 105))
+    assert confidence("solaredge", "input", registers) >= 0.9
+    assert confidence("solaredge_pv", "holding", registers) < 0.9
+
+
+@pytest.mark.parametrize(
+    "registers",
+    [
+        solaredge(),                          # the chain ends after the inverter
+        solaredge(end=False),                 # nothing there: zeros
+        solaredge((701, 153)),                # another model, and no meter
+        solaredge(MPPT),                      # two strings, and no meter
+        solaredge(COMMON),                    # a meter's place, and no meter in it
+        solaredge(COMMON, (213, 124)),        # a meter in the float form no driver reads
+        solaredge((5, 0)),                    # a model with no length: the chain is broken
+    ],
+    ids=["ends", "zeros", "another-model", "mppt", "empty-meter-place", "float-meter",
+         "no-length"],
+)
+def test_solaredge_without_a_meter_gets_the_pv_driver(registers: Registers) -> None:
+    assert confidence("solaredge_pv", "holding", registers) >= 0.9
+    assert confidence("solaredge", "input", registers) < 0.9
+
+
+def test_solaredge_meter_is_found_where_the_chain_puts_it() -> None:
+    # With the MPPT model before it the meter's model is at 40238, not 40188.
+    # The solaredge driver would read other registers as the meter, so it
+    # stands back, and the driver that reads the inverter is offered.
+    registers = solaredge(MPPT, COMMON, METER)
+    assert registers[40238] == [203, 105]
+    assert fingerprint("solaredge", "input", registers)["verdict"] == "false"
+    assert confidence("solaredge_pv", "holding", registers) >= 0.9
+
+
+@pytest.mark.parametrize("refused", [40069, 40121, 40188])
+def test_solaredge_chain_that_cannot_be_read_changes_nothing(refused: int) -> None:
+    # A read the device refuses says nothing of a meter. Both drivers answer
+    # as sure as they were before they could follow the chain.
+    assert confidence("solaredge", "input", WITH_METER, (refused,)) >= 0.9
+    assert confidence("solaredge_pv", "holding", WITH_METER, (refused,)) >= 0.9
+
+
+@pytest.mark.parametrize(("driver", "kind"),
+                         [("solaredge", "input"), ("solaredge_pv", "holding")])
+def test_solaredge_chain_costs_few_reads(driver: str, kind: str) -> None:
+    # The common block in one read, then one header for each model after it
+    # up to the meter's: as many reads as when 40121 alone was looked at.
+    assert int(fingerprint(driver, kind, WITH_METER)["reads"]) == 4
+    assert int(fingerprint(driver, kind, solaredge())["reads"]) == 3
+    # A chain with no end is not followed for ever.
+    endless = {**sunspec("SolarEdge", "SE7K", 103),
+               **chain(COMMON, *[(64000 + n, 1) for n in range(200)], end=False)}
+    out = fingerprint(driver, kind, endless)
+    assert out["verdict"] == "true"
+    assert int(out["reads"]) <= 1 + 16
 
 
 def test_solaredge_that_refuses_input_registers_is_still_found() -> None:
-    registers = sunspec("SolarEdge", "SE7K", 103, 1)
     assert fingerprint("solaredge", "input", {})["verdict"] == "nil"
-    assert fingerprint("solaredge_pv", "holding", registers)["verdict"] == "true"
+    assert fingerprint("solaredge_pv", "holding", WITH_METER)["verdict"] == "true"
 
 
 def test_victron_gx_is_recognised_by_its_serial() -> None:

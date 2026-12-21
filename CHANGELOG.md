@@ -2,6 +2,44 @@
 
 ## [Unreleased]
 
+### New DRIVER field: `ports`
+
+When FTW looks for devices it finds an open Modbus port and asks drivers what
+is behind it. A driver may now name the TCP ports its device answers on, as
+`ports = { 502, 6607 },` in its `DRIVER` table, and FTW asks it about those
+ports only. A driver that names none is asked about the port it is set up
+with, `connection_defaults.port`, or 502.
+
+`make check` holds the field to what FTW Core can read: one table of whole
+numbers on a line of its own at the top of the `DRIVER` table, each port
+once, at most 8, and the port in `connection_defaults` among them. The signed
+channel copies the list into the header Core reads, as it does `setup_hint`.
+A driver that names no ports keeps its published bytes. FTW Core ignores the
+field until it learns to read it (srcfl/ftw#2516). See `spec/manifest-v2.md`.
+
+### huawei 2.3.1, solaredge 2.2.1, solaredge_pv 1.3.1: the ports they answer on
+
+- huawei: 502 and 6607.
+- solaredge, solaredge_pv: 502 and 1502, SolarEdge's default Modbus TCP port.
+
+### solaredge 2.2.1, solaredge_pv 1.3.1: discovery follows the SunSpec model chain
+
+Which of the two SolarEdge drivers discovery offers depends on the grid meter.
+Both looked for the meter's common block at one register, 40121. They now
+follow the SunSpec model chain from the common block at 40002, each model's
+id and length giving the place of the next, to the meter's model (201-204).
+
+- A meter whose model is at 40188, where `solaredge` reads it: `solaredge`.
+- No meter in the chain, a meter's place with no meter in it, or a meter in
+  another place, as after the MPPT model: `solaredge_pv`. `solaredge` reads
+  the meter at fixed registers and does not claim a device whose meter is
+  elsewhere.
+- A chain that cannot be read: as before.
+
+The hooks only read. The common block is one read, then two registers for
+each model after it up to the meter's: four reads with a meter, as before,
+and three without. Covered by the Lua harness; not tested on hardware.
+
 ### mitsubishi_ln35 0.1.0: read-only
 
 Mitsubishi MSZ-LN35 air-to-air heat pump through the M5Stack Atom CN105
