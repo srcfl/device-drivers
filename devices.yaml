@@ -1204,7 +1204,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1215,7 +1215,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma_pv"
-            version: "1.2.0"
+            version: "1.2.1"
             ders: [pv, meter]
             control: true
         firmware_versions: ""
@@ -1226,7 +1226,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1237,7 +1237,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1248,7 +1248,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1259,7 +1259,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1270,7 +1270,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1281,7 +1281,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -2131,7 +2131,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2147,7 +2147,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2163,7 +2163,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2179,7 +2179,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2195,7 +2195,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt

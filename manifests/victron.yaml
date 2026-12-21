@@ -1,5 +1,5 @@
 name: "victron"
-version: "2.3.0"
+version: "2.3.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -43,9 +43,9 @@ tested_devices:
     notes: "Requires Venus OS with Modbus TCP enabled on GX device"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 12723
+size_bytes: 12749
 dkb_id: ""
-sha256: "1e2cfbc6b5795fc8c84eec69da68c5c8b48c2f68a83921260122ac7557592ae5"
+sha256: "6ffe7b90c095c1abe3cd37b6085b611297600324d84d26eb96b9c9ffd4b42d9c"
 signature: ""
 
 bytecode_sha256: ""

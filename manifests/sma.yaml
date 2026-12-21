@@ -1,5 +1,5 @@
 name: "sma"
-version: "2.3.0"
+version: "2.3.1"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -62,9 +62,9 @@ upstream_docs:
     kind: manual
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 18373
+size_bytes: 18400
 dkb_id: "sma"
-sha256: "0ba6821ed4d74896dde9c248458ba021e77c9393f99289657146f9b10caa9c79"
+sha256: "70537a3861ac633459906d16b4cad8b90dbc83d10dbad7dd561bf40ad6110ac4"
 signature: ""
 
 bytecode_sha256: ""

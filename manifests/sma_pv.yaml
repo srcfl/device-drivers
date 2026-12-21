@@ -1,5 +1,5 @@
 name: "sma_pv"
-version: "1.2.0"
+version: "1.2.1"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -16,9 +16,9 @@ tested_devices:
     notes: "SMA Sunny Tripower commercial string inverters (STP 50-40 / 50-41 / X-class) via Modbus TCP, with active-power curtailment over Modbus holding register 40915."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 21074
+size_bytes: 21101
 dkb_id: "sma_pv"
-sha256: "46634570c9796d9dfbd812235f52b9138035c56227b104d7638a766e44b6dbaa"
+sha256: "e064e9feea0e317f394bd4c0b0843d2909c4a04572971f98937f02878d3f82ed"
 signature: ""
 
 bytecode_sha256: ""
