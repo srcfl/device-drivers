@@ -265,3 +265,95 @@ def setup_hint(source: str) -> tuple[str, str]:
     if not hint.endswith("."):
         return "", "setup_hint is one sentence and ends with a full stop"
     return hint, ""
+
+
+# A driver may name the TCP ports its device answers on: `ports` in its DRIVER
+# table, as in `ports = { 502, 6607 },`. When FTW looks for devices it asks a
+# driver about an open port only when the port is one of these, so a Huawei
+# on 6607 is not read by the SolarEdge drivers. A driver that names
+# none is asked about the port it is set up with, connection_defaults.port,
+# or 502. The signed channel copies the list into the header Core reads; Core
+# reads a bundled copy's DRIVER table with a pattern anchored at the start of
+# a line (go/internal/drivers/catalog.go, pickPorts). So the list is one table
+# of whole numbers on one line of its own, at the top of the DRIVER table, and
+# this check reads it the way Core does.
+DISCOVERY_PORTS_AT_MOST = 8
+_PORTS_LINE_RE = re.compile(r"^[ \t]*ports\s*=(.*)$", re.M)
+_PORTS_VALUE_RE = re.compile(r"\s*\{([^{}]*)\}\s*,?\s*(?:--.*)?")
+_PORTS_ANYWHERE_RE = re.compile(r"(?<![A-Za-z0-9_])ports\s*=(?!=)")
+_DEFAULT_PORT_RE = re.compile(
+    r"^[ \t]*connection_defaults\s*=\s*\{[^{}]*?(?<![A-Za-z0-9_])port\s*=\s*(\d+)",
+    re.M)
+
+
+def _without_lua_comments(text: str) -> str:
+    """Lua source with each line comment blanked, so a word in a comment is
+    not taken for a field. Strings keep their text."""
+    out = []
+    for line in text.split("\n"):
+        quote = ""
+        for i, char in enumerate(line):
+            if quote:
+                if char == quote and line[i - 1] != "\\":
+                    quote = ""
+            elif char in "\"'":
+                quote = char
+            elif line.startswith("--", i):
+                line = line[:i]
+                break
+        out.append(line)
+    return "\n".join(out)
+
+
+def discovery_ports(source: str) -> tuple[list[int], str]:
+    """The DRIVER table's ports and why they are invalid.
+
+    Returns ([], "") when the driver names none, (ports, "") when it names a
+    valid list, and ([], reason) when the declaration is wrong.
+    """
+    blocks = _DRIVER_BLOCK_RE.findall(source)
+    if not blocks:
+        if re.search(r"^[ \t]*ports\s*=", source, re.M):
+            return [], "ports must sit in a DRIVER table"
+        return [], ""
+    block = _without_lua_comments(blocks[-1])
+    lines = _PORTS_LINE_RE.findall(block)
+    if len(lines) != len(_PORTS_ANYWHERE_RE.findall(block)):
+        return [], ("ports must be on a line of its own in the DRIVER table, "
+                    "not inside connection_defaults or another table")
+    if not lines:
+        return [], ""
+    if len(lines) > 1:
+        return [], "DRIVER declares ports more than once"
+    start = _PORTS_LINE_RE.search(block).start()
+    if block.count("{", 0, start) != block.count("}", 0, start):
+        return [], ("ports must sit at the top of the DRIVER table, "
+                    "not inside connection_defaults or another table")
+    match = _PORTS_VALUE_RE.fullmatch(lines[0])
+    if not match:
+        return [], ("ports must be one table of whole numbers on one line, "
+                    "as in ports = { 502, 6607 },")
+    items = [item.strip() for item in match.group(1).split(",")]
+    if items and items[-1] == "":
+        items.pop()
+    if not items:
+        return [], "ports is empty: omit it, or name the ports the device answers on"
+    ports: list[int] = []
+    for item in items:
+        if not re.fullmatch(r"\d{1,5}", item):
+            return [], (f"ports holds {item!r}; a port is a whole number, "
+                        "as in ports = { 502, 6607 },")
+        port = int(item)
+        if not 1 <= port <= 65535:
+            return [], f"ports holds {port}; a TCP port is 1 to 65535"
+        if port in ports:
+            return [], f"ports names {port} more than once"
+        ports.append(port)
+    if len(ports) > DISCOVERY_PORTS_AT_MOST:
+        return [], (f"ports names {len(ports)} ports; "
+                    f"keep it to {DISCOVERY_PORTS_AT_MOST}")
+    default = _DEFAULT_PORT_RE.search(block)
+    if default and int(default.group(1)) not in ports:
+        return [], (f"ports leaves out {default.group(1)}, the port in "
+                    "connection_defaults that the driver is set up with")
+    return ports, ""

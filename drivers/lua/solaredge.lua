@@ -19,8 +19,9 @@ DRIVER = {
   id           = "solaredge",
   name         = "SolarEdge inverter + meter",
   manufacturer = "SolarEdge",
-  version      = "2.2.0",
+  version      = "2.2.1",
   protocols    = { "modbus" },
+  ports        = { 502, 1502 },
   capabilities = { "meter", "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
   homepage     = "https://www.solaredge.com",
@@ -288,36 +289,82 @@ end
 -- from driver_poll, so a failure costs no failed poll; and this is the probe
 -- that decides whether the device is a SolarEdge at all. Bounding it would let
 -- three transient timeouts make the device permanently undetectable.
+local function fingerprint_read(addr, count)
+    local ok, regs = pcall(host.modbus_read, addr, count, "input")
+    if ok and complete(regs, count) then return regs end
+    return nil
+end
+
+-- A SunSpec device starts with "SunS" at 40000 and its common block: the
+-- block's id and length at 40002, the maker at 40004, the serial number at
+-- 40052. One read takes all of it, as SolarEdge's own tools read it.
+local SUNSPEC_AT = 40000
+local SUNSPEC_COMMON_REGS = 69
+
+-- from_common picks count registers at addr out of that one read.
+local function from_common(common, addr, count)
+    local out = {}
+    for i = 1, count do out[i] = common[addr - SUNSPEC_AT + i] end
+    return out
+end
+
+-- SunSpec lays a device's models end to end. Each starts with its id and its
+-- length, and the next starts where it ends: the common block first, at
+-- 40002, and 0xFFFF after the last. What sits before the grid meter differs
+-- between inverters, so the chain is followed to it, not counted on.
+--
+-- id and length are the common block's own, already read. Returns the address
+-- of the first meter model in the form the solaredge driver reads (201-204,
+-- integers with scale factors), false when the chain ends without one, and
+-- nil when a read failed before either was known.
+local SUNSPEC_FIRST_MODEL = 40002
+local SUNSPEC_END = 0xFFFF
+local SUNSPEC_MODELS_AT_MOST = 16
+
+local function sunspec_meter_model(read, id, length)
+    local addr = SUNSPEC_FIRST_MODEL
+    for _ = 1, SUNSPEC_MODELS_AT_MOST do
+        if id == SUNSPEC_END or id == 0 or length == 0 then return false end
+        if id >= 201 and id <= 204 then return addr end
+        addr = addr + 2 + length
+        if addr > 65534 then return false end
+        local head = read(addr, 2)
+        if head == nil then return nil end
+        id, length = head[1], head[2]
+    end
+    return false
+end
+
+-- driver_poll reads the grid meter at fixed addresses: the first meter of an
+-- inverter whose own model is followed by the meter's common block (40121)
+-- and then the meter's model, here.
+local METER_MODEL_ADDR = 40188
+
 function driver_fingerprint()
-    -- SunSpec identifier "SunS" lives at 40000-40001 (0x5375, 0x6E53).
-    local ok, sid = pcall(host.modbus_read, 40000, 2, "input")
-    if not ok or sid == nil or sid[1] == nil or sid[2] == nil then
+    local common = fingerprint_read(SUNSPEC_AT, SUNSPEC_COMMON_REGS)
+    if common == nil then
         return nil
     end
-    if sid[1] ~= 0x5375 or sid[2] ~= 0x6E53 then
+    -- SunSpec identifier "SunS" lives at 40000-40001 (0x5375, 0x6E53).
+    if common[1] ~= 0x5375 or common[2] ~= 0x6E53 then
         return false -- answered Modbus but not a SunSpec device
     end
-    -- Common block manufacturer string at 40004 (16 regs ASCII).
-    local mok, mfg_regs = pcall(host.modbus_read, 40004, 16, "input")
-    if not mok or mfg_regs == nil then
-        return nil
-    end
-    local mfg = decode_ascii(mfg_regs, 16)
+    local mfg = decode_ascii(from_common(common, 40004, 16), 16)
     if mfg:sub(1, 9) ~= "SolarEdge" then
         return false -- SunSpec, but a different vendor (Fronius, SMA, …)
     end
-    local serial = ""
-    local sok, sn_regs = pcall(host.modbus_read, 40052, 16, "input")
-    if sok and sn_regs ~= nil then
-        serial = decode_ascii(sn_regs, 16)
-    end
-    -- A grid meter's own common block (model 1) follows the inverter's, at
-    -- 40121. Without one there is nothing here that solaredge_pv does not
-    -- read, and that driver should be the one offered.
+    local serial = decode_ascii(from_common(common, 40052, 16), 16)
+    -- The grid meter decides between this driver and solaredge_pv. Without
+    -- one there is nothing here that solaredge_pv does not read, and that
+    -- driver should be the one offered. A meter anywhere but where
+    -- driver_poll reads it would be read wrong, so this driver stands back.
+    -- A chain that could not be read leaves it as sure as before.
     local confidence = 0.97
-    local aok, after = pcall(host.modbus_read, 40121, 1, "input")
-    if aok and after ~= nil and after[1] ~= nil and after[1] ~= 1 then
+    local meter = sunspec_meter_model(fingerprint_read, common[3], common[4])
+    if meter == false then
         confidence = 0.8
+    elseif meter ~= nil and meter ~= METER_MODEL_ADDR then
+        return false
     end
     return true, { make = "SolarEdge", serial = serial, confidence = confidence }
 end

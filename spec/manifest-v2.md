@@ -97,6 +97,31 @@ in the `DRIVER` table, so the signed artifact's header carries it, and a change
 to it needs a version bump. `make check` enforces the form
 (`manifest_parser.setup_hint`).
 
+### The ports a device answers on: `ports`
+
+When FTW looks for devices it finds an open port and asks drivers what is
+behind it. The `DRIVER` table may name the TCP ports the driver's device
+answers on, and FTW then asks the driver about those ports only:
+
+```lua
+ports = { 502, 6607 },
+```
+
+- Name every port the device is known to answer on, the port in
+  `connection_defaults` among them, and name the source in the pull request.
+- One table of whole numbers on a line of its own, at the top of the `DRIVER`
+  table and not inside `connection_defaults`. FTW Core reads the field with a
+  pattern anchored at the start of a line.
+- Each port once, 1 to 65535, at most 8.
+- Leave it out when the device answers on one port. A driver that names none
+  is asked about the port in `connection_defaults`, or 502 for Modbus.
+
+`ports` decides which drivers a look for devices asks. It does not change the
+port a device is set up with, which stays `connection_defaults.port`. It sits
+in the `DRIVER` table, so the signed artifact's header carries it, and a
+change to it needs a version bump. `make check` enforces the form
+(`manifest_parser.discovery_ports`).
+
 ## DER Types
 
 `ders` states which kinds of distributed energy resource a driver covers.

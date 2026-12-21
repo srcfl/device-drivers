@@ -406,14 +406,14 @@ drivers:
     size_bytes: 13488
     sha256: "5916c510d6d646a34516d7a887dab4518ba7587be160e16c788a6081e0334eab"
   - name: "huawei"
-    version: "2.3.0"
+    version: "2.3.1"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 21064
-    sha256: "f583109a8692e3a577e8d409e5c49183d848f2236cac41e8782f95bb79b31672"
+    size_bytes: 21096
+    sha256: "c5b91efa0235a812c3e7eafe1590c9c63fd5ce34f04a5aba841607b3627d92eb"
   - name: "janitza"
     version: "1.0.6"
     tier: community
@@ -725,14 +725,14 @@ drivers:
     size_bytes: 13123
     sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
   - name: "solaredge"
-    version: "2.2.0"
+    version: "2.2.1"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter, pv]
     control: true
-    size_bytes: 23358
-    sha256: "654dc3519b59a4933a94fafe9153473678fbb9e0c3537458d431e1093795d447"
+    size_bytes: 25355
+    sha256: "6d372997136507d6991540201a9fb8a800c19ae8c6eee5e48c0bbe82f0978a82"
   - name: "solaredge_legacy"
     version: "0.3.5"
     tier: core
@@ -743,14 +743,14 @@ drivers:
     size_bytes: 19681
     sha256: "0b9931e17e5c5964c73d6fc9cf067b7f282ac98330d46927a574365f34788903"
   - name: "solaredge_pv"
-    version: "1.3.0"
+    version: "1.3.1"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [pv]
     control: true
-    size_bytes: 15670
-    sha256: "af792fed20da08673c93c1133d88543ea230ea0d55e4ccd15c6d16af9286262c"
+    size_bytes: 17559
+    sha256: "d357d059580ddcf9b7bb4e6c877e09f0a41ccecc4b6ba81e87d0f5c32c68afd4"
   - name: "solax"
     version: "1.2.2"
     tier: community

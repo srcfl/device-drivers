@@ -739,7 +739,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -750,7 +750,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -761,7 +761,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -772,7 +772,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -783,7 +783,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1671,7 +1671,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1682,7 +1682,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1693,7 +1693,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1704,7 +1704,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_pv"
-            version: "1.3.0"
+            version: "1.3.1"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1726,7 +1726,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.2.0"
+            version: "2.2.1"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
