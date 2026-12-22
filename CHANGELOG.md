@@ -38,9 +38,14 @@ run on hardware.
 
 The import and export counters at 0x5000 and 0x5004 are U64 in 0.01 kWh. The
 driver decoded only the first two registers, the high half, which stays 0 below
-42.9 GWh, so every counter went out as 0 Wh. It now decodes all four. The word
-order, high word first, follows the driver's own register notes; it is not
-checked against ABB's manual or on a meter.
+42.9 GWh, so every counter went out as 0 Wh. It now decodes all four, high word
+first, as ABB's B23/B24 manual has them.
+
+The manual also says that a quantity the meter does not have reads FFFF in
+every register, or 7FFFFFFF if it is signed. The driver sent those as numbers:
+an import-only meter exported 4.3e10 Wh, and a phase that is not wired carried
+43 million ampere, a current FTW guards the fuse by. They are now left out.
+Covered by the Lua harness; not run on a meter.
 
 ### sungrow 1.7.4: no battery power without its direction
 
@@ -55,9 +60,11 @@ next poll that reads 13000 sends the signed power again. A hybrid that refuses
 13000 now sends no battery reading at all.
 
 With `pv_curtail_method = "feed_in"` the driver subtracts what the house and the
-battery take from the PV allowance. On a poll without 13000 it now refuses the
-limit instead of using a wrong figure. Covered by the Lua harness; not run on
-hardware.
+battery take from the PV allowance. When the last poll lacks the battery's
+direction, or grid, PV or battery power, it now refuses the limit. Before, it
+used the figure from the poll before or counted the missing power as 0 W, and
+could let out more than the allowance. Letting go of a limit needs no reading
+and still works. Covered by the Lua harness; not run on hardware.
 
 ### New DRIVER field: `unit_ids`
 

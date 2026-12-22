@@ -15,12 +15,17 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 6065
+size_bytes: 6606
 dkb_id: ""
-sha256: "23ad285c5794f6c851c365fe2849cc2209e25e3ec2b607247dd42e21cda74333"
+sha256: "3087659cc8af85bcd6c08ae9c405385c3596f66488b0f1fca7dc37b9ce6a475f"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Read all four registers of each energy counter; the high two alone sent every counter as 0 Wh."
+changelog: "Read all four registers of each energy counter; the high two alone sent every counter as 0 Wh. Leave out what the meter marks as missing."
+upstream_docs:
+  - url: "https://library.e.abb.com/public/6d7783fdb45ace75c1257c3f00474022/B23_B24_User_Manual.pdf.pdf"
+    title: "ABB B23/B24 User Manual, 2CMC485003M0201 rev. A"
+    kind: register_map
+    url_stability: stable
