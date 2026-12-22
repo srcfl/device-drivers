@@ -217,6 +217,26 @@ scenarios["wrong-key"] = function()
     end
 end
 
+-- HDLC does not escape its flag, so a data byte of 0x7E ends the frame early.
+-- A value cut off there must be left out, not read with zeros for the rest.
+scenarios["flag-byte-in-data"] = function()
+    local import_w, export_w = obis(1, 7, 0, 0), obis(2, 7, 0, 5000)
+    for _, id in ipairs(DLMS) do
+        -- 4734 W is 0x127E.
+        local e = run(id, DLMS_CONFIG[id], { list({ import_w, obis(2, 7, 0, 4734) }) })
+        check(#e == 0, id .. ": exporting 4734 W, read " .. tostring(e[1] and e[1].W))
+
+        e = run(id, DLMS_CONFIG[id], { list({ import_w, export_w, obis(1, 8, 0, 0x7E1234) }) })
+        check(#e == 1 and e[1].W == -5000, id .. ": the power before the cut was lost")
+        check(e[1].total_import_Wh == nil,
+            id .. ": cut-off counter read " .. tostring(e[1].total_import_Wh))
+
+        local id_item = "\x09\x06\x00\x00\x60\x01\x00\xFF" .. "\x09\x06\x01\x02\x03\x7E\x05\x06"
+        run(id, DLMS_CONFIG[id], { list({ import_w, export_w, id_item }) })
+        check(host._sn == nil, id .. ": cut-off serial number " .. tostring(host._sn))
+    end
+end
+
 local name = arg[1]
 check(scenarios[name], "unknown scenario " .. tostring(name))
 scenarios[name]()

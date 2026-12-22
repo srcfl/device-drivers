@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize("scenario", [
     "short-list", "no-counters", "dsmr", "binary-not-dsmr", "gcm", "wrong-key",
+    "flag-byte-in-data",
 ])
 def test_p1_frames(scenario):
     result = subprocess.run(

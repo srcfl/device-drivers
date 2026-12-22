@@ -22,9 +22,9 @@ tested_devices:
     notes: "2400 baud, 8E1, HDLC/DLMS/COSEM"
     min_driver_version: "2.0.0"
 min_host_version: "2.0.0"
-size_bytes: 9048
+size_bytes: 9616
 dkb_id: "p1_hdlc"
-sha256: "5c39b6f7702537010ce942813b28881201a3e8228d1b8e0f82591dd986b6f8da"
+sha256: "c0a06e70ce37e067cc54edab747fb60a0e089543456d53470673abb179e8f80c"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""

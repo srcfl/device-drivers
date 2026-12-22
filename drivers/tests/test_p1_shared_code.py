@@ -19,6 +19,7 @@ SHARED = {
     "i16be": DLMS,
     "DLMS_OBIS": DLMS,
     "parse_hdlc_frame": DLMS,
+    "COSEM_SIZE": DLMS,
     "decode_cosem": DLMS,
     "parse_dlms_apdu": DLMS,
     "decrypt_gcm": ("p1_meter", "p1_encrypted"),

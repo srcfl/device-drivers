@@ -175,10 +175,21 @@ end
 -- COSEM type decoder
 ----------------------------------------------------------------------------
 
+-- Bytes that follow the tag of each fixed-length type.
+local COSEM_SIZE = {
+    [0x05] = 4, [0x06] = 4, [0x0F] = 1, [0x10] = 2,
+    [0x11] = 1, [0x12] = 2, [0x16] = 1, [0x19] = 12,
+}
+
+-- A value that runs past the end of the data is nil. HDLC does not escape its
+-- 0x7E flag, so a frame is cut at a data byte that holds 0x7E, and byte()
+-- reads 0 past the end: an export of 4734 W (0x127E) read as 0 W.
 local function decode_cosem(data, pos)
-    if pos > string.len(data) then return nil, pos end
+    local dlen = string.len(data)
+    if pos > dlen then return nil, pos end
     local tag = byte(data, pos)
     pos = pos + 1
+    if pos + (COSEM_SIZE[tag] or 0) - 1 > dlen then return nil, dlen + 1 end
 
     if tag == 0x00 then return nil, pos
     elseif tag == 0x01 or tag == 0x02 then
@@ -191,6 +202,7 @@ local function decode_cosem(data, pos)
     elseif tag == 0x06 then return u32be(data, pos), pos + 4
     elseif tag == 0x09 or tag == 0x0A then
         local slen = byte(data, pos); pos = pos + 1
+        if pos + slen - 1 > dlen then return nil, dlen + 1 end
         return string.sub(data, pos, pos + slen - 1), pos + slen
     elseif tag == 0x0F then
         local v = byte(data, pos); if v >= 128 then v = v - 256 end

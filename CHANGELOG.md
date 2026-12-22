@@ -18,6 +18,11 @@ without export power (import-only meters) still reads as 0 W export.
 
 On HAN frames a tariff counter (1.8.1 and up) no longer replaces the total.
 
+HDLC does not escape its 0x7E flag, so a data byte of 0x7E ends a frame early.
+The value it cut off was read with zeros for the missing bytes: a house
+exporting 4734 W (0x127E) read 0 W. Such a value is now left out, and without
+both powers the frame is skipped.
+
 `p1_meter` settled on DSMR when binary HDLC data held the bytes '/', '!' and a
 newline in that order, and then never read HDLC again until a restart. It now
 leaves a buffer with an HDLC flag to the HDLC parser, and settles on a protocol
