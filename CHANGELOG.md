@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-### etrel 1.1.3: the largest float is not a reading
+### etrel 1.1.4: the largest float is not a reading
 
 The same fault as in ferroamp_modbus 2.2.4. Charging power or session energy
 that held float32's largest value went out as 3.4e41 W or Wh in FTW, and a phase

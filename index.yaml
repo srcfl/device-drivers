@@ -236,7 +236,7 @@ drivers:
     size_bytes: 17208
     sha256: "5f6dfe45548b3bc05424802a4a0e0a6184fca9a3b46290a6fed7dfe02372c7e2"
   - name: "etrel"
-    version: "1.1.3"
+    version: "1.1.4"
     tier: community
     protocol: modbus
     connectivity: local
@@ -244,7 +244,7 @@ drivers:
     ders: [ev]
     control: true
     size_bytes: 23659
-    sha256: "9566068ee3247e55bd7a9498c6174c2eca8e910435a0dbecdb8d2bf05ebcfe9f"
+    sha256: "af0d033cc3ca5779c35c87fb009843f36cff389155a0f2eb0a03a9c1417cec0f"
   - name: "ferroamp"
     version: "2.3.0"
     tier: core

@@ -1,5 +1,5 @@
 name: "etrel"
-version: "1.1.3"
+version: "1.1.4"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -18,7 +18,7 @@ tested_devices:
 min_host_version: "2.0.0"
 size_bytes: 23659
 dkb_id: ""
-sha256: "9566068ee3247e55bd7a9498c6174c2eca8e910435a0dbecdb8d2bf05ebcfe9f"
+sha256: "af0d033cc3ca5779c35c87fb009843f36cff389155a0f2eb0a03a9c1417cec0f"
 signature: ""
 
 bytecode_sha256: ""

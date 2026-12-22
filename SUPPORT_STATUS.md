@@ -54,8 +54,8 @@ Catalog source is not proof that a target can install or run a driver.
 | enphase | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | esphome_dsmr | 1.0.8 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | esphome_dsmr | 1.0.8 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| etrel | 1.1.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| etrel | 1.1.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| etrel | 1.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| etrel | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ferroamp | 2.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | ferroamp | 2.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | ferroamp_dc2_v2x | 2.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
