@@ -449,8 +449,8 @@ drivers:
     connectivity: local
     ders: [pv, battery]
     control: false
-    size_bytes: 17470
-    sha256: "93cc61d9a34b70582142220102cce96d425ae26a4cf97416f6b1833ac4d02e8b"
+    size_bytes: 17476
+    sha256: "2e7baab277b734556792bd7112976f33202196b43572d20f58987975a51ecb7f"
   - name: "kstar"
     version: "1.3.2"
     tier: community
@@ -731,8 +731,8 @@ drivers:
     connectivity: local
     ders: [meter, pv]
     control: true
-    size_bytes: 26855
-    sha256: "9f7bd66d7427b85f5f51a8bf9f609d4e29bf0dcab58cb24daaf31a6b42f43b82"
+    size_bytes: 26983
+    sha256: "ced297da7bb2cb33056d76fe0f28a1870a80efb2b9cd733e3dc181a931913c8f"
   - name: "solaredge_legacy"
     version: "0.3.5"
     tier: core

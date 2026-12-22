@@ -150,10 +150,10 @@ local function read_u32_be(addr)
     return nil
 end
 
--- A value times its scale factor, or nil when either did not answer or the
--- factor is -32768, SunSpec's "not implemented".
+-- A value times its scale factor, or nil when either did not answer or is
+-- -32768, SunSpec's "not implemented".
 local function scaled(raw, sf)
-    if raw == nil or sf == nil or sf == -32768 then return nil end
+    if raw == nil or raw == -32768 or sf == nil or sf == -32768 then return nil end
     return apply_sf(raw, sf)
 end
 

@@ -41,9 +41,9 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 17470
+size_bytes: 17476
 dkb_id: ""
-sha256: "93cc61d9a34b70582142220102cce96d425ae26a4cf97416f6b1833ac4d02e8b"
+sha256: "2e7baab277b734556792bd7112976f33202196b43572d20f58987975a51ecb7f"
 signature: ""
 
 bytecode_sha256: ""

@@ -133,3 +133,10 @@ def test_kostal_not_implemented_scale_factor_is_left_out() -> None:
     out = run(registers={40256: 0x8000})
     assert "pv.mppt1_v" not in out
     assert float(out["pv.mppt1_a"]) == pytest.approx(5.12)
+
+
+def test_kostal_power_not_implemented_is_no_consumption() -> None:
+    # 0x8000 decodes to -32768, which went out as a solar plant drawing 32 kW.
+    out = run(registers={40083: 0x8000})
+    assert out["pv.count"] == "0"
+    assert float(out["battery.w"]) == 300

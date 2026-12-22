@@ -90,7 +90,7 @@ end
 def test_solaredge_picks_the_inverter_up_again() -> None:
     result = subprocess.run(
         [str(LUA), "drivers/tests/lua_harness/test_wakes_after_silence.lua",
-         "drivers/lua/solaredge.lua"],
+         "drivers/lua/solaredge.lua", "drivers/tests/solaredge_wakes_fixture.lua"],
         capture_output=True, text=True, cwd=ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "ok" in result.stdout
@@ -263,3 +263,57 @@ report("p")
 ''', counters | {addr: 0xFFFF, addr + 1: 0xFFFF})
     assert f"p.meter.{missing}" not in out
     assert float(out[f"p.meter.{kept}"]) == 65536
+
+
+def test_solaredge_power_not_implemented_is_no_consumption() -> None:
+    # 0x8000 decodes to -32768, which went out as a solar plant drawing 32 kW.
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''', {40083: 0x8000, 40103: 0x8000})
+    assert out["p.pv.count"] == "0"
+    assert "p.metric.inverter_temp_c" not in out
+    assert float(out["p.meter.w"]) == pytest.approx(-1200.0)
+
+
+@pytest.mark.parametrize("factor", [0x8000, 0x536F])
+def test_solaredge_value_with_no_real_scale_factor_is_left_out(factor: int) -> None:
+    # Sent unscaled, 3150.0 W read as 31500 W and 1200.0 W as 12000 W.
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''', {40084: factor, 40210: factor})
+    assert out["p.pv.count"] == "0"
+    assert out["p.meter.count"] == "0"
+
+
+def test_solaredge_zero_needs_no_scale_factor() -> None:
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''', {40083: 0, 40084: 0x8000})
+    assert float(out["p.pv.w"]) == 0
+
+
+def test_solaredge_meter_name_is_no_string_reading() -> None:
+    # With a meter and no MPPT model, the meter's common block starts at 40121:
+    # its maker's name covers the MPPT factors and its model name the strings.
+    def text(addr: int, value: str) -> dict[int, int]:
+        raw = value.encode().ljust(32, b"\0")
+        return {addr + i: raw[2 * i] * 256 + raw[2 * i + 1] for i in range(16)}
+
+    out = run('''
+driver_init({})
+poll(1)
+report("p")
+''', {40121: 1, 40122: 65} | text(40123, "WattNode") | text(40139, "WND-3Y-400-MB")
+    | {40160: 0x3431, 40161: 0x3233})
+    for string in ("mppt1", "mppt2"):
+        for unit in ("a", "v"):
+            assert f"p.pv.{string}_{unit}" not in out
+            assert f"p.metric.pv_{string}_{unit}" not in out
+    assert float(out["p.pv.w"]) == pytest.approx(-3150.0)
+    assert float(out["p.meter.w"]) == pytest.approx(-1200.0)

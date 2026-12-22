@@ -139,22 +139,13 @@ local POW10 = {
     [1] = 10, [2] = 100, [3] = 1000, [4] = 10000, [5] = 100000, [6] = 1e6,
 }
 
--- SunSpec scale factors use 0x8000 (= -32768 after i16 decode) as a
--- "not implemented" sentinel. Treat that, and any out-of-range sf, as 0
--- (i.e. don't scale) — better to report a raw register than NaN out.
-local function pow10(sf)
-    if sf == -32768 then return 1 end
-    local p = POW10[sf]
-    if p ~= nil then return p end
-    return 1
-end
-
 -- Apply a SunSpec scale factor inline:  value * 10^sf.
 -- value may be any lua number (already decoded i16/u16/u32/i32). nil when
--- either did not answer.
+-- either is missing, but 0 is 0 on any scale.
 local function scale(value, sf)
-    if value == nil or sf == nil then return nil end
-    return value * pow10(sf)
+    if value == nil or value == 0 then return value end
+    if sf == nil then return nil end
+    return value * POW10[sf]
 end
 
 -- A register the inverter never answers costs a failed read on every poll for
@@ -237,12 +228,13 @@ end
 
 -- Read a single register and return it as an i16 (signed) scale factor, or
 -- nil when the read fails.
+-- A register that holds no scale factor counts as missing, so its values are
+-- left out. SunSpec writes 0x8000 for "none", and with a meter's common block
+-- at 40121 the MPPT factors' addresses hold the meter maker's name.
 local function read_sf(addr)
     local regs = probe_read(addr, 1, "input")
-    if regs then
-        return host.decode_i16(regs[1])
-    end
-    return nil
+    local sf = regs and host.decode_i16(regs[1])
+    return POW10[sf] and sf or nil
 end
 
 -- Every SunSpec scale factor we need, in read order. A factor is kept once
@@ -414,15 +406,20 @@ local function negate(v)
     return -v
 end
 
--- A meter leaves what it does not measure as 0x8000, or as all ones in an
--- energy counter. A single-phase meter does so for L2 and L3, and FTW guards
--- the fuse by these phase currents.
-local function meter_i16(raw, sf)
+-- SunSpec leaves what is not measured as 0x8000 in a signed register, and as
+-- all ones in an unsigned one or an energy counter. A single-phase meter does
+-- so for L2 and L3, and FTW guards the fuse by these phase currents.
+local function measured_i16(raw, sf)
     if raw == 0x8000 then return nil end
     return scale(host.decode_i16(raw), sf)
 end
 
-local function meter_u32(hi, lo, sf)
+local function measured_u16(raw, sf)
+    if raw == 0xFFFF then return nil end
+    return scale(raw, sf)
+end
+
+local function measured_u32(hi, lo, sf)
     if hi == 0xFFFF and lo == 0xFFFF then return nil end
     return scale(host.decode_u32_be(hi, lo), sf)
 end
@@ -450,35 +447,35 @@ local function poll_inverter()
 
     -- AC power: 40083, I16
     local acw_regs = probe_read(40083, 1, "input")
-    local ac_w = acw_regs and scale(host.decode_i16(acw_regs[1]), sf.ac_power) or nil
+    local ac_w = acw_regs and measured_i16(acw_regs[1], sf.ac_power) or nil
 
     -- Frequency: 40085, U16
     local hz_regs = probe_read(40085, 1, "input")
-    local hz = hz_regs and scale(hz_regs[1], sf.hz) or nil
+    local hz = hz_regs and measured_u16(hz_regs[1], sf.hz) or nil
 
     -- Lifetime energy: 40093-40094, U32 BE (Wh once scaled)
     local le_regs = probe_read(40093, 2, "input")
     local lifetime_wh = le_regs
-        and scale(host.decode_u32_be(le_regs[1], le_regs[2]), sf.energy) or nil
+        and measured_u32(le_regs[1], le_regs[2], sf.energy) or nil
 
     -- Heat-sink temperature: 40103, I16
     local temp_regs = probe_read(40103, 1, "input")
-    local temp_c = temp_regs and scale(host.decode_i16(temp_regs[1]), sf.temp) or nil
+    local temp_c = temp_regs and measured_i16(temp_regs[1], sf.temp) or nil
 
     -- MPPT1 A/V: 40140-40141, U16 each
     local m1_regs = probe_read(40140, 2, "input")
     local mppt1_a, mppt1_v = nil, nil
     if m1_regs then
-        mppt1_a = scale(m1_regs[1], sf.mppt_a)
-        mppt1_v = scale(m1_regs[2], sf.mppt_v)
+        mppt1_a = measured_u16(m1_regs[1], sf.mppt_a)
+        mppt1_v = measured_u16(m1_regs[2], sf.mppt_v)
     end
 
     -- MPPT2 A/V: 40160-40161, U16 each
     local m2_regs = probe_read(40160, 2, "input")
     local mppt2_a, mppt2_v = nil, nil
     if m2_regs then
-        mppt2_a = scale(m2_regs[1], sf.mppt_a)
-        mppt2_v = scale(m2_regs[2], sf.mppt_v)
+        mppt2_a = measured_u16(m2_regs[1], sf.mppt_a)
+        mppt2_v = measured_u16(m2_regs[2], sf.mppt_v)
     end
 
     -- Emit PV (site convention: generation is negative W)
@@ -509,42 +506,42 @@ local function poll_meter(hz)
 
     -- Total W: 40206, I16
     local mw_regs = probe_read(40206, 1, "input")
-    local meter_w = mw_regs and meter_i16(mw_regs[1], sf.meter_w) or nil
+    local meter_w = mw_regs and measured_i16(mw_regs[1], sf.meter_w) or nil
 
     -- Per-phase current: 40191-40193, I16 each
     local la_regs = probe_read(40191, 3, "input")
     local l1_a, l2_a, l3_a = nil, nil, nil
     if la_regs then
-        l1_a = meter_i16(la_regs[1], sf.meter_a)
-        l2_a = meter_i16(la_regs[2], sf.meter_a)
-        l3_a = meter_i16(la_regs[3], sf.meter_a)
+        l1_a = measured_i16(la_regs[1], sf.meter_a)
+        l2_a = measured_i16(la_regs[2], sf.meter_a)
+        l3_a = measured_i16(la_regs[3], sf.meter_a)
     end
 
     -- Per-phase voltage: 40196-40198, I16 each
     local lv_regs = probe_read(40196, 3, "input")
     local l1_v, l2_v, l3_v = nil, nil, nil
     if lv_regs then
-        l1_v = meter_i16(lv_regs[1], sf.meter_v)
-        l2_v = meter_i16(lv_regs[2], sf.meter_v)
-        l3_v = meter_i16(lv_regs[3], sf.meter_v)
+        l1_v = measured_i16(lv_regs[1], sf.meter_v)
+        l2_v = measured_i16(lv_regs[2], sf.meter_v)
+        l3_v = measured_i16(lv_regs[3], sf.meter_v)
     end
 
     -- Per-phase power: 40207-40209, I16 each
     local lw_regs = probe_read(40207, 3, "input")
     local l1_w, l2_w, l3_w = nil, nil, nil
     if lw_regs then
-        l1_w = meter_i16(lw_regs[1], sf.meter_w)
-        l2_w = meter_i16(lw_regs[2], sf.meter_w)
-        l3_w = meter_i16(lw_regs[3], sf.meter_w)
+        l1_w = measured_i16(lw_regs[1], sf.meter_w)
+        l2_w = measured_i16(lw_regs[2], sf.meter_w)
+        l3_w = measured_i16(lw_regs[3], sf.meter_w)
     end
 
     -- Export / import energy: 40226-40227 / 40234-40235, U32 BE
     local exp_regs = probe_read(40226, 2, "input")
     local export_wh = exp_regs
-        and meter_u32(exp_regs[1], exp_regs[2], sf.meter_energy) or nil
+        and measured_u32(exp_regs[1], exp_regs[2], sf.meter_energy) or nil
     local imp_regs = probe_read(40234, 2, "input")
     local import_wh = imp_regs
-        and meter_u32(imp_regs[1], imp_regs[2], sf.meter_energy) or nil
+        and measured_u32(imp_regs[1], imp_regs[2], sf.meter_energy) or nil
 
     -- SolarEdge meter reports with sign inverted vs site convention.
     -- Site: + = into site (import). SolarEdge: + = out (export).

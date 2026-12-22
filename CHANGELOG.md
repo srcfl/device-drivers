@@ -18,6 +18,9 @@ cannot be right. To send a meter again the driver needs the address and the
 sign of the total power of a KOSTAL Smart Energy Meter, from KOSTAL's register
 table, and one comparison with a real meter.
 
+An AC power the inverter marks as not measured (0x8000) is left out. It went
+out as solar drawing 32 kW.
+
 Covered by the Lua harness; not tried on hardware.
 
 ### solaredge 2.3.0: grid power comes from the meter
@@ -37,7 +40,13 @@ shows no meter for such an inverter, where it showed a wrong one before.
 
 A single-phase meter marks L2 and L3 as not measured. The driver read the mark
 as a number and sent up to 32768 A of import on phases the home does not have.
-It now leaves out every meter value marked that way, the energy counters too.
+It now leaves out every value marked that way, the inverter's own and the
+energy counters too.
+
+A register that holds no scale factor counted as factor 1, so its value went
+out unscaled. With a meter, the addresses of the string factors hold the meter
+maker's name, and text went out as string voltage and current. A value without
+a scale factor is now left out; 0 stays 0.
 
 An owner who uses this driver as site meter will see a different grid power.
 
