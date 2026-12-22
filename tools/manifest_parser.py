@@ -265,3 +265,129 @@ def setup_hint(source: str) -> tuple[str, str]:
     if not hint.endswith("."):
         return "", "setup_hint is one sentence and ends with a full stop"
     return hint, ""
+
+
+# A driver may name the TCP ports its device answers on: `ports` in its DRIVER
+# table, as in `ports = { 502, 6607 },`. When FTW looks for devices it asks a
+# driver about an open port only when the port is one of these, so a Huawei
+# on 6607 is not read by the SolarEdge drivers. A driver that names
+# none is asked about the port it is set up with, connection_defaults.port,
+# or 502.
+#
+# It may also name the Modbus Unit IDs the device may answer on: `unit_ids`,
+# as in `unit_ids = { 1, 3 },`. The look asks the driver on each, and sets the
+# device up on the one where it answered: an SMA is on 3 from the factory and
+# on 1 where an installer put it. A driver that names none is asked on the
+# Unit ID it is set up with, connection_defaults.unit_id, or 1.
+#
+# The signed channel copies both lists into the header Core reads; Core reads
+# a bundled copy's DRIVER table with a pattern anchored at the start of a
+# line (go/internal/drivers/catalog.go, pickInts). So a list is one table of
+# whole numbers on one line of its own, at the top of the DRIVER table, and
+# these checks read it the way Core does.
+DISCOVERY_PORTS_AT_MOST = 8
+DISCOVERY_UNIT_IDS_AT_MOST = 8
+_LIST_VALUE_RE = re.compile(r"\s*\{([^{}]*)\}\s*,?\s*(?:--.*)?")
+
+
+def _without_lua_comments(text: str) -> str:
+    """Lua source with each line comment blanked, so a word in a comment is
+    not taken for a field. Strings keep their text."""
+    out = []
+    for line in text.split("\n"):
+        quote = ""
+        for i, char in enumerate(line):
+            if quote:
+                if char == quote and line[i - 1] != "\\":
+                    quote = ""
+            elif char in "\"'":
+                quote = char
+            elif line.startswith("--", i):
+                line = line[:i]
+                break
+        out.append(line)
+    return "\n".join(out)
+
+
+def _whole_number_list(source: str, field: str, *, lowest: int, highest: int,
+                       at_most: int, example: str, one: str, many: str,
+                       default_key: str) -> tuple[list[int], str]:
+    """A DRIVER table's list of whole numbers and why it is invalid.
+
+    field is the list's name, example a valid declaration, one and many what
+    a number in it is called, and default_key the key in connection_defaults
+    whose value the list must hold.
+    """
+    name = re.escape(field)
+    blocks = _DRIVER_BLOCK_RE.findall(source)
+    if not blocks:
+        if re.search(rf"^[ \t]*{name}\s*=", source, re.M):
+            return [], f"{field} must sit in a DRIVER table"
+        return [], ""
+    block = _without_lua_comments(blocks[-1])
+    line_re = re.compile(rf"^[ \t]*{name}\s*=(.*)$", re.M)
+    lines = line_re.findall(block)
+    if len(lines) != len(re.findall(rf"(?<![A-Za-z0-9_]){name}\s*=(?!=)", block)):
+        return [], (f"{field} must be on a line of its own in the DRIVER table, "
+                    "not inside connection_defaults or another table")
+    if not lines:
+        return [], ""
+    if len(lines) > 1:
+        return [], f"DRIVER declares {field} more than once"
+    start = line_re.search(block).start()
+    if block.count("{", 0, start) != block.count("}", 0, start):
+        return [], (f"{field} must sit at the top of the DRIVER table, "
+                    "not inside connection_defaults or another table")
+    match = _LIST_VALUE_RE.fullmatch(lines[0])
+    if not match:
+        return [], (f"{field} must be one table of whole numbers on one line, "
+                    f"as in {example}")
+    items = [item.strip() for item in match.group(1).split(",")]
+    if items and items[-1] == "":
+        items.pop()
+    if not items:
+        return [], f"{field} is empty: omit it, or name the {many} the device answers on"
+    numbers: list[int] = []
+    for item in items:
+        if not re.fullmatch(r"\d{1,5}", item):
+            return [], (f"{field} holds {item!r}; a {one} is a whole number, "
+                        f"as in {example}")
+        number = int(item)
+        if not lowest <= number <= highest:
+            return [], f"{field} holds {number}; a {one} is {lowest} to {highest}"
+        if number in numbers:
+            return [], f"{field} names {number} more than once"
+        numbers.append(number)
+    if len(numbers) > at_most:
+        return [], f"{field} names {len(numbers)} {many}; keep it to {at_most}"
+    default = re.search(
+        rf"^[ \t]*connection_defaults\s*=\s*\{{[^{{}}]*?(?<![A-Za-z0-9_]){re.escape(default_key)}\s*=\s*(\d+)",
+        block, re.M)
+    if default and int(default.group(1)) not in numbers:
+        return [], (f"{field} leaves out {default.group(1)}, the {one} in "
+                    "connection_defaults that the driver is set up with")
+    return numbers, ""
+
+
+def discovery_ports(source: str) -> tuple[list[int], str]:
+    """The DRIVER table's ports and why they are invalid.
+
+    Returns ([], "") when the driver names none, (ports, "") when it names a
+    valid list, and ([], reason) when the declaration is wrong.
+    """
+    return _whole_number_list(
+        source, "ports", lowest=1, highest=65535, at_most=DISCOVERY_PORTS_AT_MOST,
+        example="ports = { 502, 6607 },", one="port", many="ports",
+        default_key="port")
+
+
+def discovery_unit_ids(source: str) -> tuple[list[int], str]:
+    """The DRIVER table's unit_ids and why they are invalid.
+
+    Returns ([], "") when the driver names none, (unit_ids, "") when it names
+    a valid list, and ([], reason) when the declaration is wrong.
+    """
+    return _whole_number_list(
+        source, "unit_ids", lowest=1, highest=255, at_most=DISCOVERY_UNIT_IDS_AT_MOST,
+        example="unit_ids = { 1, 3 },", one="Unit ID", many="Unit IDs",
+        default_key="unit_id")

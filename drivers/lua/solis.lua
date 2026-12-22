@@ -57,7 +57,7 @@ DRIVER = {
   id           = "solis",
   name         = "Solis hybrid inverter",
   manufacturer = "Ginlong Solis",
-  version      = "2.2.2",
+  version      = "2.3.0",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   description  = "Solis S5/S6 hybrid inverters via Modbus TCP.",
@@ -250,6 +250,53 @@ local function try_read_sn()
         host.log("info", "Solis: SN=" .. sn)
         sn_read = true
     end
+end
+
+----------------------------------------------------------------------------
+-- Discovery (driver_fingerprint, read-only)
+--
+-- FTW asks this when a scan finds an open Modbus port. Without the hook a
+-- Solis hybrid on port 502 stayed "something FTW does not know yet".
+--
+-- The serial (33004-33019, ASCII) says the device keeps Solis's 33000 map;
+-- the battery block says it is a hybrid: 33133 is battery voltage in
+-- 0.1 V and 33139 its state of charge. A string inverter or another
+-- device that happens to return text at 33004 has no pack there, so it
+-- stays unknown rather than offered this driver. A hybrid with no
+-- battery fitted also stays unknown; the owner adds it by hand.
+----------------------------------------------------------------------------
+
+local function fingerprint_read(addr, count)
+    local ok, regs = pcall(host.modbus_read, addr, count, "input")
+    if ok and complete(regs, count) then return regs end
+    return nil
+end
+
+function driver_fingerprint()
+    local sn_regs = fingerprint_read(33004, 16)
+    if sn_regs == nil then return nil end
+    local sn = ""
+    for i = 1, 16 do
+        local hi = math.floor(sn_regs[i] / 256)
+        local lo = sn_regs[i] % 256
+        if hi > 32 and hi < 127 then sn = sn .. string.char(hi) end
+        if lo > 32 and lo < 127 then sn = sn .. string.char(lo) end
+    end
+    sn = string.upper(sn)
+    if #sn < 10 or #sn > 20 or sn:find("[^0-9A-Z]") then return nil end
+
+    local bat = fingerprint_read(33133, 7)
+    if bat == nil then return nil end
+    local volts_tenths, soc = bat[1], bat[7]
+    local pack = (volts_tenths >= 200 and volts_tenths <= 8000)
+        or (soc >= 1 and soc <= 100)
+    if not pack then return nil end
+
+    return true, {
+        make = "Ginlong Solis",
+        serial = sn,
+        confidence = 0.9,
+    }
 end
 
 ----------------------------------------------------------------------------
