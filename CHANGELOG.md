@@ -26,17 +26,24 @@ a later one holds, so three refusals, which fit in under a second of bus
 trouble, kept the battery out of reach until FTW restarted.
 
 The counter is gone. A refused revert is now written again at most once a
-minute until it holds, and a command re-arms it at once. Covered by the Lua
-harness; not run on hardware.
+minute until it holds, and a command re-arms it at once. A revert lost on the
+link goes out again on the next call, so it lands as soon as the device
+answers.
+
+deye-svk stopped its safe revert at the first refusal, so a refused setpoint
+left remote mode and grid charging as they were. It now tries every write of
+the revert and answers false if any is refused. Covered by the Lua harness;
+not run on hardware.
 
 ### solaredge 2.2.2, solaredge_legacy 0.3.6, solaredge_pv 1.3.2: a refused release is reported
 
 When the stand-down could not lift a curtailment, the drivers logged it and
 returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
 so the inverter kept the cap until a new command came. The stand-down now
-returns false until the release holds, and tries the write again at most once
-a minute. A curtailment that failed counts too: the write may still have
-reached the inverter.
+returns false until the release holds. A release the inverter refuses is tried
+again at most once a minute; one lost on the link goes out again on the next
+call. A curtailment that failed counts too: the write may still have reached
+the inverter.
 
 The release still runs at every start, so a cap left by an FTW that stopped
 mid-curtail is lifted. An inverter that refuses the APC registers, with
@@ -48,9 +55,10 @@ of one on every call. Covered by the Lua harness; not run on hardware.
 When the stand-down could not lift a curtailment, the driver logged it and
 returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
 so the inverter kept the cap until a new command came. The stand-down now
-returns false until the release holds, and tries the write again at most once
-a minute. A curtailment that failed counts too: the write may still have
-reached the inverter. Covered by the Lua harness; not run on hardware.
+returns false until the release holds. A release the inverter refuses is tried
+again at most once a minute; one lost on the link goes out again on the next
+call. A curtailment that failed counts too: the write may still have reached
+the inverter. Covered by the Lua harness; not run on hardware.
 
 ### solinteg 1.2.2: a refused write is reported
 
@@ -62,8 +70,9 @@ while the inverter stayed in EMS battery control.
 Each command now checks every write, stops at the first refusal and returns
 false. Once FTW has commanded the inverter in this run, a refused stand-down
 returns false and is tried again at most once a minute. An inverter FTW never
-commanded reports held, and its stand-down is no longer rewritten on every
-call. Covered by the Lua harness; not run on hardware.
+commanded that refuses it reports held, and its stand-down is no longer
+rewritten on every call. A stand-down lost on the link is false and goes out
+again on the next call. Covered by the Lua harness; not run on hardware.
 
 ### sigenergy 1.2.2: a refused write is reported
 
@@ -75,8 +84,9 @@ while the inverter still followed the last forced mode.
 Each command now checks every write, stops at the first refusal and returns
 false. Once FTW has commanded the inverter in this run, a refused stand-down
 returns false and is tried again at most once a minute. An inverter FTW never
-commanded reports held, and its stand-down is no longer rewritten on every
-call. Covered by the Lua harness; not run on hardware.
+commanded that refuses it reports held, and its stand-down is no longer
+rewritten on every call. A stand-down lost on the link is false and goes out
+again on the next call. Covered by the Lua harness; not run on hardware.
 
 ### atmoce 1.1.3: a refused write is reported
 
@@ -87,10 +97,12 @@ battery was still forced.
 
 Each command now checks every write, stops at the first refusal and returns
 false. The stand-down tries both its writes, so a refused exit from forced mode
-does not leave remote control on. Once FTW has commanded the gateway in this run, a refused stand-down
-returns false and is tried again at most once a minute. A gateway FTW never
-commanded reports held, and its stand-down is no longer rewritten on every
-call. Covered by the Lua harness; not run on hardware.
+does not leave remote control on. Once FTW has commanded the gateway in this
+run, a refused stand-down returns false and is tried again at most once a
+minute. A gateway FTW never commanded that refuses it reports held, and its
+stand-down is no longer rewritten on every call. A stand-down lost on the link
+is false and goes out again on the next call. Covered by the Lua harness; not
+run on hardware.
 
 ### New DRIVER field: `unit_ids`
 

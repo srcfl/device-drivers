@@ -15,9 +15,9 @@ tested_devices:
     notes: "Base SvK driver; slew variants derive from it."
     min_driver_version: "0.2.2"
 min_host_version: "2.0.0"
-size_bytes: 28063
+size_bytes: 29177
 dkb_id: "50-125k-svk"
-sha256: "073afe237a0f8df171384657d90079ec4f9400d7eaa61f934bc32c5d2fbba65c"
+sha256: "135fc50139633c95808bc07883c77b19697d6bac037a07582cbcc9bccf20d527"
 signature: ""
 
 bytecode_sha256: ""

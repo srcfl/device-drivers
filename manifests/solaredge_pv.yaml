@@ -15,9 +15,9 @@ tested_devices:
     notes: "SolarEdge HD-Wave / StorEdge PV-only via Modbus TCP (SunSpec) with PV active-power-limit curtail."
     min_driver_version: "1.1.0"
 min_host_version: "2.0.0"
-size_bytes: 18415
+size_bytes: 19597
 dkb_id: "solaredge_pv"
-sha256: "83faccbba48877bdf84e5edf1c1469d909a53c6b8f8bc1eff7ce52744d1e85cd"
+sha256: "58253a7dda08cc600b7af296a958e6c49deddb89be6fe4b7316458cbff8455ca"
 signature: ""
 
 bytecode_sha256: ""

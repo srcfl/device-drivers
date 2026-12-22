@@ -15,9 +15,9 @@ tested_devices:
     notes: "C&I BESS via MG500 EMS Modbus TCP :1502; SvK FCR/FFR test driver on Blixt L1."
     min_driver_version: "0.3.0"
 min_host_version: "2.0.0"
-size_bytes: 93006
+size_bytes: 94123
 dkb_id: "konja-261-svk"
-sha256: "0c09c997a9c29fafff874ce7a82f2e2beee5caeea14ec6461c314cdcd911a8d7"
+sha256: "a56fd5ab94fc978a88fe00c38dd7eeb9790718c43962e2ea0cd32a3315ebe055"
 signature: ""
 
 bytecode_sha256: ""

@@ -52,9 +52,9 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 14458
+size_bytes: 15640
 dkb_id: "solinteg"
-sha256: "d3d96340d48e959d39a1ed9beab57bb06b2fd0861e10ae8e2f0c77f41bd1a6c9"
+sha256: "0a577462ff2e9a75beb040384516dd2472d8ef7480b216c0fa7fc317f2598f92"
 signature: ""
 
 bytecode_sha256: ""

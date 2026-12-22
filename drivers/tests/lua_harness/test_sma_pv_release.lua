@@ -2,7 +2,7 @@
 -- stand-down until the release holds, at most one write a minute.
 dofile("drivers/tests/lua_harness/host_mock.lua")
 
-local REFUSED = "modbus transport failure: i/o timeout"
+local REFUSED = "modbus exception function=0x10 code=0x04"
 local SETPOINT = 40915
 
 local function boot()

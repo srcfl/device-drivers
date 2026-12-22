@@ -1,5 +1,5 @@
 -- SVK drivers: a refused safe revert returns false, is written again at most
--- once a minute, and goes through once the link is back.
+-- once a minute, and goes through once the device takes it.
 --
 -- FTW Core blocks every command after a refused default mode until a later
 -- default mode call succeeds, so a driver that stops writing after a few
@@ -8,7 +8,7 @@
 dofile("drivers/tests/lua_harness/host_mock.lua")
 
 local id = assert(arg[1], "usage: test_svk_default_mode_retries.lua <driver id>")
-local REFUSED = "modbus transport failure: i/o timeout"
+local REFUSED = "modbus exception function=0x10 code=0x04"
 
 local function boot()
     host.reset()
@@ -31,8 +31,7 @@ local function writes()
     return n
 end
 
--- Three refusals fit in well under a second of bus trouble. They must not
--- end the retries.
+-- Three refusals fit in well under a second. They must not end the retries.
 boot()
 host._modbus_write_error = REFUSED
 assert(driver_default_mode() == false, id .. ": a refused revert reported held")
@@ -47,7 +46,7 @@ assert(writes() > tries, id .. ": the revert never retried")
 host._modbus_write_error = nil
 later(61000)
 local before = writes()
-assert(driver_default_mode() == true, id .. ": the revert did not hold once the link was back")
+assert(driver_default_mode() == true, id .. ": the revert did not hold once the device took it")
 assert(writes() > before, id .. ": the revert was reported without a write")
 
 -- A command that lands re-arms the revert at once, even within a minute of

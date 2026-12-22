@@ -170,8 +170,8 @@ local sn_read = false
 local release_probed = false
 local release_w = 50000
 local curtail_active = false
--- When driver_default_mode last tried a release, so a refused one is retried
--- at most once a minute.
+-- When the inverter last refused a release in driver_default_mode, so that it
+-- is tried again at most once a minute.
 local RELEASE_RETRY_MS = 60000
 local release_try_ms = nil
 
@@ -483,6 +483,23 @@ end
 --   "init"               → no-op handshake
 ----------------------------------------------------------------------------
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
 -- Write a U32 big-endian watt value to the SMA active-power setpoint
 -- register. Returns nil on success, error string on failure (matches
 -- host capability error convention).
@@ -527,16 +544,17 @@ end
 -- planner, the inverter would sit at the last setpoint indefinitely. Release
 -- it so the inverter returns to autonomous full-power output.
 --
--- Core reads true (or nothing) as "stood down" and stops retrying, so a
--- refused release is false. It is tried again at most once a minute.
+-- Core reads true (or nothing) as "stood down" and stops retrying, so a failed
+-- release is false. One the inverter refused is tried again at most once a
+-- minute; one lost on the link goes out again on the next call.
 function driver_default_mode()
     if not curtail_active then return true end
     local now = host.millis()
     if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then return false end
-    release_try_ms = now
     local err = write_w_setpoint(release_w)
     if err then
         host.log("warn", "SMA_PV default_mode release failed: " .. tostring(err))
+        if device_refused(err) then release_try_ms = now end
         return false
     end
     curtail_active = false

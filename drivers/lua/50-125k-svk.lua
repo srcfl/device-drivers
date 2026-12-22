@@ -101,15 +101,35 @@ local SELF_HEAL_FLOOR_W      = 500
 local SELF_HEAL_RUN_REQUIRED = 2
 local poll_count = 0
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
+-- Set when a write failed on the link rather than at the device.
+local link_failed = false
+
 -- The two hosts report a failed write differently (spec/host-api.md):
 -- Blixt L1 returns true or raises; FTW returns an error string and never
 -- raises. Check both, so a refusal is seen on either host — and in the
 -- test harness, which follows the FTW convention.
 local function host_write_ok(fn, ...)
     local ok, res = pcall(fn, ...)
-    if not ok then return false end
-    if res ~= nil and res ~= true then return false end
-    return true
+    if ok and (res == nil or res == true) then return true end
+    if not device_refused(res) then link_failed = true end
+    return false
 end
 
 -- When driver_default_mode last tried a revert that the device refused, so
@@ -631,15 +651,17 @@ end
 -- driver_default_mode is the one control path a host may call on a
 -- timer (watchdog, lease expiry, shutdown) rather than on a command. FTW
 -- Core blocks every command after a refused revert until a later call
--- here holds, so a refusal is false and the write is tried again at most
--- once a minute. The 44280 arm also reverts on its own 5-minute vendor
--- timeout.
+-- here holds, so a failed one is false. One the device refused is tried
+-- again at most once a minute; one lost on the link goes out again on the
+-- next call, so the revert lands as soon as the device answers. The 44280
+-- arm also reverts on its own 5-minute vendor timeout.
 function driver_default_mode()
     local now = host.millis()
     if revert_try_ms and now - revert_try_ms < REVERT_RETRY_MS then return false end
     host.log("info", "CMD: default_mode → safe revert (slew BYPASSED)")
+    link_failed = false
     local ok = deinit_safe_revert()
-    revert_try_ms = not ok and now or nil
+    revert_try_ms = not ok and not link_failed and now or nil
     return ok
 end
 

@@ -11,9 +11,30 @@ local function decode_u64(w1, w2, w3, w4)
     return ((w1 * 65536 + w2) * 65536 + w3) * 65536 + w4
 end
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
+-- Set when a write failed on the link rather than at the device.
+local link_failed = false
+
 -- FTW returns an error string from a refused write and never raises.
 local function landed(err, addr, val)
     if err == nil or err == "" then return true end
+    if not device_refused(err) then link_failed = true end
     host.log("warn", string.format("ATMOCE: write %d=%d failed: %s", addr, val, tostring(err)))
     return false
 end
@@ -252,10 +273,13 @@ function driver_poll()
 end
 
 -- driver_default_mode is what Core believes: true (or nothing) means stood
--- down, false keeps control blocked and Core retrying. Once FTW has commanded
--- the gateway in this run, a refused stand-down is false. A gateway FTW never
--- commanded has nothing of FTW's to hand back, so a refusal reports held.
--- Either way the stand-down is written at most once a minute.
+-- down, false keeps control blocked and Core retrying.
+--
+-- A stand-down the gateway refuses is written at most once a minute. It is
+-- false once FTW has commanded the gateway in this run; before that there is
+-- nothing of FTW's to hand back, and it reports held. A stand-down lost on the
+-- link is always false and goes out again on the next call: an FTW that
+-- stopped earlier may have left the gateway forced. Core spaces its calls out.
 local STAND_DOWN_RETRY_MS = 60000
 local commanded = false
 local stand_down_try_ms = nil
@@ -300,11 +324,11 @@ function driver_default_mode()
     if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
         return not commanded
     end
+    link_failed = false
+    local held = hand_back()
+    if link_failed then return false end
     stand_down_try_ms = now
-    if hand_back() then
-        commanded = false
-        return true
-    end
+    if held then commanded = false end
     return not commanded
 end
 

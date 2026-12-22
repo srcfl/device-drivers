@@ -107,10 +107,12 @@ local mppt_present = nil
 -- Curtail state — see header comment for the protocol.
 local nominal_w = 0
 local curtail_active = false
--- When driver_default_mode last tried a release, so a refused one is retried
--- at most once a minute.
+-- When the inverter last answered a release in driver_default_mode, so that
+-- it is written at most once a minute.
 local RELEASE_RETRY_MS = 60000
 local release_try_ms = nil
+-- Whether the last write failed on the link rather than at the inverter.
+local link_failed = false
 local REG_APC_ENABLE = 61440  -- 0xF000
 local REG_APC_LIMIT  = 61441  -- 0xF001
 
@@ -400,12 +402,31 @@ end
 -- Control (PV curtail only — PV emission is read-only)
 ----------------------------------------------------------------------------
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
 -- See solaredge.lua write_apc for the FC 0x10 atomic-write rationale.
 local function write_apc(enable, limit_pct)
     local err = host.modbus_write_multi(REG_APC_ENABLE, { enable, limit_pct })
     if err ~= nil and err ~= "" then
+        link_failed = not device_refused(err)
         return false, tostring(err)
     end
+    link_failed = false
     return true, nil
 end
 
@@ -462,13 +483,16 @@ function driver_default_mode()
     -- every start, when an FTW that stopped mid-curtail may have left one.
     -- Core reads true (or nothing) as "stood down" and stops retrying, so a
     -- refused release is false once FTW has tried to set a cap in this run.
-    -- Before that a refusal reports held: the inverter may not have the APC registers.
+    -- Before that a refusal reports held: the inverter may not have the APC
+    -- registers. A release lost on the link is always false and goes out again
+    -- on the next call, because a cap may still be there.
     local now = host.millis()
     if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then
         return not curtail_active
     end
+    if not release_curtail() and link_failed then return false end
     release_try_ms = now
-    return release_curtail() or not curtail_active
+    return not curtail_active
 end
 
 function driver_cleanup()

@@ -15,9 +15,9 @@ tested_devices:
     notes: "Solis 10 kW / 50 kWh BESS test site — FFR + FCR-D validated under Blixt L1."
     min_driver_version: "0.1.11"
 min_host_version: "2.0.0"
-size_bytes: 39784
+size_bytes: 40898
 dkb_id: "50-125k-svk-slew"
-sha256: "1fe524074a5fc5b72c7731693ccae5755c2c77f461002ffd097fa957d0815bf9"
+sha256: "b256d98105f1fc5aa3acda702737af775c94393977f868fdb0ec5fc97a8ed5ab"
 signature: ""
 
 bytecode_sha256: ""

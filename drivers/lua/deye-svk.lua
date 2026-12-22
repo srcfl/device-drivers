@@ -84,15 +84,35 @@ local is_hv = false
 local rated_w = 0                  -- watts, read once from reg 20-21
 local control_initialized = false
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
+-- Set when a write failed on the link rather than at the device.
+local link_failed = false
+
 -- The two hosts report a failed write differently (spec/host-api.md):
 -- Blixt L1 returns true or raises; FTW returns an error string and never
 -- raises. Check both, so a refusal is seen on either host — and in the
 -- test harness, which follows the FTW convention.
 local function host_write_ok(fn, ...)
     local ok, res = pcall(fn, ...)
-    if not ok then return false end
-    if res ~= nil and res ~= true then return false end
-    return true
+    if ok and (res == nil or res == true) then return true end
+    if not device_refused(res) then link_failed = true end
+    return false
 end
 
 -- When driver_default_mode last tried a revert that the device refused, so
@@ -169,21 +189,40 @@ end
 -- Perform a sequence of single-reg FC16 writes with a short inter-
 -- write gap so the inverter's internal EEPROM commit doesn't drop
 -- later writes. 50 ms matches deye.lua and the live HV unit.
+local function write_one(label, addr, val)
+    local u = val
+    if u < 0 then u = u + 0x10000 end
+    u = u % 0x10000
+    if not host_write_ok(host.write, addr, u) then return false end
+    host.log("info", "[" .. label .. "] reg " .. addr .. " = " .. val)
+    host.sleep(50)
+    return true
+end
+
 local function write_seq(label, writes)
     host.log("info", "[" .. label .. "] writing " .. #writes .. " registers")
     for _, w in ipairs(writes) do
-        local addr = w[1]
-        local val = w[2]
-        local u = val
-        if u < 0 then u = u + 0x10000 end
-        u = u % 0x10000
-        local ok = host_write_ok(host.write, addr, u)
-        if not ok then
-            host.log("error", "[" .. label .. "] FAIL reg " .. addr .. " = " .. val)
+        if not write_one(label, w[1], w[2]) then
+            host.log("error", "[" .. label .. "] FAIL reg " .. w[1] .. " = " .. w[2])
             return false
         end
-        host.log("info", "[" .. label .. "] reg " .. addr .. " = " .. val)
-        host.sleep(50)
+    end
+    host.log("info", "[" .. label .. "] OK")
+    return true
+end
+
+-- Like write_seq, but goes on after a refusal. For handing the inverter back:
+-- each write stands on its own there, and a refused setpoint must not keep
+-- remote mode on.
+local function write_each(label, writes)
+    host.log("info", "[" .. label .. "] writing " .. #writes .. " registers")
+    local failed = {}
+    for _, w in ipairs(writes) do
+        if not write_one(label, w[1], w[2]) then failed[#failed + 1] = w[1] end
+    end
+    if #failed > 0 then
+        host.log("error", "[" .. label .. "] FAIL reg " .. table.concat(failed, ", "))
+        return false
     end
     host.log("info", "[" .. label .. "] OK")
     return true
@@ -456,7 +495,7 @@ local function deinit_to_self_consumption()
     control_initialized = false
     last_commanded_pct = 0
     self_heal_disagree_polls = 0
-    return write_seq("deinit", {
+    return write_each("deinit", {
         {1109, 0},   -- Zero remote setpoint before disabling remote
         {1100, 0},   -- Remote mode off → fall back to LCD/internal
         {141,  2},   -- Energy mgmt: battery first (bits 0-1 = 10)
@@ -531,14 +570,16 @@ end
 -- driver_default_mode is the one control path a host may call on a
 -- timer (watchdog, lease expiry, shutdown) rather than on a command. FTW
 -- Core blocks every command after a refused revert until a later call
--- here holds, so a refusal is false and the write is tried again at most
--- once a minute.
+-- here holds, so a failed one is false. One the device refused is tried
+-- again at most once a minute; one lost on the link goes out again on the
+-- next call, so the revert lands as soon as the device answers.
 function driver_default_mode()
     local now = host.millis()
     if revert_try_ms and now - revert_try_ms < REVERT_RETRY_MS then return false end
     host.log("info", "CMD: default_mode → self-consumption")
+    link_failed = false
     local ok = deinit_to_self_consumption()
-    revert_try_ms = not ok and now or nil
+    revert_try_ms = not ok and not link_failed and now or nil
     return ok
 end
 

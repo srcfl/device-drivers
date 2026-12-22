@@ -15,9 +15,9 @@ tested_devices:
     notes: "Lean SvK sibling of deye; validated on Deye SvK bench under Blixt L1."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 22868
+size_bytes: 24660
 dkb_id: "deye-svk"
-sha256: "2ebb7a7f8300e0b877016da326bba8a8a025d12894d991517c8fde77227498fd"
+sha256: "15d62fa831e091a425d9f2fcfda03543fc9ee47e687b434bd5a4e32597c442f4"
 signature: ""
 
 bytecode_sha256: ""

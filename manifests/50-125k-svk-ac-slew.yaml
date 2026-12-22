@@ -15,9 +15,9 @@ tested_devices:
     notes: "AC-stage variant (44284/85) of 50-125k-svk-slew; PV shares the AC stage."
     min_driver_version: "0.2.3"
 min_host_version: "2.0.0"
-size_bytes: 42478
+size_bytes: 43592
 dkb_id: "50-125k-svk-ac-slew"
-sha256: "9d93e8111149777910066ac7aa93eda0d01e128e2bed896aae6d61af55a658fd"
+sha256: "e277a5f7aa9f9c9b2756c92f27b5cdaedabd84d631a40eac697d5b0312b86a34"
 signature: ""
 
 bytecode_sha256: ""

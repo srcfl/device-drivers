@@ -29,9 +29,9 @@ tested_devices:
     notes: "Standalone gateway module"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 10671
+size_bytes: 11853
 dkb_id: "atmoce"
-sha256: "3a346c27f96bedba31f82399c956459dbe1a8987f944a5ee07d906438b690f3f"
+sha256: "deda0812463b39996b313ff4364218b4c955f312db40cb21f734a353dac754b8"
 signature: ""
 
 bytecode_sha256: ""

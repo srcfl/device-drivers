@@ -36,9 +36,9 @@ tested_devices:
     notes: "Residential single-phase series"
     min_driver_version: "1.2.0"
 min_host_version: "2.0.0"
-size_bytes: 25967
+size_bytes: 27149
 dkb_id: "solaredge"
-sha256: "e671806964ed502a387bab3640f7b1ae35182704aa1b62a43b92387b3d02dda6"
+sha256: "8e66ff14ba646ecb34428483b83698d9d45c656d2acea6fed12407ec34bd7ad6"
 signature: ""
 
 bytecode_sha256: ""

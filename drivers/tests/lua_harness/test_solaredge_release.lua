@@ -5,7 +5,7 @@
 dofile("drivers/tests/lua_harness/host_mock.lua")
 
 local id = assert(arg[1], "usage: test_solaredge_release.lua <driver id>")
-local REFUSED = "modbus transport failure: i/o timeout"
+local REFUSED = "modbus exception function=0x10 code=0x04"
 local APC_ENABLE, APC_LIMIT = 61440, 61441
 
 local function boot()
