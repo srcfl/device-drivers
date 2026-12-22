@@ -1,24 +1,24 @@
 name: "heishamon"
-version: "0.8.3"
+version: "0.9.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: mqtt
 connectivity: local
 setup: [bridge]
 ders: [heatpump]
-control: true
+control: false
 tested_devices:
   - manufacturer: "Panasonic"
     model_family: "Panasonic Aquarea (Heishamon)"
     variants: [WH-SXC09H3E8]
     regions: []
     firmware_versions: ""
-    notes: "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Controls Zone 1 heat curve offset (Z1_Heat_Request_Temp) in range -3..+3 °C."
+    notes: "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Metrics tested 2026-06-21. Read-only from 0.9.0; the heat curve offset control it once had was tested on this pump but is removed."
     min_driver_version: "0.4.0"
 min_host_version: "2.0.0"
-size_bytes: 12003
+size_bytes: 7709
 dkb_id: "heishamon"
-sha256: "f3afb07c8632636c5e93d158931933950109a18faa25254027915f800ae1b2d3"
+sha256: "68ed77c84ced7980d204a4862693e66baae151347b96a059d9fbd428800939a2"
 signature: ""
 
 bytecode_sha256: ""

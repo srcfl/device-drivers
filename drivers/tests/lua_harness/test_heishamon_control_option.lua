@@ -1,22 +1,19 @@
--- control: false keeps heishamon read-only. The metrics still arrive and no Z1_Heat_Request_Temp is
--- ever published, so Home Assistant or the pump's own controller keeps the offset.
+-- heishamon is read-only. It declares no controls, refuses every command and never publishes,
+-- whatever an older config says about control or the offset limits. The metrics still arrive.
 dofile("drivers/tests/lua_harness/host_mock.lua")
 
+-- FTW's host.mqtt_publish returns nothing on success; record every publish.
 host.mqtt_publish = function(topic, payload)
     table.insert(host._calls, { func = "mqtt_publish", args = { topic, payload } })
     return nil
 end
 
-local SET = "panasonic_heat_pump/set/Z1_Heat_Request_Temp"
-
-local function publishes()
-    local out = {}
+local function publish_count()
+    local n = 0
     for _, c in ipairs(host._calls) do
-        if c.func == "mqtt_publish" and c.args[1] == SET then
-            table.insert(out, c.args[2])
-        end
+        if c.func == "mqtt_publish" then n = n + 1 end
     end
-    return out
+    return n
 end
 
 local function fresh_driver(config)
@@ -25,33 +22,46 @@ local function fresh_driver(config)
     driver_init(config)
 end
 
--- Default: control stays on, as before this option existed.
-fresh_driver({})
-assert(#DRIVER.controls > 0, "controls must be offered by default")
-assert(driver_command("set_heat_curve_offset", 0, { value = 2 }) == true, "default must still write")
-assert(#publishes() == 1 and publishes()[1] == "2", "default write did not publish the offset")
+local configs = {
+    {},
+    { control = true },
+    { control = "yes" },
+    { control = false },
+    { control = "off" },
+    { control = true, min_offset = -3, max_offset = 3, safe_offset = 1 },
+}
 
--- control: true behaves like the default.
-fresh_driver({ control = true })
-assert(#DRIVER.controls > 0, "control: true must offer controls")
-assert(driver_command("set_heat_curve_offset", 0, { value = 2 }) == true, "control: true must write")
-
--- control: false (and the spellings a YAML or string config produces): read-only.
-for _, off in ipairs({ false, 0, "false", "False", "no", "off", "0" }) do
-    fresh_driver({ control = off })
-    assert(#DRIVER.controls > 0, "control = " .. tostring(off) .. " must leave DRIVER as declared")
-    assert(driver_command("set_heat_curve_offset", 0, { value = 2 }) == false,
-        "control = " .. tostring(off) .. " must refuse the command")
+for i, config in ipairs(configs) do
+    fresh_driver(config)
+    assert(DRIVER.read_only == true, "config " .. i .. ": DRIVER must be read_only")
+    assert(DRIVER.controls == nil or #DRIVER.controls == 0, "config " .. i .. ": controls must be empty")
+    for _, action in ipairs({ "set_heat_curve_offset", "battery", "curtail" }) do
+        assert(driver_command(action, 0, { value = 2, offset = 2 }) == false,
+            "config " .. i .. ": " .. action .. " must be refused")
+    end
     driver_default_mode()
+    driver_poll()
     driver_cleanup()
-    assert(#publishes() == 0, "control = " .. tostring(off) .. " must never publish an offset")
+    assert(publish_count() == 0, "config " .. i .. ": the driver published")
 end
 
--- Anything else that is set keeps control on.
-for _, on in ipairs({ true, 1, "true", "yes", "on" }) do
-    fresh_driver({ control = on })
-    assert(driver_command("set_heat_curve_offset", 0, { value = 2 }) == true,
-        "control = " .. tostring(on) .. " must still write")
+-- Metrics still arrive, the Zone 1 offset among them.
+fresh_driver({ control = true })
+host.mqtt_messages = function()
+    return {
+        { topic = "panasonic_heat_pump/main/Outside_Temp", payload = "4" },
+        { topic = "panasonic_heat_pump/main/Z1_Heat_Request_Temp", payload = "-2" },
+        { topic = "panasonic_heat_pump/main/Heat_Power_Consumption", payload = "900" },
+    }
 end
+driver_poll()
+local seen = {}
+for _, c in ipairs(host._calls) do
+    if c.func == "emit_metric" then seen[c.args[1]] = c.args[2] end
+end
+assert(seen.hp_outdoor_temp_c == 4, "outdoor temperature missing")
+assert(seen.hp_z1_heat_offset == -2, "zone 1 offset reading missing")
+assert(seen.hp_power_w == 900, "power missing")
+assert(publish_count() == 0, "polling published")
 
-print("heishamon control option ok")
+print("heishamon read-only ok")

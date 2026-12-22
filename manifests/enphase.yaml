@@ -1,0 +1,29 @@
+name: "enphase"
+version: "0.1.0"
+tier: community
+author: "Sourceful Labs AB"
+protocol: http
+connectivity: local
+setup: [vendor_portal]
+ders: [pv, meter]
+control: false
+tested_devices:
+  - manufacturer: "Enphase"
+    model_family: "Enphase IQ Gateway"
+    variants: []
+    regions: []
+    firmware_versions: ""
+    notes: "Needs a token the system's owner makes at entrez.enphaseenergy.com. Readings not taken from a real gateway yet."
+    min_driver_version: "0.1.0"
+upstream_docs:
+  - url: "https://enphase.com/download/iq-gateway-local-apis-or-ui-access-using-token"
+    title: "IQ Gateway local APIs or UI access using token"
+    kind: api_docs
+    url_stability: unknown
+min_host_version: "2.0.0"
+size_bytes: 9949
+dkb_id: "enphase"
+sha256: "1f706f203ee2ccddf3d03231e6e19ce74f14ad68caf381cf1dbda9696f333137"
+signature: ""
+
+bytecode_sha256: ""

@@ -444,6 +444,34 @@ A driver has one id, its file name and catalog name, and one version. Its
 bundled copy with the signed channel by them. `make bump-driver ID=<id>`
 moves the manifest and the `DRIVER` table together.
 
+### What it measures has its own version
+
+FTW learns a home's load and PV from the meter, PV and battery drivers. When
+such a driver's script changes, FTW starts that learning over, because it
+cannot tell a retry fix from a changed scale. Weeks of winter learning go with
+it.
+
+A meter, PV or battery driver can state what it measures in the `DRIVER`
+table:
+
+```lua
+  measurement_version = 1,
+```
+
+FTW then keys learning on the driver's id and this number instead of the
+script's bytes, and keeps what it learned across script changes.
+
+**Raise `measurement_version` whenever the scale, sign or meaning of a
+reading changes**: a register read with a new scale factor, an export that
+was positive and is now negative, a power that now includes the house load.
+Otherwise FTW goes on learning from numbers that mean something else, with
+nothing to show it. A fix that leaves every reading as it was keeps the number.
+Reviewers check the number on every driver change that touches a reading.
+
+Write it as a whole number on its own line, as above: that is how FTW reads it.
+Adding it for the first time starts learning over once. A driver without it
+starts over on every change, as before. `make check` rejects any other form.
+
 37 drivers came from FTW in #27. The same rules apply to every driver.
 
 ## Control feedback
