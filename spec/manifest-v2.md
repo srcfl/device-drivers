@@ -97,6 +97,57 @@ in the `DRIVER` table, so the signed artifact's header carries it, and a change
 to it needs a version bump. `make check` enforces the form
 (`manifest_parser.setup_hint`).
 
+### The ports a device answers on: `ports`
+
+When FTW looks for devices it finds an open port and asks drivers what is
+behind it. The `DRIVER` table may name the TCP ports the driver's device
+answers on, and FTW then asks the driver about those ports only:
+
+```lua
+ports = { 502, 6607 },
+```
+
+- Name every port the device is known to answer on, the port in
+  `connection_defaults` among them, and name the source in the pull request.
+- One table of whole numbers on a line of its own, at the top of the `DRIVER`
+  table and not inside `connection_defaults`. FTW Core reads the field with a
+  pattern anchored at the start of a line.
+- Each port once, 1 to 65535, at most 8.
+- Leave it out when the device answers on one port. A driver that names none
+  is asked about the port in `connection_defaults`, or 502 for Modbus.
+
+`ports` decides which drivers a look for devices asks. It does not change the
+port a device is set up with, which stays `connection_defaults.port`. It sits
+in the `DRIVER` table, so the signed artifact's header carries it, and a
+change to it needs a version bump. `make check` enforces the form
+(`manifest_parser.discovery_ports`).
+
+### The Unit IDs a device answers on: `unit_ids`
+
+A Modbus device answers on one Unit ID. A look for devices asks a driver on
+the one in `connection_defaults`, or on 1. Where the device may be on
+another, the `DRIVER` table names them all, and FTW asks the driver on each:
+
+```lua
+unit_ids = { 1, 3 },
+```
+
+- Name every Unit ID the device is known to answer on, the one in
+  `connection_defaults` among them, and name the source in the pull request.
+- One table of whole numbers on a line of its own, at the top of the `DRIVER`
+  table and not inside `connection_defaults`, as for `ports`.
+- Each Unit ID once, 1 to 255, at most 8. Every one costs a look a read, and
+  a wait against a device that says nothing to a Unit ID that is not its own.
+- Leave it out when the device answers on Unit ID 1 alone. A device on one
+  other Unit ID names that one: the signed artifact's header carries
+  `unit_ids` and not `connection_defaults`.
+
+The device is set up on the Unit ID it answered on. `unit_ids` does not
+change the Unit ID a device added by hand starts with, which stays
+`connection_defaults.unit_id`. It sits in the `DRIVER` table, so the signed
+artifact's header carries it, and a change to it needs a version bump.
+`make check` enforces the form (`manifest_parser.discovery_unit_ids`).
+
 ## DER Types
 
 `ders` states which kinds of distributed energy resource a driver covers.
