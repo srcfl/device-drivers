@@ -59,6 +59,156 @@ battery take from the PV allowance. On a poll without 13000 it now refuses the
 limit instead of using a wrong figure. Covered by the Lua harness; not run on
 hardware.
 
+### New DRIVER field: `unit_ids`
+
+When FTW looks for devices it asked a Modbus driver on one Unit ID, the one
+the driver is set up with. A driver may now name the Unit IDs its device may
+answer on, as `unit_ids = { 1, 3 },` in its `DRIVER` table. FTW asks the
+driver on each and sets the device up on the one where it answered. A driver
+that names none is asked on `connection_defaults.unit_id`, or 1.
+
+`make check` holds the field to what FTW Core can read, as it holds `ports`:
+one table of whole numbers on a line of its own at the top of the `DRIVER`
+table, each Unit ID once, 1 to 255, at most 8, and the Unit ID in
+`connection_defaults` among them. The signed channel copies the list into the
+header Core reads. That header carries no `connection_defaults`, so the list
+is also how a signed driver says its Unit ID to a look. A driver that names
+no Unit IDs keeps its published bytes. FTW Core ignores the field until it
+learns to read it. See `spec/manifest-v2.md`.
+
+### sma 2.3.1, sma_pv 1.2.1: Unit IDs 1 and 3
+
+An SMA answers on Unit ID 3 from the factory. Where an installer has set it
+to 1, a look for devices now finds it there. Both drivers are still set up on
+3 when a device is added by hand. Covered by the Lua harness and the channel
+tests; not tested on hardware.
+
+### victron 2.3.1: names its Unit ID, 100
+
+A GX device's system service is Unit ID 100, which the driver gave in
+`connection_defaults` alone. It now names it in `unit_ids` too, so a signed
+copy of the driver is asked on 100 by a look, as the bundled copy is.
+
+### New DRIVER field: `ports`
+
+When FTW looks for devices it finds an open Modbus port and asks drivers what
+is behind it. A driver may now name the TCP ports its device answers on, as
+`ports = { 502, 6607 },` in its `DRIVER` table, and FTW asks it about those
+ports only. A driver that names none is asked about the port it is set up
+with, `connection_defaults.port`, or 502.
+
+`make check` holds the field to what FTW Core can read: one table of whole
+numbers on a line of its own at the top of the `DRIVER` table, each port
+once, at most 8, and the port in `connection_defaults` among them. The signed
+channel copies the list into the header Core reads, as it does `setup_hint`.
+A driver that names no ports keeps its published bytes. FTW Core ignores the
+field until it learns to read it (srcfl/ftw#2516). See `spec/manifest-v2.md`.
+
+### huawei 2.3.1, solaredge 2.2.1, solaredge_pv 1.3.1: the ports they answer on
+
+- huawei: 502 and 6607.
+- solaredge, solaredge_pv: 502 and 1502, SolarEdge's default Modbus TCP port.
+
+### solaredge 2.2.1, solaredge_pv 1.3.1: discovery follows the SunSpec model chain
+
+Which of the two SolarEdge drivers discovery offers depends on the grid meter.
+Both looked for the meter's common block at one register, 40121. They now
+follow the SunSpec model chain from the common block at 40002, each model's
+id and length giving the place of the next, to the meter's model (201-204).
+
+- A meter whose model is at 40188, where `solaredge` reads it: `solaredge`.
+- No meter in the chain, a meter's place with no meter in it, or a meter in
+  another place, as after the MPPT model: `solaredge_pv`. `solaredge` reads
+  the meter at fixed registers and does not claim a device whose meter is
+  elsewhere.
+- A chain that cannot be read: as before.
+
+The hooks only read. The common block is one read, then two registers for
+each model after it up to the meter's: four reads with a meter, as before,
+and three without. Covered by the Lua harness; not tested on hardware.
+
+### mitsubishi_ln35 0.1.0: read-only
+
+Mitsubishi MSZ-LN35 air-to-air heat pump through the M5Stack Atom CN105
+Modbus TCP bridge (`frahlg/mitsubishi-ln35-modbus`), port 502, unit ID 1.
+Reads input registers 0-11 (CN105 link, room temperature, operating state,
+compressor frequency, on/off, mode, setpoint, fan and vanes). Stale or
+disconnected CN105 samples are not emitted as fresh. The bridge reports
+on/off, not watts; `hp_power_w` is emitted only when the owner sets
+`rated_w`. The driver is read-only: FTW reads telemetry, and heating and
+comfort control stay with Home Assistant on the ESP32 bridge. Covered by
+the Lua harness; not tested on hardware.
+
+### A driver can state what it measures: `measurement_version`
+
+A meter, PV or battery driver can state `measurement_version = 1` in its
+`DRIVER` table. FTW then keeps a home's learned load and PV forecasts across
+changes to the driver's script and starts them over only when the number is
+raised. Raise it whenever the scale, sign or meaning of a reading changes.
+`make check` rejects a form FTW cannot read. No driver states it yet.
+
+### sma 2.3.0, sma_pv 1.2.0, fronius 2.4.0, solaredge_pv 1.3.0, solaredge 2.2.0, victron 2.3.0: discovery recognises them
+
+When FTW looks for devices it now recognises SMA, Fronius and Victron
+devices, and picks the right one of the two SolarEdge drivers. The new
+`driver_fingerprint` hooks only read.
+
+- SMA: the device class at 30051 decides. 8009 (hybrid) and 8007 (battery
+  inverter) are `sma`'s, 8001 (PV inverter) is `sma_pv`'s.
+- Fronius: the SunSpec common block names the maker, and the inverter block is
+  the float form the driver reads. An inverter set to "int + SF" stays unknown.
+- SolarEdge: with a grid meter connected, `solaredge` is the surer one, as it
+  reads the meter. Without one, or on an older inverter that refuses input
+  registers, it is `solaredge_pv`.
+- Victron: the GX device's serial number at 800 on Unit ID 100.
+
+`sma` is now set up on Unit ID 3 and `victron` on 100 when a device is added,
+the ones these devices answer on. A device already set up keeps its own.
+
+The register shapes are those of real devices: the device class was read from
+eleven SMA inverters (two hybrids, nine PV) and the serial from a GX device.
+FTW's own search, with these drivers, recognised five real devices: an SMA
+STP10.0-3SE-40 and an STP50-41, a Fronius Symo GEN24 8.0 and a Primo 10.0-1,
+and a Victron GX. The SolarEdge hooks and SMA class 8007 are covered by the
+Lua harness only.
+
+### solis 2.3.0, huawei 2.3.0: discovery recognises them
+
+When FTW looked for devices, a Solis hybrid or a Huawei SUN2000 answered on
+its Modbus port and was still listed as something FTW does not know yet, so
+the owner had to add it by hand. Neither driver had a `driver_fingerprint`.
+Both now have one that only reads. Solis is claimed when 33004 holds a serial
+and the battery block (33133, 33139) looks like a pack; a hybrid with no
+battery fitted, or a string inverter, stays unknown. Huawei is claimed when
+holding 30000-30014 names a SUN2000. Covered by the Lua harness; not tested
+on hardware.
+
+### heishamon 0.9.0: read-only
+
+FTW controls energy, not comfort. The Zone 1 heat curve offset is comfort, so
+the driver no longer offers it. `DRIVER.controls` is empty, `driver_command`
+refuses every action, and default mode and cleanup write nothing: the driver
+never publishes `Z1_Heat_Request_Temp` or anything else under `set/`. The
+offset belongs to Home Assistant or the pump's own controller. All readings
+stay, the offset among them (`hp_z1_heat_offset`).
+
+A config that still sets `control`, `min_offset`, `max_offset` or
+`safe_offset` loads and the keys are ignored. Covered by the Lua harness; not
+tested on hardware.
+
+### sma 2.2.3, sma_pv 1.1.4: the grid meter on newer inverters
+
+The Sunny Tripower Smart Energy and the Sunny Boy "-41" leave register 30885
+empty (0xFFFFFFFF) although they have a meter, and give what the home buys and
+sells in 30865 and 30867. `sma` read the empty register as -1 W, so a home
+that bought 1.1 kW was shown at -1 W. `sma_pv` reported no meter. Both now
+read the second pair when the first is empty, and report no meter when both
+are.
+
+Read on ten inverters on 16 December 2026: STP8.0-3SE-40, STP10.0-3SE-40,
+SB5.0-1AV-41 and an older Sunny Boy with a meter, and STP50-40, STP50-41,
+SB3.6-1AV-41 and an older Sunny Boy without one.
+
 ### ferroamp 2.3.0: one command at a time
 
 The EnergyHub carries out one command at a time. It acknowledges a request,

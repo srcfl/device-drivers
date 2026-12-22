@@ -1,0 +1,33 @@
+name: "deye_micro"
+version: "0.1.0"
+tier: community
+author: "Sourceful Labs AB"
+protocol: modbus
+connectivity: local
+setup: [vendor_app]
+ders: [pv]
+control: false
+tested_devices:
+  - manufacturer: "Deye"
+    model_family: "Deye microinverter"
+    variants: []
+    regions: []
+    firmware_versions: ""
+    notes: "Needs an FTW Core that knows solarman_serial. Read on two 600 W inverters with two inputs."
+    min_driver_version: "0.1.0"
+upstream_docs:
+  - url: "https://pysolarmanv5.readthedocs.io/en/latest/solarmanv5_protocol.html"
+    title: "Solarman V5 protocol, as reverse engineered by pysolarmanv5"
+    kind: other
+    url_stability: stable
+  - url: "https://raw.githubusercontent.com/davidrapan/ha-solarman/main/custom_components/solarman/inverter_definitions/deye_micro.yaml"
+    title: "ha-solarman's register map for Deye microinverters"
+    kind: register_map
+    url_stability: stable
+min_host_version: "2.0.0"
+size_bytes: 6281
+dkb_id: "deye_micro"
+sha256: "698ac50e919f452e10254b9b0c49fa4d1c2316cbe58998b370f33c6d7d829c56"
+signature: ""
+
+bytecode_sha256: ""
