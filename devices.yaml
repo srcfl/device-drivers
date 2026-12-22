@@ -264,6 +264,17 @@ manufacturers:
         notes: "Community driver, untested"
   - name: "Deye"
     model_families:
+      - name: "Deye microinverter"
+        variants: []
+        regions: []
+        protocols:
+          - protocol: modbus
+            driver: "deye_micro"
+            version: "0.1.0"
+            ders: [pv]
+            control: false
+        firmware_versions: ""
+        notes: "Needs an FTW Core that knows solarman_serial. Read on two 600 W inverters with two inputs."
       - name: "SUN Single-Phase Hybrid (LV)"
         variants: [SUN-5K-SG01LP1-EU, SUN-6K-SG01LP1-EU, SUN-8K-SG01LP1-EU]
         regions: [EU]
@@ -358,6 +369,19 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: ""
+  - name: "Enphase"
+    model_families:
+      - name: "Enphase IQ Gateway"
+        variants: []
+        regions: []
+        protocols:
+          - protocol: http
+            driver: "enphase"
+            version: "0.1.0"
+            ders: [pv, meter]
+            control: false
+        firmware_versions: ""
+        notes: "Needs a token the system's owner makes at entrez.enphaseenergy.com. Readings not taken from a real gateway yet."
   - name: "Etrel"
     model_families:
       - name: "INCH"
@@ -432,7 +456,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.2"
+            version: "2.4.0"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -443,7 +467,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.2"
+            version: "2.4.0"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -454,7 +478,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.2"
+            version: "2.4.0"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -465,7 +489,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.2"
+            version: "2.4.0"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -476,7 +500,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.2"
+            version: "2.4.0"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -509,7 +533,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius"
-            version: "2.3.2"
+            version: "2.4.0"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -715,7 +739,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -726,7 +750,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -737,7 +761,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -748,7 +772,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -759,7 +783,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1011,6 +1035,19 @@ manufacturers:
             control: true
         firmware_versions: ""
         notes: "Control written from Mennekes' AMTRON Modbus description v1.031; not yet confirmed on hardware. The Modbus server is off in the Energy Manager and SCU operation modes. The charger keeps the last limit written, with no timeout: when Core stops or updates it writes 0 A, and the car waits until Core sends a new order, as with easee_cloud. Set phases: 1 for a single-phase installation."
+  - name: "Mitsubishi Electric"
+    model_families:
+      - name: "MSZ-LN"
+        variants: [MSZ-LN35]
+        regions: []
+        protocols:
+          - protocol: modbus
+            driver: "mitsubishi_ln35"
+            version: "0.1.0"
+            ders: [heatpump]
+            control: false
+        firmware_versions: ""
+        notes: "Read-only air-to-air heat-pump telemetry via the M5Stack Atom CN105 Modbus TCP bridge (frahlg/mitsubishi-ln35-modbus), port 502, unit ID 1. Input registers 0-11 report CN105 link, room temperature, operating state, compressor frequency, on/off, mode, setpoint, fan and vanes. The bridge reports on/off and compressor frequency, not watts; hp_power_w is emitted only when the owner sets rated_w. Holding registers 0-6 can command the indoor unit; this driver does not write them. Heating and comfort control stay with Home Assistant on the ESP32 bridge. Not yet run on hardware."
   - name: "MyUplink (NIBE, Bosch, Atlantic, Daikin, ...)"
     model_families:
       - name: "MyUplink Heat Pump (telemetry)"
@@ -1071,11 +1108,11 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "heishamon"
-            version: "0.8.4"
+            version: "0.9.0"
             ders: [heatpump]
-            control: true
+            control: false
         firmware_versions: ""
-        notes: "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Controls Zone 1 heat curve offset (Z1_Heat_Request_Temp) in range -3..+3 °C."
+        notes: "Panasonic Aquarea H/J/K/L/M-series heat pump via Heishamon MQTT bridge. Metrics tested 2026-06-21. Read-only from 0.9.0; the heat curve offset control it once had was tested on this pump but is removed."
   - name: "Pixii"
     model_families:
       - name: "Pixii PowerShaper (PV + meter)"
@@ -1167,7 +1204,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1178,7 +1215,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma_pv"
-            version: "1.1.4"
+            version: "1.2.2"
             ders: [pv, meter]
             control: true
         firmware_versions: ""
@@ -1189,7 +1226,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1200,7 +1237,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1211,7 +1248,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1222,7 +1259,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1233,7 +1270,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1244,7 +1281,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sma"
-            version: "2.2.2"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""
@@ -1634,7 +1671,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.3"
+            version: "2.2.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1645,7 +1682,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.3"
+            version: "2.2.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1656,7 +1693,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.3"
+            version: "2.2.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1667,7 +1704,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge_pv"
-            version: "1.2.6"
+            version: "1.3.2"
             ders: [pv]
             control: true
         firmware_versions: ""
@@ -1689,7 +1726,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solaredge"
-            version: "2.1.3"
+            version: "2.2.2"
             ders: [meter, pv]
             control: true
         firmware_versions: ""
@@ -1759,7 +1796,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.2"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1770,7 +1807,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.2"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1781,7 +1818,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.2"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1813,7 +1850,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.2"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1824,7 +1861,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.2.2"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -2094,7 +2131,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.3"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2110,7 +2147,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.3"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2126,7 +2163,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.3"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2142,7 +2179,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.3"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt
@@ -2158,7 +2195,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "victron"
-            version: "2.2.3"
+            version: "2.3.1"
             ders: [pv, battery, meter]
             control: false
           - protocol: mqtt

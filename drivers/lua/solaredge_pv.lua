@@ -13,8 +13,9 @@ DRIVER = {
   id           = "solaredge_pv",
   name         = "SolarEdge inverter (PV only)",
   manufacturer = "SolarEdge",
-  version      = "1.2.6",
+  version      = "1.3.2",
   protocols    = { "modbus" },
+  ports        = { 502, 1502 },
   capabilities = { "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge PV-only via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
   homepage     = "https://www.solaredge.com",
@@ -220,6 +221,83 @@ end
 ----------------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------------
+
+----------------------------------------------------------------------------
+-- Discovery (driver_fingerprint, read-only)
+----------------------------------------------------------------------------
+-- A SolarEdge names itself in the SunSpec common block: the maker at 40004
+-- and the serial number at 40052. With a grid meter where the solaredge
+-- driver reads it, that driver is the better one, and this one says it is
+-- less sure. It still answers: an older inverter refuses the input registers
+-- solaredge reads, and this driver reads it.
+--
+-- These reads do not go through probe_read, which counts misses for
+-- driver_poll.
+local function fingerprint_read(addr, count)
+    local ok, regs = pcall(host.modbus_read, addr, count, "holding")
+    if ok and complete(regs, count) then return regs end
+    return nil
+end
+
+-- A SunSpec device starts with "SunS" at 40000 and its common block: the
+-- block's id and length at 40002, the maker at 40004, the serial number at
+-- 40052. One read takes all of it, as SolarEdge's own tools read it.
+local SUNSPEC_AT = 40000
+local SUNSPEC_COMMON_REGS = 69
+
+-- from_common picks count registers at addr out of that one read.
+local function from_common(common, addr, count)
+    local out = {}
+    for i = 1, count do out[i] = common[addr - SUNSPEC_AT + i] end
+    return out
+end
+
+-- SunSpec lays a device's models end to end. Each starts with its id and its
+-- length, and the next starts where it ends: the common block first, at
+-- 40002, and 0xFFFF after the last. What sits before the grid meter differs
+-- between inverters, so the chain is followed to it, not counted on.
+--
+-- id and length are the common block's own, already read. Returns the address
+-- of the first meter model in the form the solaredge driver reads (201-204,
+-- integers with scale factors), false when the chain ends without one, and
+-- nil when a read failed before either was known.
+local SUNSPEC_FIRST_MODEL = 40002
+local SUNSPEC_END = 0xFFFF
+local SUNSPEC_MODELS_AT_MOST = 16
+
+local function sunspec_meter_model(read, id, length)
+    local addr = SUNSPEC_FIRST_MODEL
+    for _ = 1, SUNSPEC_MODELS_AT_MOST do
+        if id == SUNSPEC_END or id == 0 or length == 0 then return false end
+        if id >= 201 and id <= 204 then return addr end
+        addr = addr + 2 + length
+        if addr > 65534 then return false end
+        local head = read(addr, 2)
+        if head == nil then return nil end
+        id, length = head[1], head[2]
+    end
+    return false
+end
+
+-- The solaredge driver reads the grid meter's model here and nowhere else:
+-- the first meter of an inverter whose own model is followed by the meter's
+-- common block (40121).
+local SOLAREDGE_METER_MODEL_ADDR = 40188
+
+function driver_fingerprint()
+    local common = fingerprint_read(SUNSPEC_AT, SUNSPEC_COMMON_REGS)
+    if common == nil then return nil end
+    if common[1] ~= 0x5375 or common[2] ~= 0x6E53 then return false end -- "SunS"
+    if decode_ascii(from_common(common, 40004, 16), 16):sub(1, 9) ~= "SolarEdge" then return false end
+    -- A meter anywhere else, none, or a chain that could not be read: this
+    -- driver reads what there is to read.
+    local meter = sunspec_meter_model(fingerprint_read, common[3], common[4]) == SOLAREDGE_METER_MODEL_ADDR
+    return true, {
+        make = "SolarEdge",
+        serial = decode_ascii(from_common(common, 40052, 16), 16),
+        confidence = meter and 0.6 or 0.95,
+    }
+end
 
 function driver_init(config)
     host.set_make("SolarEdge")
