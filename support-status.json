@@ -317,7 +317,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.0",
+      "catalog_version": "0.2.1",
       "driver_id": "ctc_ecozenith",
       "targets": {
         "blixt-l1": {
@@ -527,7 +527,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.2",
+      "catalog_version": "1.1.3",
       "driver_id": "etrel",
       "targets": {
         "blixt-l1": {
@@ -884,7 +884,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.1.1",
+      "catalog_version": "0.1.2",
       "driver_id": "home_assistant_vehicle",
       "targets": {
         "blixt-l1": {
@@ -1094,7 +1094,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.0",
+      "catalog_version": "0.2.1",
       "driver_id": "myenergi_zappi",
       "targets": {
         "blixt-l1": {
@@ -1136,7 +1136,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.2.2",
+      "catalog_version": "1.2.3",
       "driver_id": "nibe_local",
       "targets": {
         "blixt-l1": {
@@ -1199,7 +1199,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.0",
+      "catalog_version": "1.1.1",
       "driver_id": "openevse",
       "targets": {
         "blixt-l1": {
@@ -1346,7 +1346,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.1.1",
+      "catalog_version": "0.1.2",
       "driver_id": "remne_p1ib",
       "targets": {
         "blixt-l1": {
@@ -1430,7 +1430,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.1",
+      "catalog_version": "1.1.2",
       "driver_id": "schrack_ev",
       "targets": {
         "blixt-l1": {
@@ -1808,7 +1808,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.1",
+      "catalog_version": "0.2.2",
       "driver_id": "tesla_cloud",
       "targets": {
         "blixt-l1": {
@@ -1829,7 +1829,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.1.0",
+      "catalog_version": "0.1.1",
       "driver_id": "tesla_fleet",
       "targets": {
         "blixt-l1": {
@@ -1892,7 +1892,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "0.2.2",
+      "catalog_version": "0.2.3",
       "driver_id": "teslamate_vehicle",
       "targets": {
         "blixt-l1": {
@@ -2018,7 +2018,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.1",
+      "catalog_version": "1.1.2",
       "driver_id": "wallbox",
       "targets": {
         "blixt-l1": {

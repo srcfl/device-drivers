@@ -26,9 +26,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import sys
-import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -92,7 +92,7 @@ def fetch_doc(url: str, timeout: int = FETCH_TIMEOUT_S) -> dict:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read()
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
     return {
         "ok": True,
