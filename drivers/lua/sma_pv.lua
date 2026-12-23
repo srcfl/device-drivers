@@ -14,7 +14,7 @@ DRIVER = {
   id           = "sma_pv",
   name         = "SMA PV inverter (non-hybrid)",
   manufacturer = "SMA",
-  version      = "1.2.1",
+  version      = "1.2.2",
   protocols    = { "modbus" },
   unit_ids     = { 1, 3 },
   capabilities = { "pv", "meter", "pv_curtail" },
@@ -158,8 +158,9 @@ local REG_W_SETPOINT = 40915
 --                    curtailment. Sampled from the inverter's current
 --                    setpoint in the first poll where PV power answered
 --                    (i.e. its natural ceiling).
---   curtail_active — true while a curtailment is in effect. Used by the
---                    watchdog path to know whether to issue a release.
+--   curtail_active — true from the first try at a curtailment until a
+--                    release holds. Used by the watchdog path to know
+--                    whether to issue a release.
 --
 -- Whether a meter is paired and which lifetime register the firmware has
 -- are decided on every poll from what the inverter answers. Up to 1.1.2 both
@@ -169,6 +170,10 @@ local sn_read = false
 local release_probed = false
 local release_w = 50000
 local curtail_active = false
+-- When the inverter last refused a release in driver_default_mode, so that it
+-- is tried again at most once a minute.
+local RELEASE_RETRY_MS = 60000
+local release_try_ms = nil
 
 -- The I32 / U32 at regs[i], regs[i + 1]. SMA's NaN still reads as 0, as
 -- before; a read that failed never gets here and leaves the field nil.
@@ -478,6 +483,23 @@ end
 --   "init"               → no-op handshake
 ----------------------------------------------------------------------------
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
 -- Write a U32 big-endian watt value to the SMA active-power setpoint
 -- register. Returns nil on success, error string on failure (matches
 -- host capability error convention).
@@ -489,17 +511,19 @@ local function write_w_setpoint(watts)
 end
 
 function driver_command(action, power_w, cmd)
+    release_try_ms = nil
     if action == "init" then
         return true
     elseif action == "curtail" then
         local target = math.abs(power_w or 0)
         if target > release_w then target = release_w end
+        -- Marked before the write: a write that failed may still have landed.
+        curtail_active = true
         local err = write_w_setpoint(target)
         if err then
             host.log("warn", "SMA_PV curtail failed: " .. tostring(err))
             return false
         end
-        curtail_active = true
         host.log("info", string.format("SMA_PV curtail → %d W (cap=%d W)", target, release_w))
         return true
     elseif action == "curtail_disable" or action == "deinit" then
@@ -519,15 +543,24 @@ end
 -- Watchdog / fallback path. If we'd issued a curtailment and then lost the
 -- planner, the inverter would sit at the last setpoint indefinitely. Release
 -- it so the inverter returns to autonomous full-power output.
+--
+-- Core reads true (or nothing) as "stood down" and stops retrying, so a failed
+-- release is false. One the inverter refused is tried again at most once a
+-- minute; one lost on the link goes out again on the next call.
 function driver_default_mode()
-    if not curtail_active then return end
+    if not curtail_active then return true end
+    local now = host.millis()
+    if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then return false end
     local err = write_w_setpoint(release_w)
     if err then
         host.log("warn", "SMA_PV default_mode release failed: " .. tostring(err))
-        return
+        if device_refused(err) then release_try_ms = now end
+        return false
     end
     curtail_active = false
+    release_try_ms = nil
     host.log("info", "SMA_PV watchdog: released curtailment")
+    return true
 end
 
 function driver_cleanup()

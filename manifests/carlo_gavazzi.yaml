@@ -1,5 +1,5 @@
 name: "carlo_gavazzi"
-version: "1.0.6"
+version: "1.0.7"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 6643
+size_bytes: 6713
 dkb_id: ""
-sha256: "2499cb21fcf4fabaa27b0add822a826f34d7cf8e05e8d8ef931ce49e182a39f1"
+sha256: "cccf03006df4a5592c5b6f8b140d56580876764c0d23ac0fe2bc85f62a708f81"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Leaves out a float that holds no value, also when it is the largest float and not NaN or infinity."

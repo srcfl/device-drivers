@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from drivers.tests.conftest import LUAS
+
 ROOT = Path(__file__).resolve().parents[1]
 BLUEPRINT = ROOT / "blueprint" / "BLUEPRINT.lua"
 LUA = ROOT / "lua55"
@@ -59,6 +61,31 @@ def test_blueprint_calls_only_functions_a_host_provides() -> None:
     assert not unknown, (
         f"the blueprint calls {sorted(unknown)}, which no host provides. It is "
         f"the file people copy, so it must not demonstrate a call that fails.")
+
+
+@pytest.mark.parametrize("lua", LUAS)
+def test_blueprint_float_decoder_refuses_a_float_without_a_value(lua) -> None:
+    """No register of the imaginary inverter is a float, so test the decoder
+    on its own. People copy it into drivers that FTW runs with 64-bit numbers,
+    where the largest float times 1000 is 3.4e41 and not infinity."""
+    decoder = re.search(r"^local function decode_f32_be\(.*?^end$",
+                        BLUEPRINT.read_text(encoding="utf-8"), re.M | re.S)
+    assert decoder, "the blueprint lost its float decoder"
+    script = decoder.group(0) + """
+local function words(value)
+    return string.unpack(">I2I2", string.pack(">f", value))
+end
+for _, value in ipairs({ 0, 5, -5, 0.5, 1e9, -1e9 }) do
+    assert(decode_f32_be(words(value)) == value, "decoded wrong: " .. value)
+end
+for _, pair in ipairs({ { 0x7FC0, 0 }, { 0xFFFF, 0xFFFF }, { 0x7F80, 0 },
+                        { 0xFF80, 0 }, { 0x7F7F, 0xFFFF }, { 0xFF7F, 0xFFFF } }) do
+    local value = decode_f32_be(pair[1], pair[2])
+    assert(value == nil, "took " .. tostring(value) .. " for a reading")
+end
+"""
+    result = subprocess.run([lua, "-e", script], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.mark.skipif(not LUA.exists(), reason="run make check to build ./lua55")

@@ -117,10 +117,15 @@ local sf_cache = {}
 local has_meter = false
 
 -- Curtail state. nominal_w comes from the YAML driver config block.
--- curtail_active tracks whether F000 is currently set to 1, so we
--- don't redundantly re-enable on every refresh tick.
+-- curtail_active is true from the first try at a cap until a release holds.
 local nominal_w = 0
 local curtail_active = false
+-- When the inverter last answered a release in driver_default_mode, so that
+-- it is written at most once a minute.
+local RELEASE_RETRY_MS = 60000
+local release_try_ms = nil
+-- Whether the last write failed on the link rather than at the inverter.
+local link_failed = false
 
 -- SolarEdge "Advanced Power Control" register addresses (proprietary).
 local REG_APC_ENABLE = 61440  -- 0xF000  u16  0 = disabled, 1 = enabled
@@ -589,6 +594,23 @@ end
 -- Control (PV curtail only — meter + PV emission is read-only)
 ----------------------------------------------------------------------------
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
 -- Atomic write of both F000 (enable) and F001 (limit) — single FC 0x10
 -- (Write Multiple Holding Registers) transaction so the inverter never
 -- sees a half-applied state (e.g. enable=1 still paired with the
@@ -598,8 +620,10 @@ end
 local function write_apc(enable, limit_pct)
     local err = host.modbus_write_multi(REG_APC_ENABLE, { enable, limit_pct })
     if err ~= nil and err ~= "" then
+        link_failed = not device_refused(err)
         return false, tostring(err)
     end
+    link_failed = false
     return true, nil
 end
 
@@ -616,12 +640,13 @@ local function apply_curtail(power_w)
     if pct < 0   then pct = 0   end
     if pct > 100 then pct = 100 end
 
+    -- Marked before the write: a write that failed may still have landed.
+    curtail_active = true
     local ok, err = write_apc(1, pct)
     if not ok then
         host.log("warn", "SolarEdge: write APC enable+limit failed: " .. err)
         return false
     end
-    curtail_active = true
     host.log("info",
         "SolarEdge: curtail " .. tostring(pct) .. "% (" .. tostring(power_w) ..
         " W of " .. tostring(nominal_w) .. " W nominal)")
@@ -648,6 +673,7 @@ local function release_curtail()
 end
 
 function driver_command(action, power_w, cmd)
+    release_try_ms = nil
     if action == "curtail" then
         return apply_curtail(power_w)
     elseif action == "curtail_disable" or action == "deinit" then
@@ -658,10 +684,20 @@ function driver_command(action, power_w, cmd)
 end
 
 function driver_default_mode()
-    -- "Default mode" on the watchdog path means "drop back to the
-    -- safe autonomous behavior". For a PV inverter that's just
-    -- releasing any curtail cap so the panels can produce normally.
-    release_curtail()
+    -- Release any cap, so the panels produce normally. Core also runs this at
+    -- every start, when an FTW that stopped mid-curtail may have left one.
+    -- Core reads true (or nothing) as "stood down" and stops retrying, so a
+    -- refused release is false once FTW has tried to set a cap in this run.
+    -- Before that a refusal reports held: the inverter may not have the APC
+    -- registers. A release lost on the link is always false and goes out again
+    -- on the next call, because a cap may still be there.
+    local now = host.millis()
+    if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then
+        return not curtail_active
+    end
+    if not release_curtail() and link_failed then return false end
+    release_try_ms = now
+    return not curtail_active
 end
 
 function driver_cleanup()
