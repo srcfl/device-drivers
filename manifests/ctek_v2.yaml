@@ -1,5 +1,5 @@
 name: "ctek_v2"
-version: "0.3.5"
+version: "0.3.6"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -16,10 +16,10 @@ tested_devices:
     notes: "CTEK Chargestorm Connected 2/3 via Modbus/TCP Automation API v2 (CSOS ≥ 4.9.3). Full telemetry + current-limit control."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 13957
+size_bytes: 16410
 dkb_id: "ctek_v2"
-sha256: "d225e65fac94e54db3bd7e65a95c003f4f93801e71243b8638968baed135d6c4"
+sha256: "0e5fd03219e809fbac6ad67a6cc4fb5a40b3e7df5c1e1af8e8af2330b80375a6"
 signature: ""
 
 bytecode_sha256: ""
-changelog: "Ask the telemetry block on every poll and send nothing, not zeros, while it is silent; ask the control block and serial only once the charger answers, and a register that missed three times again every five minutes."
+changelog: "A resume no longer writes max_a: it writes back an order at most 30 s old, else only min_a when the last limit FTW named allows it. An order stays within the per-phase limit FTW names with it, to 0.1 A."
