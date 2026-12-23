@@ -1,5 +1,5 @@
 name: "tibber"
-version: "1.1.3"
+version: "1.1.4"
 tier: core
 author: "Sourceful Labs AB"
 protocol: http
@@ -16,9 +16,9 @@ tested_devices:
     notes: "Tibber Pulse grid meter via GraphQL-transport-ws liveMeasurement stream."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 12681
+size_bytes: 12468
 dkb_id: "tibber"
-sha256: "d3c542f2b0cc78024ddc6e5c0b1eaec838f22c31cca1ef61b5acb3afbb938b90"
+sha256: "dbdc27e723ebb610ea59b282b3d489c057be0f255ec9aa9bd4c7766250aa13da"
 signature: ""
 
 bytecode_sha256: ""

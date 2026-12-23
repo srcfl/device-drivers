@@ -2,6 +2,70 @@
 
 ## [Unreleased]
 
+### tesla_vehicle 0.4.1: a refused charge start is reported as refused
+
+The proxy answers a refused command with HTTP 200 and `result: false` in the
+body. `charge_start` ignored the body and told Core the start was accepted. It
+now returns false and logs the reason, except `is_charging`, which means the
+car already charges. Covered by the Lua harness; not run against a car.
+
+### tibber 1.1.4: daily totals are not lifetime counters
+
+The driver sent `accumulatedConsumption` and `accumulatedProduction` as the
+meter's lifetime `import_wh` and `export_wh`. As we know Tibber's API, both are
+totals since midnight, so the counters fell to 0 once a day; we have not
+checked this against Tibber's reference. Core books the fall as a counter
+reset, but the cloud payload and the Home Assistant bridge passed on a value
+that is not a lifetime count. The driver no longer asks for these fields and
+sends no energy counters; power, voltage and current are unchanged. Core's test
+of the bundled driver still expects the two counters, so the FTW pull request
+that moves the pin must change it. Not run against a Pulse.
+
+### shelly 1.1.4: a field the reply does not carry is left out
+
+The driver sent 0 for any voltage, current, frequency or energy counter missing
+from the reply. A Pro 3EM or 3EM Gen3 that answers `EM.GetStatus` without
+`a_aenergy` and the other counter fields went out as 0 Wh import and export on
+every poll, and Core took those for real counters. Such fields are now left
+out; a sum of channel counters goes out only when every channel carries one.
+
+The counters may live in another call on these meters (`EMData.GetStatus`).
+This repo cites no Shelly API source that names those fields, so the driver
+does not read them yet. The EM1, PM1 and Switch paths now share one loop. Not
+run on hardware.
+
+### abb_meter 1.0.8: energy counters read all four registers
+
+The import and export counters at 0x5000 and 0x5004 are U64 in 0.01 kWh. The
+driver decoded only the first two registers, the high half, which stays 0 below
+42.9 GWh, so every counter went out as 0 Wh. It now decodes all four, high word
+first, as ABB's B23/B24 manual has them.
+
+The manual also says that a quantity the meter does not have reads FFFF in
+every register, or 7FFFFFFF if it is signed. The driver sent those as numbers:
+an import-only meter exported 4.3e10 Wh, and a phase that is not wired carried
+43 million ampere, a current FTW guards the fuse by. They are now left out.
+Covered by the Lua harness; not run on a meter.
+
+### sungrow 1.7.4: no battery power without its direction
+
+Sungrow reports battery power without a sign; the power-flow status at input
+register 13000 says whether the pack charges or discharges. When that one read
+failed on a poll, the driver sent the power as a charge, so a 4 kW discharge
+read as a 4 kW charge for that poll. A hybrid whose firmware refuses 13000
+read every discharge as a charge.
+
+The driver now sends no battery reading on such a poll, as solis does, and the
+next poll that reads 13000 sends the signed power again. A hybrid that refuses
+13000 now sends no battery reading at all.
+
+With `pv_curtail_method = "feed_in"` the driver subtracts what the house and the
+battery take from the PV allowance. When the last poll lacks the battery's
+direction, or grid, PV or battery power, it now refuses the limit. Before, it
+used the figure from the poll before or counted the missing power as 0 W, and
+could let out more than the allowance. Letting go of a limit needs no reading
+and still works. Covered by the Lua harness; not run on hardware.
+
 ### etrel 1.1.4: the largest float is not a reading
 
 The same fault as in ferroamp_modbus 2.2.5. Charging power or session energy
