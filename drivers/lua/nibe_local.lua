@@ -108,7 +108,7 @@ DRIVER = {
   id           = "nibe_local",
   name         = "NIBE REST API S-series",
   manufacturer = "NIBE",
-  version      = "1.2.2",
+  version      = "1.2.3",
   protocols    = { "http" },
   capabilities = { "apicreds" },
   description  = "NIBE S-series heat-pump telemetry over the on-prem Local REST API (HTTPS + Basic auth, self-signed cert pinned via tls_pin_sha256). Emits compressor/used power, lifetime energy meters, and the full ~980-point register map. Read-only by default; one opt-in write path feeds the pump's native Solar PV surplus input (registers 2107/2109) so the pump soaks up excess solar.",
@@ -655,6 +655,13 @@ function driver_init(config)
     end
 
     host.set_poll_interval(poll_interval_ms)
+    -- The next poll is timed from the end of this one, so at one minute the
+    -- readings come just over the site's 60 s watchdog apart: every one would
+    -- be called late, and the watchdog stops the poll under way. One missed
+    -- poll is allowed. An older FTW has no such setting.
+    if host.set_watchdog_timeout_s then
+        host.set_watchdog_timeout_s(math.max(60, math.ceil(3 * poll_interval_ms / 1000)))
+    end
     -- Best-effort initial detection; driver_poll self-heals if it fails.
     if not try_setup() then
         host.log("warn", "NIBE: initial setup did not complete — will retry automatically")

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### nibe_local 1.2.3: the pump no longer drops offline between readings
+
+The driver reads the pump once a minute, and FTW counts that minute from the
+end of the reading before. The readings therefore came just over 60 s apart,
+which is where FTW's watchdog calls a driver offline and stops the reading
+under way. The driver now asks for a watchdog of three times its own interval,
+180 s by default. Seen against a stand-in pump that answers in 1.2 s; not run
+on hardware.
+
 ### ferroamp_modbus 2.2.4: the phase current is the whole current
 
 The driver sent the grid's active current as each phase's current. That leaves
