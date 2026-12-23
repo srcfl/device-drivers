@@ -28,14 +28,14 @@ drivers:
     size_bytes: 29177
     sha256: "135fc50139633c95808bc07883c77b19697d6bac037a07582cbcc9bccf20d527"
   - name: "abb_meter"
-    version: "1.0.7"
+    version: "1.0.8"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 5898
-    sha256: "69380666c184ab133f1ef0648269648ce16c8fe79517d825430908cac9191ff0"
+    size_bytes: 6606
+    sha256: "3087659cc8af85bcd6c08ae9c405385c3596f66488b0f1fca7dc37b9ce6a475f"
   - name: "abb_terra"
     version: "1.1.2"
     tier: community
@@ -56,14 +56,14 @@ drivers:
     size_bytes: 5625
     sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
   - name: "acuvim"
-    version: "0.4.5"
+    version: "0.4.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 17470
-    sha256: "cf9aa2f9fdee567317ddb14a1cdd3d827e62067e52c0f520971635dcc69cc042"
+    size_bytes: 18421
+    sha256: "222d16c3ec8eed401899cd1552ecccac8c4898a13e1047077f4d3aabc734f153"
   - name: "alfen"
     version: "1.1.2"
     tier: community
@@ -111,34 +111,34 @@ drivers:
     size_bytes: 11853
     sha256: "deda0812463b39996b313ff4364218b4c955f312db40cb21f734a353dac754b8"
   - name: "carlo_gavazzi"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6643
-    sha256: "2499cb21fcf4fabaa27b0add822a826f34d7cf8e05e8d8ef931ce49e182a39f1"
+    size_bytes: 6713
+    sha256: "cccf03006df4a5592c5b6f8b140d56580876764c0d23ac0fe2bc85f62a708f81"
   - name: "chint"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6283
-    sha256: "c625bc8fc924285f4fc2130c162fd67476748d0cef02ab4938e2111f15628c72"
+    size_bytes: 6353
+    sha256: "417b02cff9b559b6bd2a1beb1e330acc64fa19f53efa83e14e886d9e9a2f5e5f"
   - name: "circutor"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6611
-    sha256: "63b9936524b9307d829eafbf6433fa1f7e4c4b85a7205cfbed325a5404b02b53"
+    size_bytes: 6681
+    sha256: "9fec923d897c3e2a0e6864b546d55f24849ae114706a6b5c46b489a8eab4965b"
   - name: "ctc_ecozenith"
-    version: "0.2.0"
+    version: "0.2.1"
     tier: community
     protocol: modbus
     connectivity: local
@@ -146,7 +146,7 @@ drivers:
     ders: [heatpump]
     control: false
     size_bytes: 21107
-    sha256: "ca916b7f44a92e4dac87002a6a60ad51464ec51fcf41159c354c4f423a39fa73"
+    sha256: "0b3bd8f8a35cd6301c3e234bdf645024e2ef2867d415c9a6f38c7cfc37e6b996"
   - name: "ctek"
     version: "0.3.5"
     tier: core
@@ -236,15 +236,15 @@ drivers:
     size_bytes: 17208
     sha256: "5f6dfe45548b3bc05424802a4a0e0a6184fca9a3b46290a6fed7dfe02372c7e2"
   - name: "etrel"
-    version: "1.1.2"
+    version: "1.1.4"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 23560
-    sha256: "0eb9516b175abd00038552168c5c26f0ade375d45474fdeb397976aa222fe925"
+    size_bytes: 23659
+    sha256: "af0d033cc3ca5779c35c87fb009843f36cff389155a0f2eb0a03a9c1417cec0f"
   - name: "ferroamp"
     version: "2.3.0"
     tier: core
@@ -264,14 +264,14 @@ drivers:
     size_bytes: 13358
     sha256: "997fc712c5ef0336620fd5d628175c4df831e26b7826b9fdc36f56b5ca3f69d7"
   - name: "ferroamp_modbus"
-    version: "2.2.3"
+    version: "2.2.5"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 14454
-    sha256: "76782ad3a01ba5184a690e4f31f41d5c02404c0db47601d6adf1602f32903b76"
+    size_bytes: 14821
+    sha256: "ee610cd6c7d57f0471d9a089856b5bd08634fb56922605d96d0b7354a7694a43"
   - name: "foxess_h3_smart"
     version: "0.11.0"
     tier: community
@@ -396,7 +396,7 @@ drivers:
     size_bytes: 27489
     sha256: "7aeb138aa693a1a183d0497996397d796c0e220ff17d52e34827555b802a6462"
   - name: "home_assistant_vehicle"
-    version: "0.1.1"
+    version: "0.1.2"
     tier: community
     protocol: mqtt
     connectivity: local
@@ -404,7 +404,7 @@ drivers:
     ders: [vehicle]
     control: false
     size_bytes: 13488
-    sha256: "5916c510d6d646a34516d7a887dab4518ba7587be160e16c788a6081e0334eab"
+    sha256: "cd6ae56ed1605709857cbf07b7f560a7481f1606200689c1cbfcd585059bfed3"
   - name: "huawei"
     version: "2.3.1"
     tier: core
@@ -490,7 +490,7 @@ drivers:
     size_bytes: 9753
     sha256: "7d4b1b8b290d584bbdc65df3ae3145b28a9bbfb02d6399f4eb18e970d067d4d2"
   - name: "myenergi_zappi"
-    version: "0.2.0"
+    version: "0.2.1"
     tier: community
     protocol: http
     connectivity: cloud
@@ -498,7 +498,7 @@ drivers:
     ders: [ev]
     control: true
     size_bytes: 30243
-    sha256: "6180accf7de3045716e7754312a75a88d618b6f30a0d783fe3001fc6c5cb4837"
+    sha256: "9aabeeea70dfcab25e692256905c02c9871e7a4b51817d1ddb9866ac16a8faa5"
   - name: "myuplink"
     version: "1.2.5"
     tier: core
@@ -510,7 +510,7 @@ drivers:
     size_bytes: 20715
     sha256: "c249bae5b4157656042a95cf2522bef7b6801906163b2bf20bb64da9c1fa9c86"
   - name: "nibe_local"
-    version: "1.2.2"
+    version: "1.2.3"
     tier: core
     protocol: http
     connectivity: local
@@ -518,7 +518,7 @@ drivers:
     ders: [heatpump]
     control: true
     size_bytes: 35518
-    sha256: "cbd2eace2d8dbf99fdc0397f19f6bb439a4c66f6b3df5e0a00355ab54c4f4c8e"
+    sha256: "52981ad8508b9e4d1d0bc8ca51f405b5859a9f751acbf9eb763046bea5eaee96"
   - name: "opendtu"
     version: "1.0.2"
     tier: community
@@ -540,7 +540,7 @@ drivers:
     size_bytes: 4009
     sha256: "a5f0416653e14676f27bddc989cee1d89e948c1e6e61cfe9ee8d5e10cef222be"
   - name: "openevse"
-    version: "1.1.0"
+    version: "1.1.1"
     tier: community
     protocol: http
     connectivity: local
@@ -548,7 +548,7 @@ drivers:
     ders: [ev]
     control: true
     size_bytes: 18625
-    sha256: "5b16e08734910604df4ee3b8a1907b1e213aa23a7bbbe4191f3355765f690300"
+    sha256: "311ebd41e322b99949fb84b63c52eb154765f2c8f5fd65858571ed64a96fd2b6"
   - name: "p1_dsmr"
     version: "2.0.2"
     tier: core
@@ -604,7 +604,7 @@ drivers:
     size_bytes: 6980
     sha256: "6b1a7c67e99a7b056d9a209800fc8ce3e63f47796846644eccaf8b31da3b988e"
   - name: "remne_p1ib"
-    version: "0.1.1"
+    version: "0.1.2"
     tier: community
     protocol: http
     connectivity: local
@@ -612,7 +612,7 @@ drivers:
     ders: [meter]
     control: false
     size_bytes: 10990
-    sha256: "63f0a76ac3da0be9968bae27d845489f7543d6809f055614665baf37331094ff"
+    sha256: "63a131dfd19001cd03a282a63543f587b8666bab1de8258fde242db58a9f2540"
   - name: "saj-emanager"
     version: "0.1.3"
     tier: community
@@ -642,7 +642,7 @@ drivers:
     size_bytes: 6675
     sha256: "7a3008f8db9e60b218b601874e640296e06f6f931ebd0757d5239a1997158f49"
   - name: "schrack_ev"
-    version: "1.1.1"
+    version: "1.1.2"
     tier: community
     protocol: modbus
     connectivity: local
@@ -650,25 +650,25 @@ drivers:
     ders: [ev]
     control: true
     size_bytes: 21582
-    sha256: "68bc2cc9e9f69e7ace0856302f3c5d3626db1f61f516078603f5900c63702119"
+    sha256: "a00df5672e7e494a85146098387b6c081d01afe0bb3fc5b4d84dd7e81874bcff"
   - name: "sdm630"
-    version: "2.0.2"
+    version: "2.0.3"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 5024
-    sha256: "d879dd48e0ab6bf42547745659798473267e52bdaa84c93b94b5a6dc9969ac4c"
+    size_bytes: 5459
+    sha256: "5d4e66fa3decc5cf8f2c9f765ad289a2d8112c99b3e09875c48b31bd87a2ec84"
   - name: "shelly"
-    version: "1.1.3"
+    version: "1.1.4"
     tier: community
     protocol: http
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 11911
-    sha256: "009979b7793817af0590388bd3f8fc05304a2ea73aec6d57c15ee78e54a0d152"
+    size_bytes: 8608
+    sha256: "810353146f47641df67f298cc5925d55819788a307beb488986030c03014f033"
   - name: "siemens_pac"
     version: "1.0.6"
     tier: community
@@ -798,16 +798,16 @@ drivers:
     size_bytes: 21486
     sha256: "99caa8a55ab8d71188798618f12c6e10f8bde9d043f47563dc6049ca6dc7164b"
   - name: "sungrow"
-    version: "1.7.3"
+    version: "1.7.4"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 64358
-    sha256: "55fcbae824cf7712a2a6ec422abb83a535dc5d925aeacaf40f20dfbd173206b7"
+    size_bytes: 65276
+    sha256: "bbbf3cd466fbc3b9c5ddef6e99370f6347c405154657c90f923c1cef68f0ef12"
   - name: "tesla_cloud"
-    version: "0.2.1"
+    version: "0.2.2"
     tier: community
     protocol: http
     connectivity: cloud
@@ -815,9 +815,9 @@ drivers:
     ders: [vehicle]
     control: false
     size_bytes: 23174
-    sha256: "37864e9194a05607ca193c2f50202e3da801a446ff93597fc92a1a1260132449"
+    sha256: "2c8731a71ccd9914f0730879021a88d0f7df89951facbd63c5a51794082ff598"
   - name: "tesla_fleet"
-    version: "0.1.0"
+    version: "0.1.1"
     tier: community
     protocol: http
     connectivity: cloud
@@ -825,17 +825,17 @@ drivers:
     ders: [vehicle]
     control: true
     size_bytes: 30796
-    sha256: "8dae294b7370fb6b0439f61bb1e4801ac656f60c7ada6a7cfecd7a1882a302b6"
+    sha256: "d8a6ac966599ca1e622f1799fcae4d1de45e74f104b29c3e263503e97575e555"
   - name: "tesla_vehicle"
-    version: "0.4.0"
+    version: "0.4.1"
     tier: core
     protocol: http
     connectivity: local
     setup: [bridge]
     ders: [vehicle]
     control: true
-    size_bytes: 11971
-    sha256: "acbc51ddbe7aec82b748be339b0c4d7bf4814f2e726c2fa0aa4c8fccd2904e0c"
+    size_bytes: 12202
+    sha256: "0cec25ff18f96de11a882e0c664ac8be2b954915304d510650be81d298be472b"
   - name: "tesla_wall_connector"
     version: "0.2.0"
     tier: community
@@ -846,7 +846,7 @@ drivers:
     size_bytes: 9242
     sha256: "eccb983120f597a8256b5dacdd20ca456f3152dba571f45c2bff942cfc052d02"
   - name: "teslamate_vehicle"
-    version: "0.2.2"
+    version: "0.2.3"
     tier: community
     protocol: mqtt
     connectivity: local
@@ -854,17 +854,17 @@ drivers:
     ders: [vehicle]
     control: false
     size_bytes: 19687
-    sha256: "2b315f2f2c1d2ecb86a7bfef0f56e30e9b2aec6255e28ff4cbf5112be63c1fc9"
+    sha256: "f25b72d3c88357d5e6053d43ed05fc27741bffc2b4c9422a617c283871e0abe6"
   - name: "tibber"
-    version: "1.1.3"
+    version: "1.1.4"
     tier: core
     protocol: http
     connectivity: cloud
     setup: [vendor_portal]
     ders: [meter]
     control: false
-    size_bytes: 12681
-    sha256: "d3c542f2b0cc78024ddc6e5c0b1eaec838f22c31cca1ef61b5acb3afbb938b90"
+    size_bytes: 12468
+    sha256: "dbdc27e723ebb610ea59b282b3d489c057be0f255ec9aa9bd4c7766250aa13da"
   - name: "vag_vehicle"
     version: "0.3.1"
     tier: community
@@ -903,14 +903,14 @@ drivers:
     size_bytes: 21628
     sha256: "b8fdaf360454ce04307d38b2587358c30680a482ec1f438f4ac5e48da3fb9cc4"
   - name: "wallbox"
-    version: "1.1.1"
+    version: "1.1.2"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [ev]
     control: false
     size_bytes: 6181
-    sha256: "fd75096230b67c53fcaafe2b02b7e9025830424fb637fdee48e45b991f1df7f6"
+    sha256: "83aec67cf46175fcce32aba1209043b1d6aa0e8b0926998fd56cdf4ea3e5ed94"
   - name: "wiser_heat"
     version: "0.1.0"
     tier: community

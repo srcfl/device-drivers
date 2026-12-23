@@ -97,6 +97,19 @@ local function detect_by_probing()
     return nil, 0
 end
 
+-- An energy counter's total in Wh, or nil when the reply has none: Core
+-- takes a counter sent as 0 for a real one.
+local function counter(energy)
+    if type(energy) ~= "table" then return nil end
+    return energy.total
+end
+
+-- A sum of counters, nil once any part is missing.
+local function add(total, value)
+    if total == nil or type(value) ~= "number" then return nil end
+    return total + value
+end
+
 ----------------------------------------------------------------------------
 -- EM polling (Pro 3EM -- 3-phase)
 ----------------------------------------------------------------------------
@@ -110,174 +123,60 @@ local function poll_em()
     local meter = {}
 
     -- Per-phase power, voltage, current
-    meter.l1_w = data.a_act_power or 0
-    meter.l2_w = data.b_act_power or 0
-    meter.l3_w = data.c_act_power or 0
+    meter.l1_w = data.a_act_power
+    meter.l2_w = data.b_act_power
+    meter.l3_w = data.c_act_power
     meter.w    = meter.l1_w + meter.l2_w + meter.l3_w
 
-    meter.l1_v = data.a_voltage or 0
-    meter.l2_v = data.b_voltage or 0
-    meter.l3_v = data.c_voltage or 0
+    meter.l1_v = data.a_voltage
+    meter.l2_v = data.b_voltage
+    meter.l3_v = data.c_voltage
 
-    meter.l1_a = data.a_current or 0
-    meter.l2_a = data.b_current or 0
-    meter.l3_a = data.c_current or 0
+    meter.l1_a = data.a_current
+    meter.l2_a = data.b_current
+    meter.l3_a = data.c_current
 
-    meter.hz = data.a_freq or 0
+    meter.hz = data.a_freq
 
     -- Energy counters (Wh natively)
-    local a_imp = data.a_aenergy and data.a_aenergy.total or 0
-    local b_imp = data.b_aenergy and data.b_aenergy.total or 0
-    local c_imp = data.c_aenergy and data.c_aenergy.total or 0
-    meter.import_wh = a_imp + b_imp + c_imp
-
-    local a_exp = data.a_ret_aenergy and data.a_ret_aenergy.total or 0
-    local b_exp = data.b_ret_aenergy and data.b_ret_aenergy.total or 0
-    local c_exp = data.c_ret_aenergy and data.c_ret_aenergy.total or 0
-    meter.export_wh = a_exp + b_exp + c_exp
+    meter.import_wh = add(add(counter(data.a_aenergy),
+        counter(data.b_aenergy)), counter(data.c_aenergy))
+    meter.export_wh = add(add(counter(data.a_ret_aenergy),
+        counter(data.b_ret_aenergy)), counter(data.c_ret_aenergy))
 
     return meter
 end
 
 ----------------------------------------------------------------------------
--- EM1 polling (Pro EM-50, EM Gen3 -- single-phase per channel)
+-- Per-channel polling: EM1 (Pro EM-50, EM Gen3), PM1 (Mini PM Gen3) and
+-- Switch (Plus 1PM/2PM, Pro 4PM, Plus Plug S). Channel 0 is L1, 1 is L2 and
+-- 2 is L3; a fourth channel counts only in the total.
 ----------------------------------------------------------------------------
 
-local function poll_em1()
+local function poll_channels(component, power_field)
     local meter = {}
     local total_w = 0
     local total_import = 0
     local total_export = 0
-	local successful_channels = 0
 
     for i = 0, channel_count - 1 do
-        local data = http_get_json("/rpc/EM1.GetStatus?id=" .. i)
-		if data and data.act_power ~= nil then
-			successful_channels = successful_channels + 1
-            local phase_w = data.act_power or 0
-            total_w = total_w + phase_w
+        local data = http_get_json("/rpc/" .. component .. ".GetStatus?id=" .. i)
+        if not data or data[power_field] == nil then return nil end
+        local phase_w = data[power_field]
+        total_w = total_w + phase_w
 
-            -- Map channels to phases
-            local phase = i + 1
-            if phase == 1 then
-                meter.l1_w = phase_w
-                meter.l1_v = data.voltage or 0
-                meter.l1_a = data.current or 0
-            elseif phase == 2 then
-                meter.l2_w = phase_w
-                meter.l2_v = data.voltage or 0
-                meter.l2_a = data.current or 0
-            end
-
-            meter.hz = data.freq or meter.hz or 0
-
-            local imp = data.aenergy and data.aenergy.total or 0
-            local exp = data.ret_aenergy and data.ret_aenergy.total or 0
-            total_import = total_import + imp
-            total_export = total_export + exp
+        local phase = i + 1
+        if phase <= 3 then
+            meter["l" .. phase .. "_w"] = phase_w
+            meter["l" .. phase .. "_v"] = data.voltage
+            meter["l" .. phase .. "_a"] = data.current
         end
+
+        meter.hz = data.freq or meter.hz
+
+        total_import = add(total_import, counter(data.aenergy))
+        total_export = add(total_export, counter(data.ret_aenergy))
     end
-
-	if successful_channels ~= channel_count then return nil end
-
-    meter.w = total_w
-    meter.import_wh = total_import
-    meter.export_wh = total_export
-
-    return meter
-end
-
-----------------------------------------------------------------------------
--- PM1 polling (Mini PM Gen3 -- power monitor, no relay)
-----------------------------------------------------------------------------
-
-local function poll_pm1()
-    local meter = {}
-    local total_w = 0
-    local total_import = 0
-    local total_export = 0
-	local successful_channels = 0
-
-    for i = 0, channel_count - 1 do
-        local data = http_get_json("/rpc/PM1.GetStatus?id=" .. i)
-		if data and data.apower ~= nil then
-			successful_channels = successful_channels + 1
-            local phase_w = data.apower or 0
-            total_w = total_w + phase_w
-
-            local phase = i + 1
-            if phase == 1 then
-                meter.l1_w = phase_w
-                meter.l1_v = data.voltage or 0
-                meter.l1_a = data.current or 0
-            elseif phase == 2 then
-                meter.l2_w = phase_w
-                meter.l2_v = data.voltage or 0
-                meter.l2_a = data.current or 0
-            end
-
-            meter.hz = data.freq or meter.hz or 0
-
-            local imp = data.aenergy and data.aenergy.total or 0
-            local exp = data.ret_aenergy and data.ret_aenergy.total or 0
-            total_import = total_import + imp
-            total_export = total_export + exp
-        end
-    end
-
-	if successful_channels ~= channel_count then return nil end
-
-    meter.w = total_w
-    meter.import_wh = total_import
-    meter.export_wh = total_export
-
-    return meter
-end
-
-----------------------------------------------------------------------------
--- Switch polling (Plus 1PM/2PM, Pro 4PM, Plus Plug S)
-----------------------------------------------------------------------------
-
-local function poll_switch()
-    local meter = {}
-    local total_w = 0
-    local total_import = 0
-    local total_export = 0
-	local successful_channels = 0
-
-    for i = 0, channel_count - 1 do
-        local data = http_get_json("/rpc/Switch.GetStatus?id=" .. i)
-		if data and data.apower ~= nil then
-			successful_channels = successful_channels + 1
-            local phase_w = data.apower or 0
-            total_w = total_w + phase_w
-
-            -- Map channels to phases (ch0=l1, ch1=l2, ch2=l3)
-            local phase = i + 1
-            if phase == 1 then
-                meter.l1_w = phase_w
-                meter.l1_v = data.voltage or 0
-                meter.l1_a = data.current or 0
-            elseif phase == 2 then
-                meter.l2_w = phase_w
-                meter.l2_v = data.voltage or 0
-                meter.l2_a = data.current or 0
-            elseif phase == 3 then
-                meter.l3_w = phase_w
-                meter.l3_v = data.voltage or 0
-                meter.l3_a = data.current or 0
-            end
-
-            meter.hz = data.freq or meter.hz or 0
-
-            local imp = data.aenergy and data.aenergy.total or 0
-            local exp = data.ret_aenergy and data.ret_aenergy.total or 0
-            total_import = total_import + imp
-            total_export = total_export + exp
-        end
-    end
-
-	if successful_channels ~= channel_count then return nil end
 
     meter.w = total_w
     meter.import_wh = total_import
@@ -324,11 +223,11 @@ function driver_poll()
     if device_type == "em" then
         meter = poll_em()
     elseif device_type == "em1" then
-        meter = poll_em1()
+        meter = poll_channels("EM1", "act_power")
     elseif device_type == "pm1" then
-        meter = poll_pm1()
+        meter = poll_channels("PM1", "apower")
     elseif device_type == "switch" then
-        meter = poll_switch()
+        meter = poll_channels("Switch", "apower")
     end
 
     if meter then

@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
     not LUA.exists(), reason="run make check to build ./lua55")
 
 
-@pytest.mark.parametrize("scenario", ["all_answer", "grid_power_fails", "voltage_fails", "current_fails", "frequency_and_energy_fail", "pv_power_fails", "pv_energy_fails", "short_reply", "nothing_answers"])
+@pytest.mark.parametrize("scenario", ["all_answer", "grid_power_fails", "voltage_fails", "active_current_fails", "rms_current_fails", "export", "frequency_and_energy_fail", "pv_power_fails", "pv_energy_fails", "short_reply", "nothing_answers"])
 def test_ferroamp_modbus_meter_pv(scenario):
     result = subprocess.run(
         [str(LUA), "drivers/tests/lua_harness/test_ferroamp_modbus_meter_pv.lua", scenario],

@@ -161,7 +161,8 @@ local REG_BATTERY_SOC = 13022 -- documented 13023; U16, 0.1 %
 -- Kept in the driver because it is arithmetic, not I/O.
 ----------------------------------------------------------------------------
 
--- IEEE-754 binary32 from two big-endian registers.
+-- IEEE-754 binary32 from two big-endian registers, or nil when they hold no
+-- value: leave that field out, never send it as 0.
 --
 -- Work on the 16-bit halves. Combining them into one 32-bit word first
 -- overflows on a build where Lua integers are 32 bits -- there 0x80000000 is
@@ -176,18 +177,12 @@ local function decode_f32_be(hi, lo)
         if mantissa == 0 then return 0 end
         return sign * mantissa * 2^-149
     end
-    -- Infinity and NaN would poison every downstream sum; report nothing.
-    if exponent == 0xFF then return 0 end
+    -- 2^40 is past any reading in W, Wh or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN. Refuse them here,
+    -- before any scaling. On the hosts 3.4e38 times 1000 is a plain number, so
+    -- a check for infinity afterwards finds nothing.
+    if exponent >= 127 + 40 then return nil end
     return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
-end
-
--- Scaling can reintroduce what decode_f32_be just refused: a register holding
--- float32's largest value survives the decode and becomes infinity the moment
--- it is multiplied. Guard every scaled reading.
-local function finite(value)
-    if value ~= value then return 0 end
-    if value == math.huge or value == -math.huge then return 0 end
-    return value
 end
 
 ----------------------------------------------------------------------------
@@ -314,7 +309,7 @@ function driver_poll()
     local pv_regs = optional_read(REG_PV_W, 2, "input")
     if pv_regs then
         host.emit("pv", {
-            w = finite(host.decode_u32_le(pv_regs[1], pv_regs[2])) * -1,
+            w = host.decode_u32_le(pv_regs[1], pv_regs[2]) * -1,
         })
     end
     -- No else. A PV reading we could not take is not zero generation.
@@ -327,7 +322,7 @@ function driver_poll()
         -- This device already reports import as positive, so it passes
         -- through. Say so, so the next reader does not wonder.
         host.emit("meter", {
-            w = finite(host.decode_i32_le(meter_regs[1], meter_regs[2])),
+            w = host.decode_i32_le(meter_regs[1], meter_regs[2]),
         })
     end
 

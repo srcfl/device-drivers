@@ -53,7 +53,8 @@ REGISTERS = {
     2016: f32(50.02),                # Hz
     2032: slots(231, 229, 230),      # V
     3100: f32(1.25),                 # kW, import
-    3112: slots(2, 1.5, 2),          # A
+    3112: slots(2, 1.5, 2),          # A, active
+    3136: slots(3.5, 2.5, 2.9),      # A, RMS
     3064: slots(800, 4100),          # kWh exported, imported
     5100: f32(3.4),                  # kW solar
     5064: f32(9100),                 # kWh solar
@@ -130,7 +131,7 @@ report("awake")
         assert out[f"awake.{der}.count"] == "1", der
     want = {
         "meter.w": 1250, "meter.hz": 50.02, "meter.l1_v": 231,
-        "meter.l2_a": 1.5, "meter.l1_w": 462, "meter.export_wh": 800000,
+        "meter.l2_a": 2.5, "meter.l1_w": 462, "meter.export_wh": 800000,
         "meter.import_wh": 4100000, "pv.w": -3400,
         "pv.lifetime_wh": 9100000, "battery.w": -2500, "battery.soc": 0.64,
         "battery.discharge_wh": 1200000, "battery.charge_wh": 1500000,
@@ -154,7 +155,7 @@ report("p")
 
 def test_ferroamp_modbus_fields_that_do_not_answer_are_left_out() -> None:
     out = run('''
-for _, addr in ipairs({2016, 2032, 3112, 3064, 5064, 6016, 6064}) do
+for _, addr in ipairs({2016, 2032, 3112, 3136, 3064, 5064, 6016, 6064}) do
   refuse(addr)
 end
 poll(1)
@@ -173,7 +174,8 @@ report("p")
     (2016, "meter.hz", 50.02),
     (2032, "meter.l1_v", 231),
     (3100, "meter.w", 1250),
-    (3112, "meter.l1_a", 2),
+    (3112, "meter.l1_w", 462),
+    (3136, "meter.l1_a", 3.5),
     (3064, "meter.import_wh", 4100000),
     (5100, "pv.w", -3400),
     (5064, "pv.lifetime_wh", 9100000),
