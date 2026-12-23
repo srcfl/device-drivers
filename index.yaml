@@ -56,14 +56,14 @@ drivers:
     size_bytes: 5625
     sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
   - name: "acuvim"
-    version: "0.4.5"
+    version: "0.4.6"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 17470
-    sha256: "cf9aa2f9fdee567317ddb14a1cdd3d827e62067e52c0f520971635dcc69cc042"
+    size_bytes: 18421
+    sha256: "222d16c3ec8eed401899cd1552ecccac8c4898a13e1047077f4d3aabc734f153"
   - name: "alfen"
     version: "1.1.2"
     tier: community
@@ -111,32 +111,32 @@ drivers:
     size_bytes: 9480
     sha256: "19bcbbe1004d4d4d8aebc0aa6ce8c72a9b02e4df008a68288197f59279032ab9"
   - name: "carlo_gavazzi"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6643
-    sha256: "2499cb21fcf4fabaa27b0add822a826f34d7cf8e05e8d8ef931ce49e182a39f1"
+    size_bytes: 6713
+    sha256: "cccf03006df4a5592c5b6f8b140d56580876764c0d23ac0fe2bc85f62a708f81"
   - name: "chint"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6283
-    sha256: "c625bc8fc924285f4fc2130c162fd67476748d0cef02ab4938e2111f15628c72"
+    size_bytes: 6353
+    sha256: "417b02cff9b559b6bd2a1beb1e330acc64fa19f53efa83e14e886d9e9a2f5e5f"
   - name: "circutor"
-    version: "1.0.6"
+    version: "1.0.7"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6611
-    sha256: "63b9936524b9307d829eafbf6433fa1f7e4c4b85a7205cfbed325a5404b02b53"
+    size_bytes: 6681
+    sha256: "9fec923d897c3e2a0e6864b546d55f24849ae114706a6b5c46b489a8eab4965b"
   - name: "ctc_ecozenith"
     version: "0.2.1"
     tier: community
@@ -236,15 +236,15 @@ drivers:
     size_bytes: 17208
     sha256: "5f6dfe45548b3bc05424802a4a0e0a6184fca9a3b46290a6fed7dfe02372c7e2"
   - name: "etrel"
-    version: "1.1.3"
+    version: "1.1.4"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 23560
-    sha256: "c5bd3b623d6ed21beab03f3ff146137c555be9240e9def4448188358082129f5"
+    size_bytes: 23659
+    sha256: "af0d033cc3ca5779c35c87fb009843f36cff389155a0f2eb0a03a9c1417cec0f"
   - name: "ferroamp"
     version: "2.3.0"
     tier: core
@@ -264,14 +264,14 @@ drivers:
     size_bytes: 13358
     sha256: "997fc712c5ef0336620fd5d628175c4df831e26b7826b9fdc36f56b5ca3f69d7"
   - name: "ferroamp_modbus"
-    version: "2.2.4"
+    version: "2.2.5"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 14859
-    sha256: "6c04d50ba50d471fa18004cc5668ae4d100ff0fe63e19eb2da786a6d30af84de"
+    size_bytes: 14821
+    sha256: "ee610cd6c7d57f0471d9a089856b5bd08634fb56922605d96d0b7354a7694a43"
   - name: "foxess_h3_smart"
     version: "0.11.0"
     tier: community
@@ -652,14 +652,14 @@ drivers:
     size_bytes: 21582
     sha256: "a00df5672e7e494a85146098387b6c081d01afe0bb3fc5b4d84dd7e81874bcff"
   - name: "sdm630"
-    version: "2.0.2"
+    version: "2.0.3"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 5024
-    sha256: "d879dd48e0ab6bf42547745659798473267e52bdaa84c93b94b5a6dc9969ac4c"
+    size_bytes: 5459
+    sha256: "5d4e66fa3decc5cf8f2c9f765ad289a2d8112c99b3e09875c48b31bd87a2ec84"
   - name: "shelly"
     version: "1.1.3"
     tier: community

@@ -2,10 +2,27 @@
 
 import os
 import glob
+
 import pytest
 
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DRIVERS_DIR = os.path.join(os.path.dirname(__file__), "..", "lua")
 MANIFESTS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "manifests")
+
+
+_LUA32 = os.path.join(REPO_ROOT, "lua55")
+_LUA64 = os.path.join(REPO_ROOT, "lua55-64")
+
+# The two number types a driver can meet, for @pytest.mark.parametrize. The
+# repo's own ./lua55 is built with 32-bit numbers; FTW and Blixt L1 have 64-bit
+# ones, so a check that only holds at 32 bits passes here and fails on a box.
+# tools/build_luac.sh --with-interpreter builds both.
+LUAS = [
+    pytest.param(_LUA32, id="32bit", marks=pytest.mark.skipif(
+        not os.path.exists(_LUA32), reason="run make check to build ./lua55")),
+    pytest.param(_LUA64, id="64bit", marks=pytest.mark.skipif(
+        not os.path.exists(_LUA64), reason="run make check to build ./lua55-64")),
+]
 
 
 def valid_ders():

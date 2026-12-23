@@ -1,5 +1,5 @@
 name: "ferroamp_modbus"
-version: "2.2.4"
+version: "2.2.5"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,15 +15,15 @@ tested_devices:
     notes: "Modbus TCP must be enabled by Ferroamp support. Port 502, Unit ID 1. Word-swapped float32."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 14859
+size_bytes: 14821
 dkb_id: "ferroamp_modbus"
-sha256: "6c04d50ba50d471fa18004cc5668ae4d100ff0fe63e19eb2da786a6d30af84de"
+sha256: "ee610cd6c7d57f0471d9a089856b5bd08634fb56922605d96d0b7354a7694a43"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Sends each phase's whole (RMS) grid current, which is what the main fuse carries. It sent only the active part."
+changelog: "Leaves out a float that holds no value, also when it is the largest float and not NaN or infinity."
 
 upstream_docs:
   - url: "https://ferroamp.com/wp-content/uploads/2023/04/Ferroamp-Modbus-TCP-Specification-RevD-2.pdf"
