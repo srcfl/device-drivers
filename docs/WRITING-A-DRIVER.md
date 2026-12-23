@@ -308,9 +308,17 @@ sign flips on a build where Lua integers are 32 bits — `0x80000000` is itself
 negative there. Twelve drivers had this. Work on the 16-bit halves; the
 blueprint shows how.
 
-**Scaling back into infinity.** A decoder can correctly refuse infinity and
-then hand you float32's largest value, which becomes infinity the moment you
-multiply by 1000. Guard every scaled reading. The blueprint's `finite` does it.
+**Taking the largest float for a reading.** A float register without a value
+can hold NaN, infinity or float32's largest value, 3.4e38. Refuse all three in
+the decoder, on the raw float, before you scale it. The blueprint's
+`decode_f32_be` refuses everything from 2^40, about 1.1e12, up.
+
+Do not look for infinity after scaling, as this guide once said. FTW and
+Blixt L1 have 64-bit numbers, so 3.4e38 times 1000 is a plain number there and
+a meter reads 3.4e41 W. It is infinity only where floats are 32-bit, as in
+`./lua55`, so such a check passes the tests here and fails on a box. Run a
+float test with both number types: parametrize it with `LUAS` from
+`drivers/tests/conftest.py`.
 
 ## Host API
 
@@ -472,9 +480,7 @@ Write it as a whole number on its own line, as above: that is how FTW reads it.
 Adding it for the first time starts learning over once. A driver without it
 starts over on every change, as before. `make check` rejects any other form.
 
-37 drivers came from FTW in #27; `baselines/ftw/drivers/` records what they
-were. All of them have changed since, and the same rules apply to every
-driver.
+37 drivers came from FTW in #27. The same rules apply to every driver.
 
 ## Control feedback
 

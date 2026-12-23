@@ -1,5 +1,5 @@
 name: "50-125k-svk"
-version: "0.3.1"
+version: "0.3.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,9 +15,9 @@ tested_devices:
     notes: "Base SvK driver; slew variants derive from it."
     min_driver_version: "0.2.2"
 min_host_version: "2.0.0"
-size_bytes: 28654
+size_bytes: 29177
 dkb_id: "50-125k-svk"
-sha256: "73a39d15a56ea76cd946017f470a9b705ff19f0214767e69efa96acdd4b9afb2"
+sha256: "135fc50139633c95808bc07883c77b19697d6bac037a07582cbcc9bccf20d527"
 signature: ""
 
 bytecode_sha256: ""
