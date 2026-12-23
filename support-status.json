@@ -1220,7 +1220,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.0.2",
+      "catalog_version": "2.0.3",
       "driver_id": "p1_dsmr",
       "targets": {
         "blixt-l1": {
@@ -1241,7 +1241,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.0.2",
+      "catalog_version": "2.0.3",
       "driver_id": "p1_encrypted",
       "targets": {
         "blixt-l1": {
@@ -1262,7 +1262,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.0.2",
+      "catalog_version": "2.0.3",
       "driver_id": "p1_hdlc",
       "targets": {
         "blixt-l1": {
@@ -1283,7 +1283,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.0.3",
+      "catalog_version": "2.0.4",
       "driver_id": "p1_meter",
       "targets": {
         "blixt-l1": {

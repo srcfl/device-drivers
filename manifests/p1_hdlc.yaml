@@ -1,5 +1,5 @@
 name: "p1_hdlc"
-version: "2.0.2"
+version: "2.0.3"
 tier: core
 author: "Sourceful Labs AB"
 protocol: serial
@@ -22,9 +22,9 @@ tested_devices:
     notes: "2400 baud, 8E1, HDLC/DLMS/COSEM"
     min_driver_version: "2.0.0"
 min_host_version: "2.0.0"
-size_bytes: 9203
+size_bytes: 9616
 dkb_id: "p1_hdlc"
-sha256: "87922aa6c9735f4caae38b7c92f6e42d53cc78a21cfd08cc1d9b0d88f48f924c"
+sha256: "c0a06e70ce37e067cc54edab747fb60a0e089543456d53470673abb179e8f80c"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""
