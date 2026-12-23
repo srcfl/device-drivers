@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### nibe_local 1.2.4: the pump no longer drops offline between readings
+
+The driver reads the pump once a minute, and FTW counts that minute from the
+end of the reading before. The readings therefore came just over 60 s apart,
+which is where FTW's watchdog calls a driver offline and stops the reading
+under way. The driver now asks for a watchdog of three times its own interval,
+180 s by default. Seen against a stand-in pump that answers in 1.2 s; not run
+on hardware.
+
 ### sonnen 2.1.1: a refused hand-back is reported, and a missing SoC is not 0 %
 
 When the unit refused to leave manual mode, the stand-down answered false

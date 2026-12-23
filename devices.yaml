@@ -1082,7 +1082,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "nibe_local"
-            version: "1.2.3"
+            version: "1.2.4"
             ders: [heatpump]
             control: true
         firmware_versions: ""
