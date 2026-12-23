@@ -15,6 +15,22 @@ When `/latestdata` carried neither USOC nor RSOC, the driver sent 0 %, which
 the planner takes for an empty battery. The SoC is now left out. Covered by
 the Lua harness; not run on hardware.
 
+### saj 1.4.2: a solar input the inverter does not have is left out
+
+SAJ inverters answer 0xFFFF in an unsigned register for a value the unit does
+not have. The community register map now says so; it was seen on PV3 and PV4 of
+inverters with fewer solar inputs. The driver sent it as a reading: 6553.5 V,
+655.35 A and 65535 W on each missing input. Total solar power was not affected.
+
+Such an input is now left out, and so are a grid phase without a voltage and a
+missing frequency. In a signed register the same bits are a real -1 and are
+still sent. Covered by the Lua harness; not run on hardware.
+
+The map's other changes since September need nothing here. It now has the
+inverter's own battery voltage and current, which the driver already reads with
+the same scale, a second external meter, and a new scale for power settings FTW
+does not write.
+
 ### SVK drivers: a refused safe revert is tried again
 
 50-125k-svk 0.3.2, 50-125k-svk-slew 0.2.2, 50-125k-svk-ac-slew 0.3.2,
