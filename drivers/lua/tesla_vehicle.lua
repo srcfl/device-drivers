@@ -23,7 +23,7 @@ DRIVER = {
   id           = "tesla_vehicle",
   name         = "Tesla Vehicle (BLE Proxy)",
   manufacturer = "Tesla",
-  version      = "0.4.0",
+  version      = "0.4.1",
   protocols    = { "http" },
   capabilities = { "vehicle" },
   description  = "Vehicle SoC and charge limit via a local Tesla BLE proxy, with bounded telemetry wake and charge-start support.",
@@ -74,6 +74,18 @@ local function decode(body)
   if type(body) ~= "string" or body == "" then return nil end
   local ok, data = pcall(host.json_decode, body)
   if ok and type(data) == "table" then return data end
+end
+-- The proxy nests Tesla's answer in response objects. A false at any level
+-- is a refusal, with its reason; true counts only when no level says false.
+local function command_result(body)
+  local level, result = decode(body), nil
+  for _ = 1, 3 do
+    if type(level) ~= "table" then break end
+    if level.result == false then return false, tostring(level.reason or "") end
+    if level.result == true then result = true end
+    level = level.response
+  end
+  return result, ""
 end
 local function finite(value)
   return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -162,16 +174,7 @@ local function wake_vehicle()
     log("warn", "tesla: telemetry wake request failed")
     return false
   end
-  local reply = decode(body)
-  local accepted = false
-  local result = reply
-  for _ = 1, 3 do
-    if type(result) ~= "table" then break end
-    if result.result == false then accepted = false; break end
-    if result.result == true then accepted = true end
-    result = result.response
-  end
-  if not accepted then
+  if command_result(body) ~= true then
     log("warn", "tesla: telemetry wake was not accepted")
     return false
   end
@@ -278,13 +281,15 @@ function driver_command(action, _, _)
       log("warn", "tesla: charge_start failed: " .. es)
       return false
     end
-    -- Surface the proxy's response body so we can see WHY a
-    -- nominally-successful POST didn't wake the car. Common cases:
-    -- Tesla returned `not_charging` (already at limit), `is_charging`
-    -- (idempotent / no-op), or a vehicle-side rejection (e.g. user
-    -- has charge-on-schedule enabled).
     local snippet = (body and #body > 0) and body:sub(1, 200) or "(empty body)"
     log("info", "tesla: charge_start response: " .. snippet)
+    -- An HTTP 200 can still carry the car's refusal. is_charging means the
+    -- car already is where the command would put it.
+    local result, reason = command_result(body)
+    if result == false and reason ~= "is_charging" then
+      log("warn", "tesla: charge_start refused by the car: " .. reason)
+      return false
+    end
     return true
   end
   log("debug", "tesla: command ignored: " .. tostring(action))

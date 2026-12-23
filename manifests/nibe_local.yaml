@@ -1,5 +1,5 @@
 name: "nibe_local"
-version: "1.2.3"
+version: "1.2.4"
 tier: core
 author: "HuggeK with the help of Claude Code"
 protocol: http
@@ -23,7 +23,7 @@ upstream_docs:
 min_host_version: "2.0.0"
 size_bytes: 35947
 dkb_id: "nibe_local"
-sha256: "049d11da5b6a080ab709b5b52e71edbff1df81f67cef1bbdd2f6601ef1849b3b"
+sha256: "4e0309dd38383d563afe504acb12ad614e877618e75307901f13a3cad0bd7bbb"
 signature: ""
 
 bytecode_sha256: ""
