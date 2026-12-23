@@ -300,5 +300,3 @@ V2.3 adds `upstream_docs`: an optional list of vendor reference documents (`url`
 V2.5 adds the optional `mqtt_read_request_topics`: the read requests a read-only MQTT driver may publish.
 
 V2.4 adds `connectivity` (`local`/`cloud`) and the optional `setup` list: where a driver talks while it is running, and what a human must obtain once before it can connect at all. `connectivity` is required, so every manifest carries it.
-
-Use `tools/migrate_manifests.py` to convert V1 JSON → V2 YAML.

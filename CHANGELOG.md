@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Twelve drivers: FTW shows the whole description
+
+The signed channel cut a driver's description at the first apostrophe, so an
+owner read "Reads a Tesla" where the driver says "Reads a Tesla's charge
+level, limit, ...". The channel now reads the `DRIVER` table as Lua does.
+
+Only the text in the signed header changes, not what the drivers do. A changed
+file needs a higher version: ctc_ecozenith 0.2.1, etrel 1.1.3,
+home_assistant_vehicle 0.1.2, myenergi_zappi 0.2.1, nibe_local 1.2.3,
+openevse 1.1.1, remne_p1ib 0.1.2, schrack_ev 1.1.2, tesla_cloud 0.2.2,
+tesla_fleet 0.1.1, teslamate_vehicle 0.2.3 and wallbox 1.1.2.
+
+### ferroamp_modbus 2.2.4: the phase current is the whole current
+
+The driver sent the grid's active current as each phase's current. That leaves
+out the reactive part, so FTW's fuse protection read less than the fuse
+carried. The gap is largest at low load. The phase current is now the RMS
+current (input 3136, 3140 and 3144), as the MQTT driver already sends. Phase
+power still comes from the active current, and its sign gives the direction.
+If the RMS registers do not answer, the phase currents are left out. Registers
+from Ferroamp's Modbus specification, Revision D. Covered by the Lua harness;
+not run on hardware.
+
 ### New DRIVER field: `unit_ids`
 
 When FTW looks for devices it asked a Modbus driver on one Unit ID, the one

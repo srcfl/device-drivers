@@ -1,5 +1,5 @@
 name: "myenergi_zappi"
-version: "0.2.0"
+version: "0.2.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
@@ -27,7 +27,7 @@ upstream_docs:
 min_host_version: "2.0.0"
 size_bytes: 30243
 dkb_id: "myenergi_zappi"
-sha256: "6180accf7de3045716e7754312a75a88d618b6f30a0d783fe3001fc6c5cb4837"
+sha256: "9aabeeea70dfcab25e692256905c02c9871e7a4b51817d1ddb9866ac16a8faa5"
 signature: ""
 
 bytecode_sha256: ""

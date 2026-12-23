@@ -126,9 +126,6 @@ artifact's URL in its version release; FTW fetches that URL and checks the
 signed SHA-256 and size, as it always has. `drivers-beta` and `drivers-stable`
 keep a copy of new artifacts until they near GitHub's 1000-asset limit, and
 every artifact they already hold stays where it is.
-`ftw-drivers-version-releases.yml` copies older artifacts the manifests still
-reference into their version releases, a batch an hour, and nothing is
-deleted.
 
 FTW also bundles the drivers of the commit pinned in its
 `drivers/BUNDLED_SOURCE.json`, and `ftw update` and `ftw rollback` move those
@@ -149,13 +146,14 @@ copies.
 Each asset name contains the driver ID, semantic version and source hash. FTW
 downloads only the selected driver. The release workflow never replaces a
 content-addressed driver asset, so GitHub keeps its download count across later
-manifest updates. To view counts by driver, version and channel, run:
+manifest updates. To view counts by driver and version, run:
 
 ```bash
 uv run python tools/ftw_download_stats.py
 ```
 
-GitHub counts asset downloads, not unique users or active installs.
+GitHub counts asset downloads, not unique users or active installs. The counts
+include the release workflow's own downloads.
 
 The catalog is not an install claim. See [SUPPORT_STATUS.md](SUPPORT_STATUS.md)
 for target conformance, signed beta, HIL and legacy parity per driver and
