@@ -118,16 +118,16 @@
       "consecutive_failures": 0,
       "last_error": null
     },
-    "teslamate_vehicle::https://docs.teslamate.org/docs/integrations/mqtt": {
+    "teslamate_vehicle::https://raw.githubusercontent.com/teslamate-org/teslamate/main/website/docs/integrations/mqtt.md": {
       "driver": "teslamate_vehicle",
-      "url": "https://docs.teslamate.org/docs/integrations/mqtt",
+      "url": "https://raw.githubusercontent.com/teslamate-org/teslamate/main/website/docs/integrations/mqtt.md",
       "title": "TeslaMate MQTT topics",
       "kind": "api_docs",
       "url_stability": "stable",
-      "sha256": "020d4d76dd95751b3a2554e1c4101784747ccf2b9854337cf96b1018904f9e42",
-      "content_length": 33923,
-      "first_seen": "2026-09-28T06:54:07+00:00",
-      "last_changed": "2026-09-28T06:54:07+00:00",
+      "sha256": "b58de709a2342e7f14374885c680617a62a1f5190ef6ac9c78ca0c32fe1b55c5",
+      "content_length": 22701,
+      "first_seen": "2026-12-23T13:39:50+00:00",
+      "last_changed": "2026-12-23T13:39:50+00:00",
       "consecutive_failures": 0,
       "last_error": null
     },

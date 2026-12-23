@@ -1977,7 +1977,7 @@ manufacturers:
         protocols:
           - protocol: mqtt
             driver: "teslamate_vehicle"
-            version: "0.2.3"
+            version: "0.2.4"
             ders: [vehicle]
             control: false
         firmware_versions: ""
