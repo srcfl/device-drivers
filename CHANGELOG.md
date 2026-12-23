@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### ferroamp_modbus 2.2.4: the phase current is the whole current
+
+The driver sent the grid's active current as each phase's current. That leaves
+out the reactive part, so FTW's fuse protection read less than the fuse
+carried. The gap is largest at low load. The phase current is now the RMS
+current (input 3136, 3140 and 3144), as the MQTT driver already sends. Phase
+power still comes from the active current, and its sign gives the direction.
+If the RMS registers do not answer, the phase currents are left out. Registers
+from Ferroamp's Modbus specification, Revision D. Covered by the Lua harness;
+not run on hardware.
+
 ### New DRIVER field: `unit_ids`
 
 When FTW looks for devices it asked a Modbus driver on one Unit ID, the one

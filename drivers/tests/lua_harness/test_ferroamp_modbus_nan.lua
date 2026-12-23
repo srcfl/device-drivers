@@ -36,6 +36,7 @@ input[2016] = f32(50.02)
 input[2032] = slots(f32(231), f32(229), f32(230))
 input[3100] = f32(1.25)
 input[3112] = slots(f32(2), f32(1.5), f32(2))
+input[3136] = slots(f32(3.5), f32(2.5), f32(2.9))
 input[3064] = slots(f32(800), f32(4100))
 input[5100] = f32(3.4)
 input[5064] = f32(9100)
@@ -93,7 +94,7 @@ elseif scenario == "nan_one_phase" then
     absent("meter.l2_w", meter.l2_w)
     absent("meter_l2_v", metric("meter_l2_v"))
     absent("meter_l2_w", metric("meter_l2_w"))
-    want("meter.l2_a", meter.l2_a, 1.5)
+    want("meter.l2_a", meter.l2_a, 2.5)
 
 elseif scenario == "nan_frequency_and_counter" then
     input[2016] = NAN
