@@ -8,8 +8,11 @@ scale factor that did not answer as 10^0, so its value went out unscaled.
 
 Since 2.2.2 a miss counts only in a poll where another read answered, and a
 register given up is asked again every five minutes. A value needs its
-register and its scale factor; PV, battery and meter go out only when their
-power answered. The serial is read last.
+register and its scale factor; PV and battery go out only when their power
+answered. The serial is read last.
+
+Since 3.0.0 the driver sends no meter: the register it took for grid power,
+40100, is the inverter's own DC power.
 """
 
 from __future__ import annotations
@@ -36,8 +39,7 @@ SITE = {
     40255: 0xFFFE, 40256: 0xFFFF,   # DCA_SF -2, DCV_SF -1
     40137: 60,                      # SoC 60 %
     40138: 300,                     # battery 300 W
-    40100: 0xFF38, 40210: 0,        # meter raw -200 → +200 W import
-    40196: 2300, 40197: 2310, 40198: 2320, 40203: 0xFFFF,   # 230.0 V
+    40100: 2100, 40101: 0,          # the inverter's own DC power, 2100 W
 }
 
 
@@ -91,39 +93,38 @@ def test_kostal_healthy_poll() -> None:
     assert float(out["pv.mppt1_v"]) == pytest.approx(350.0)
     assert float(out["battery.w"]) == 300
     assert float(out["battery.soc"]) == pytest.approx(0.6)
-    assert float(out["meter.w"]) == 200
-    assert float(out["meter.l1_v"]) == pytest.approx(230.0)
-    assert float(out["meter.hz"]) == pytest.approx(50.0)
+    assert float(out["metric.grid_hz"]) == pytest.approx(50.0)
+
+
+def test_kostal_sends_no_grid_power() -> None:
+    out = run()
+    assert out["meter.count"] == "0"
+    assert not [key for key in out if key.startswith("metric.meter_")]
 
 
 @pytest.mark.parametrize("failed, kind", [(40083, "pv"), (40084, "pv"),
-                                           (40138, "battery"),
-                                           (40100, "meter"), (40210, "meter")])
+                                           (40138, "battery")])
 def test_kostal_stream_left_out_when_its_power_does_not_answer(failed: int,
                                                                kind: str) -> None:
     out = run(fail=(failed,))
     assert out[f"{kind}.count"] == "0"
-    for other in {"pv", "battery", "meter"} - {kind}:
+    for other in {"pv", "battery"} - {kind}:
         assert out[f"{other}.count"] == "1"
 
 
 def test_kostal_value_without_its_scale_factor_is_left_out() -> None:
     # Up to 2.2.1 a missing factor read as 0, so 3500 went out as 3500 V.
-    out = run(fail=(40255, 40256, 40086, 40203))
+    out = run(fail=(40255, 40256, 40086))
     for key in ("pv.mppt1_a", "pv.mppt1_v", "metric.pv_mppt1_v",
-                "metric.pv_mppt1_a", "metric.grid_hz", "meter.hz",
-                "meter.l1_v", "metric.meter_l1_v"):
+                "metric.pv_mppt1_a", "metric.grid_hz"):
         assert key not in out, key
     assert float(out["pv.w"]) == -2000
 
 
 def test_kostal_fields_that_do_not_answer_are_left_out() -> None:
-    out = run(fail=(40260, 40261, 40137, 40085, 40196, 40191, 40207,
-                    40226, 40234, 40093))
+    out = run(fail=(40260, 40261, 40137, 40085, 40093))
     for key in ("pv.mppt1_a", "pv.mppt1_v", "pv.lifetime_wh", "battery.soc",
-                "meter.hz", "meter.l1_v", "meter.l1_a", "meter.l1_w",
-                "meter.import_wh", "meter.export_wh", "metric.grid_hz",
-                "metric.meter_l1_v", "metric.meter_l1_a", "metric.meter_l1_w"):
+                "metric.grid_hz"):
         assert key not in out, key
     assert float(out["battery.w"]) == 300
 
@@ -132,3 +133,10 @@ def test_kostal_not_implemented_scale_factor_is_left_out() -> None:
     out = run(registers={40256: 0x8000})
     assert "pv.mppt1_v" not in out
     assert float(out["pv.mppt1_a"]) == pytest.approx(5.12)
+
+
+def test_kostal_power_not_implemented_is_no_consumption() -> None:
+    # 0x8000 decodes to -32768, which went out as a solar plant drawing 32 kW.
+    out = run(registers={40083: 0x8000})
+    assert out["pv.count"] == "0"
+    assert float(out["battery.w"]) == 300

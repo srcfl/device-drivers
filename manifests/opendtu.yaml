@@ -1,11 +1,11 @@
 name: "opendtu"
-version: "1.0.2"
+version: "2.0.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
 connectivity: local
 setup: [bridge]
-ders: [pv, meter]
+ders: [pv]
 control: false
 tested_devices:
   - manufacturer: "Hoymiles"
@@ -30,12 +30,12 @@ tested_devices:
     notes: "Requires OpenDTU or Ahoy DTU hardware (ESP32)"
     min_driver_version: "1.0.0"
 min_host_version: "2.1.0"
-size_bytes: 3766
+size_bytes: 3393
 dkb_id: ""
-sha256: "8c8e5cdd0d3c4160f0d1460c4306b374e6804f0d7d9c1c6459c9e74a0ea89a12"
+sha256: "ef779315c60ff85773aac7b146c0620f5a7ef975f9dff8df37e5e73e3d6285f7"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: ""
+changelog: "Sends PV only: the meter it sent was the inverters' own output, not the grid. Leaves out values no inverter gave. Not tried on hardware."

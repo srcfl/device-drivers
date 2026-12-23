@@ -2,6 +2,91 @@
 
 ## [Unreleased]
 
+### kostal 3.0.0: no grid power until the register is known
+
+The driver sent register 40100 as total grid power. That is the inverter's own
+DC power, so FTW saw an export the size of the solar production, whatever the
+house did. The driver now sends solar and battery only.
+
+**If this is your site meter, choose another meter.** Until then FTW stops
+steering batteries and chargers.
+
+The phase powers, currents, voltages and energy counters are gone too. The
+driver read them from where `solaredge` has its meter block, and that block
+would cover the addresses this driver reads its solar inputs from, so both
+cannot be right. To send a meter again the driver needs the address and the
+sign of the total power of a KOSTAL Smart Energy Meter, from KOSTAL's register
+table, and one comparison with a real meter.
+
+An AC power the inverter marks as not measured (0x8000) is left out. It went
+out as solar drawing 32 kW.
+
+Covered by the Lua harness; not tried on hardware.
+
+### solaredge 2.3.0: grid power comes from the meter
+
+The driver read total grid power from register 40100. That is the inverter's
+own DC power, so FTW saw an export the size of the solar production, whatever
+the house did. It also read it on inverters without a meter.
+
+Total power now comes from 40206, next to the phase powers the driver already
+read, with the scale factor at 40210. `pixii` reads the same SunSpec meter
+block, with total power at the same distance from its start.
+
+The driver first checks that register 40188 names a SunSpec meter model (201
+to 204). If it does not, the driver sends no meter: no total, no phases and no
+energy. Some SolarEdge firmware puts the meter at another address; FTW then
+shows no meter for such an inverter, where it showed a wrong one before.
+
+A single-phase meter marks L2 and L3 as not measured. The driver read the mark
+as a number and sent up to 32768 A of import on phases the home does not have.
+It now leaves out every value marked that way, the inverter's own and the
+energy counters too.
+
+A register that holds no scale factor counted as factor 1, so its value went
+out unscaled. With a meter, the addresses of the string factors hold the meter
+maker's name, and text went out as string voltage and current. A value without
+a scale factor is now left out; 0 stays 0.
+
+An owner who uses this driver as site meter will see a different grid power.
+
+Covered by the Lua harness; not tried on hardware, and not checked against
+SolarEdge's own register list. Compare it with the utility meter, import and
+export, before relying on it.
+
+### fronius_api 1.0.3: no grid reading without a meter
+
+The Solar API gives null for grid power when the inverter has no Fronius Smart
+Meter. The driver sent 0 W every five seconds, which FTW reads as a home in
+exact balance. It now sends no meter reading then. It also leaves out the
+lifetime total when the API gives none; a 0 reads as a counter that started
+over. Solar power stays 0 when the API gives null, which it does at night.
+
+An owner who chose this driver as site meter on an inverter without a meter
+has to choose another.
+
+Covered by the Lua harness; not tried on hardware.
+
+### opendtu 2.0.0, opendtu_mqtt 2.0.0: solar only, and no invented zeros
+
+OpenDTU reads Hoymiles inverters and has no grid meter. Both drivers also sent
+the inverters' AC output as meter power, so 2 kW of sun read as 2 kW bought
+from the grid, and `opendtu_mqtt` sent the lifetime yield as energy bought. FTW
+offered either driver as the meter for the whole home. Both now send PV only.
+
+**If one of these is your site meter, choose a real grid meter.** The value
+was never the grid. Until then FTW stops steering batteries and chargers.
+
+They also sent 0 for what no inverter had given. `opendtu` now sends nothing
+while no inverter answers, so FTW shows it as offline every night. An owner who
+has turned on the notice for an offline driver gets one each evening. The
+driver leaves out the lifetime total unless every inverter gave its own.
+`opendtu_mqtt` leaves out the total and the first input's voltage and current
+until they have arrived, and no longer sends a second input it never read. Grid
+frequency and AC voltage move to the metrics `grid_hz` and `inverter_ac_v`.
+
+Covered by the Lua harness; not tried on hardware.
+
 ### sonnen 2.1.1: a refused hand-back is reported, and a missing SoC is not 0 %
 
 When the unit refused to leave manual mode, the stand-down answered false

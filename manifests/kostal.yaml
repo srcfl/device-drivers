@@ -1,10 +1,10 @@
 name: "kostal"
-version: "2.2.2"
+version: "3.0.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
 connectivity: local
-ders: [pv, battery, meter]
+ders: [pv, battery]
 control: false
 tested_devices:
   - manufacturer: "Kostal"
@@ -41,12 +41,12 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 19946
+size_bytes: 17476
 dkb_id: ""
-sha256: "a0d25a5bd1bec2e3bd1d80563ec18eaa4934869bdf7c83043117d03e8c5d4a3b"
+sha256: "2e7baab277b734556792bd7112976f33202196b43572d20f58987975a51ecb7f"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter again after a silent start, and leaves out values whose register or scale factor did not answer."
+changelog: "Stops sending grid power: the register it read is the inverter's own DC power. Use another driver as site meter. Not tried on hardware."
