@@ -56,7 +56,7 @@ DRIVER = {
   id           = "etrel",
   name         = "Etrel INCH",
   manufacturer = "Etrel",
-  version      = "1.1.2",
+  version      = "1.1.4",
   protocols    = { "modbus" },
   capabilities = { "ev" },
   description  = "Etrel INCH Home, Pro and Duo (connector 1) over Modbus TCP. Reads power, phase currents and charger state, and sets the charging current. Enable Modbus in the charger's web interface.",
@@ -163,16 +163,18 @@ local function probe_read(addr, count, kind)
     return nil
 end
 
--- IEEE-754 binary32 from two big-endian registers. Works on the 16-bit
--- halves so a build with 32-bit integers cannot flip the sign. NaN and
--- infinity come back nil: a number that is not finite is not a reading.
+-- IEEE-754 binary32 from two big-endian registers, or nil when they hold no
+-- value. Works on the 16-bit halves so a build with 32-bit integers cannot
+-- flip the sign.
 local function decode_f32_be(hi, lo)
     if type(hi) ~= "number" or type(lo) ~= "number" then return nil end
     local sign = 1
     if hi >= 0x8000 then sign = -1; hi = hi - 0x8000 end
     local exponent = math.floor(hi / 128)
     local mantissa = (hi % 128) * 65536 + lo
-    if exponent == 0xFF then return nil end
+    -- 2^40 is past any reading in A, kW or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN.
+    if exponent >= 127 + 40 then return nil end
     if exponent == 0 then
         if mantissa == 0 then return 0 end
         return sign * mantissa * 2^-149

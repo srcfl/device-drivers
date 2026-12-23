@@ -66,6 +66,72 @@ used the figure from the poll before or counted the missing power as 0 W, and
 could let out more than the allowance. Letting go of a limit needs no reading
 and still works. Covered by the Lua harness; not run on hardware.
 
+### etrel 1.1.4: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.5. Charging power or session energy
+that held float32's largest value went out as 3.4e41 W or Wh in FTW, and a phase
+current or the charger's limit as 3.4e38 A. The driver now leaves out every raw
+float from 2^40 up. Covered by the Lua harness with both number types; not run
+on hardware.
+
+### sdm630 2.0.3: a float without a value is left out, not sent as 0
+
+A register that held NaN or infinity went out as 0, and a 0 W meter looks like
+a home in balance. float32's largest value went out as 3.4e38 W, or as 3.4e41 Wh
+in FTW. Such a field is now left out, and without total power there is no meter
+reading. The decoder also works on the 16-bit halves: where Lua integers are 32
+bits, every value came out negative. FTW was not affected by that last fault.
+Covered by the Lua harness with both number types; not run on hardware.
+
+### carlo_gavazzi, chint, circutor 1.0.7: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.5. A power register that held
+float32's largest value went out as 3.4e38 W, and an energy counter as
+3.4e41 Wh in FTW. The drivers now leave out every raw float from 2^40 up.
+Covered by the Lua harness with both number types; not run on hardware.
+
+### ferroamp_modbus 2.2.5: the largest float is not a reading
+
+A register that holds float32's largest value, 3.4e38, has no value. The driver
+looked for infinity after it had multiplied by 1000, which finds it only where
+Lua numbers are 32-bit floats, as in the test build. FTW's numbers are 64-bit,
+so there the meter read 3.4e41 W. Voltage, current, frequency and state of
+charge, which the driver does not multiply by 1000, went out wrong on both. The
+driver now refuses every raw float from 2^40 up, before it scales. A test found
+this, not a report from a site. Not run on hardware.
+
+### acuvim 0.4.6: reads the meter in FTW
+
+The driver called `host.decode_f32_be`, which FTW does not have, so every poll
+there ended in an error and no reading went out. The test host has the function
+and hid this. The driver now decodes its own floats. A float that holds no
+value (NaN, infinity or anything from 2^40 up) is left out, and without total
+power there is no meter reading. Covered by the Lua harness with the functions
+FTW lacks taken away; not run on hardware.
+
+### Twelve drivers: FTW shows the whole description
+
+The signed channel cut a driver's description at the first apostrophe, so an
+owner read "Reads a Tesla" where the driver says "Reads a Tesla's charge
+level, limit, ...". The channel now reads the `DRIVER` table as Lua does.
+
+Only the text in the signed header changes, not what the drivers do. A changed
+file needs a higher version: ctc_ecozenith 0.2.1, etrel 1.1.3,
+home_assistant_vehicle 0.1.2, myenergi_zappi 0.2.1, nibe_local 1.2.3,
+openevse 1.1.1, remne_p1ib 0.1.2, schrack_ev 1.1.2, tesla_cloud 0.2.2,
+tesla_fleet 0.1.1, teslamate_vehicle 0.2.3 and wallbox 1.1.2.
+
+### ferroamp_modbus 2.2.4: the phase current is the whole current
+
+The driver sent the grid's active current as each phase's current. That leaves
+out the reactive part, so FTW's fuse protection read less than the fuse
+carried. The gap is largest at low load. The phase current is now the RMS
+current (input 3136, 3140 and 3144), as the MQTT driver already sends. Phase
+power still comes from the active current, and its sign gives the direction.
+If the RMS registers do not answer, the phase currents are left out. Registers
+from Ferroamp's Modbus specification, Revision D. Covered by the Lua harness;
+not run on hardware.
+
 ### New DRIVER field: `unit_ids`
 
 When FTW looks for devices it asked a Modbus driver on one Unit ID, the one

@@ -133,7 +133,9 @@
 /*
 @@ LUA_32BITS enables Lua with 32-bit integers and 32-bit floats.
 */
+#if !defined(LUA_32BITS)	/* srcfl: build_luac.sh sets 0 for lua55-64 */
 #define LUA_32BITS	1
+#endif
 
 
 /*

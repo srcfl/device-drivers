@@ -9,9 +9,6 @@ the planner. Both cases below were found on customer hardware.
 The drivers spend a bounded number of attempts and then stop. These two cases
 are pinned here by name because they are the ones that reached customers;
 `test_absent_register_settles.py` holds every driver to the same property.
-
-The Lua harness in lua_harness/ covers the same ground, but CI only runs
-pytest, so the guard has to live here to hold.
 """
 
 import subprocess

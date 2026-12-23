@@ -17,7 +17,7 @@
 --   "holding" to host.modbus_read.
 -- * Float word order: big-endian (most-significant 16-bit word first,
 --   big-endian bytes inside each word) — the Accuenergy default.  We
---   decode every float with host.decode_f32_be(hi, lo) where hi is the
+--   decode every float with decode_f32_be(hi, lo) where hi is the
 --   lower register address.  (If a deployment has flipped word order in
 --   firmware, that is a config error to fix on the meter, not here.)
 -- * Cumulative energy lives just past the metering block as unsigned
@@ -106,7 +106,7 @@ DRIVER = {
     id = "acuvim",
     name = "Accuenergy Acuvim II meter",
     manufacturer = "Accuenergy",
-    version = "0.4.5",
+    version = "0.4.6",
     protocols = { "modbus" },
     capabilities = { "meter" },
     read_only = true,
@@ -126,17 +126,34 @@ DRIVER = {
 
 -- ── Helpers ─────────────────────────────────────────────────────────
 
+-- IEEE-754 float32 from two 16-bit words, high word first, or nil when the
+-- register holds no value.  Kept in Lua because it is arithmetic, not I/O:
+-- up to 0.4.5 the driver called host.decode_f32_be, which FTW does not have,
+-- so every poll there ended in an error.  Works on the 16-bit halves
+-- (docs/WRITING-A-DRIVER.md, "Numbers").
+local function decode_f32_be(hi, lo)
+    local sign = 1
+    if hi >= 0x8000 then sign = -1; hi = hi - 0x8000 end
+    local exponent = math.floor(hi / 128)
+    local mantissa = (hi % 128) * 65536 + lo
+    if exponent == 0 then return sign * mantissa * 2 ^ -149 end
+    -- 2^40 is past any reading in W, Wh or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN.
+    if exponent >= 127 + 40 then return nil end
+    return sign * (1 + mantissa / 0x800000) * 2 ^ (exponent - 127)
+end
+
 -- Decode a float32 from a bundled FC03 result, given the bundle base
 -- wire address `base` and the float's wire address `off`.  Returns nil
--- if the underlying read failed so callers can substitute 0.  hi word
--- first (big-endian word order).
+-- if the read failed or the register holds no value; the field is then
+-- left out, never sent as 0.
 local function f32(regs, base, off)
     if not regs then return nil end
     local idx_hi = off - base + 1            -- Lua 1-based; hi word first
     local hi = regs[idx_hi]
     local lo = regs[idx_hi + 1]
     if hi == nil or lo == nil then return nil end
-    return host.decode_f32_be(hi, lo)
+    return decode_f32_be(hi, lo)
 end
 
 -- Decode an unsigned 32-bit Dword (energy counter) from the bundle,
@@ -277,8 +294,10 @@ function driver_poll()
     local p_l2 = f32(regs, base, 0x401E)
     local p_l3 = f32(regs, base, 0x4020)
 
-    -- Total system active power (W), signed.
+    -- Total system active power (W), signed.  Without it there is no meter
+    -- reading to send.
     local p_total = f32(regs, base, 0x4022)
+    if p_total == nil then return 1000 end
 
     -- Lifetime import / export energy.  Assuming the meter's default
     -- Primary energy-display mode (reg 0x1019 = 0): Ep = Rx / 10 (units

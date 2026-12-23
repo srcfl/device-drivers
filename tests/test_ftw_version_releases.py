@@ -1,10 +1,13 @@
-"""Per-version driver releases: URLs, history repointing, and promotion."""
+"""Per-version driver releases: URLs, history, uploads and promotion."""
 
 from __future__ import annotations
 
+import argparse
 import copy
+import io
 import sys
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -19,7 +22,7 @@ from ftw_repository import (  # noqa: E402
     version_release_tag,
     version_release_url,
 )
-from ftw_version_releases import _entries, release_target  # noqa: E402
+import ftw_version_releases  # noqa: E402
 from test_ftw_repository import (  # noqa: E402,F401
     KEY_ID,
     build,
@@ -78,30 +81,14 @@ def _previous_with_history(
     return previous, retired
 
 
-def test_history_moves_only_once_its_artifact_is_copied(
+def test_history_keeps_the_url_it_was_signed_with(
     tmp_path: Path, keypair: tuple[str, str]
 ) -> None:
     previous, retired = _previous_with_history(tmp_path, keypair)
-
-    kept, _ = build(
-        tmp_path / "kept", keypair, previous_manifest_path=previous, version_releases=True
+    manifest, _ = build(
+        tmp_path / "next", keypair, previous_manifest_path=previous, version_releases=True
     )
-    (history,) = kept["history"]
-    assert history["url"] == retired["url"]
-
-    moved_url = version_release_url(REPOSITORY, retired)
-    moved, _ = build(
-        tmp_path / "moved",
-        keypair,
-        previous_manifest_path=previous,
-        version_releases=True,
-        existing_version_urls={moved_url},
-    )
-    (history,) = moved["history"]
-    assert history["url"] == moved_url
-    assert {k: v for k, v in history.items() if k != "url"} == {
-        k: v for k, v in retired.items() if k != "url"
-    }
+    assert manifest["history"] == [retired]
 
 
 def test_promotion_refuses_urls_outside_channel_and_version_releases(
@@ -116,34 +103,6 @@ def test_promotion_refuses_urls_outside_channel_and_version_releases(
         _require_channel_release_urls(tampered, "beta")
 
 
-def test_migration_lists_each_referenced_artifact_once(
-    tmp_path: Path, keypair: tuple[str, str]
-) -> None:
-    previous, retired = _previous_with_history(tmp_path, keypair)
-    beta, _ = build(tmp_path / "beta", keypair, previous_manifest_path=previous)
-    stable = copy.deepcopy(beta)
-    for driver in stable["drivers"]:
-        driver["channel"] = "stable"
-        driver["url"] = driver["url"].replace("drivers-beta", "drivers-stable")
-    entries = _entries([beta, stable])
-    urls = [entry["version_url"] for entry in entries]
-    assert len(urls) == len(set(urls)) == len(beta["drivers"]) + 1
-    assert version_release_url(REPOSITORY, retired) in urls
-    # The copy is fetched from where the signed manifest says it is today.
-    retired_entry = next(e for e in entries if e["id"] == "retired")
-    assert retired_entry["url"] == retired["url"]
-
-
-def test_migration_refuses_two_hashes_for_one_artifact_name(
-    tmp_path: Path, keypair: tuple[str, str]
-) -> None:
-    beta, _ = build(tmp_path, keypair)
-    other = copy.deepcopy(beta)
-    other["drivers"][0]["sha256"] = "f" * 64
-    with pytest.raises(RepositoryError, match="two signed hashes"):
-        _entries([beta, other])
-
-
 def test_publish_uploads_version_releases_before_the_manifest() -> None:
     workflow = (ROOT / ".github/workflows/ftw-drivers-release.yml").read_text()
     ensure = workflow.index("ftw_version_releases.py ensure")
@@ -151,19 +110,151 @@ def test_publish_uploads_version_releases_before_the_manifest() -> None:
     manifest_upload = workflow.index('manifest.json" --repo "${GITHUB_REPOSITORY}" --clobber')
     assert ensure < verify < manifest_upload
     assert "--version-releases" in workflow
-    # Nothing in either workflow deletes releases or assets.
-    migrate = (ROOT / ".github/workflows/ftw-drivers-version-releases.yml").read_text()
-    for text in (workflow, migrate):
-        assert "release delete" not in text
-        assert "delete-asset" not in text
-        assert "--method DELETE" not in text
+    # The workflow deletes no release and no asset.
+    assert "release delete" not in workflow
+    assert "delete-asset" not in workflow
+    assert "--method DELETE" not in workflow
 
 
-def test_older_artifacts_tag_the_commit_doing_the_copy(monkeypatch) -> None:
-    driver = {"source_commit": "a" * 40}
-    monkeypatch.setenv("GITHUB_SHA", "b" * 40)
-    assert release_target(driver) == "b" * 40
-    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
-    assert release_target(driver) == "a" * 40
-    monkeypatch.delenv("GITHUB_SHA")
-    assert release_target(driver) == "a" * 40
+class _Body(io.BytesIO):
+    def __enter__(self) -> "_Body":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def test_verify_remote_waits_for_a_new_upload_to_appear(
+    tmp_path: Path, keypair: tuple[str, str], monkeypatch
+) -> None:
+    # GitHub can answer 404 for a minute after it accepted an upload.
+    manifest, output = build(tmp_path, keypair, version_releases=True)
+    monkeypatch.setenv("FTW_DRIVER_SIGNING_PUBLIC_KEY", keypair[1])
+    files = {
+        d["url"]: (output / d["url"].rsplit("/", 1)[1]).read_bytes()
+        for d in manifest["drivers"]
+    }
+    clock = {"now": 0.0}
+
+    def fake_urlopen(request, timeout=0):
+        if clock["now"] < 60:
+            raise HTTPError(request.full_url, 404, "Not Found", {}, None)
+        return _Body(files[request.full_url])
+
+    monkeypatch.setattr(ftw_version_releases, "urlopen", fake_urlopen)
+    monkeypatch.setattr(
+        ftw_version_releases.time, "sleep", lambda s: clock.update(now=clock["now"] + s)
+    )
+    args = argparse.Namespace(
+        manifest=output / "manifest.json", key_id=KEY_ID,
+        previous_manifest=None, require_version_urls=True, artifacts=None,
+    )
+    report = ftw_version_releases.command_verify_remote(args)
+    assert report["verified"] == len(manifest["drivers"])
+
+
+def test_download_gives_up_without_a_last_wait(monkeypatch) -> None:
+    slept: list[float] = []
+
+    def missing(request, timeout=0):
+        raise HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(ftw_version_releases, "urlopen", missing)
+    monkeypatch.setattr(ftw_version_releases.time, "sleep", slept.append)
+    with pytest.raises(RepositoryError, match="404"):
+        ftw_version_releases.download("https://example.test/a.lua", size=1, sha256="0")
+    assert slept == list(ftw_version_releases.DOWNLOAD_WAITS)
+    assert 240 <= sum(slept) <= 360
+
+
+def test_ensure_uploads_without_asking_the_public_url_first(
+    tmp_path: Path, keypair: tuple[str, str], monkeypatch
+) -> None:
+    manifest, output = build(tmp_path, keypair, version_releases=True)
+    monkeypatch.setenv("FTW_DRIVER_SIGNING_PUBLIC_KEY", keypair[1])
+    monkeypatch.setenv("GH_TOKEN", "x")
+    events: list[str] = []
+
+    def public(request, timeout=0):
+        events.append("public " + request.full_url)
+        raise AssertionError("ensure must not ask the public download URL")
+
+    class FakeGitHub:
+        writes = 0
+
+        def __init__(self, repo: str, token: str) -> None:
+            pass
+
+        def ensure_release(self, driver, repository):
+            return {"id": 1, "assets": []}
+
+        def upload(self, release, name, raw):
+            events.append("upload " + name)
+            return True
+
+    monkeypatch.setattr(ftw_version_releases, "urlopen", public)
+    monkeypatch.setattr(ftw_version_releases, "GitHub", FakeGitHub)
+    report = ftw_version_releases.command_ensure(
+        argparse.Namespace(
+            manifest=output / "manifest.json", previous_manifest=None,
+            artifacts=output, key_id=KEY_ID,
+        )
+    )
+    assert report["uploaded"] == len(manifest["drivers"])
+    assert all(event.startswith("upload ") for event in events)
+
+
+def test_upload_skips_only_a_complete_asset(monkeypatch) -> None:
+    github = ftw_version_releases.GitHub("srcfl/device-drivers", "x")
+    posted: list[str] = []
+    monkeypatch.setattr(
+        github, "_request", lambda method, url, **kw: (posted.append(url), (201, {}))[1]
+    )
+    done = {"name": "a.lua", "state": "uploaded", "size": 3}
+    github.upload({"id": 1, "assets": [done]}, "a.lua", b"abc")
+    assert posted == []
+    for broken in ({**done, "state": "starter"}, {**done, "size": 2}):
+        with pytest.raises(RepositoryError, match="a.lua"):
+            github.upload({"id": 1, "assets": [broken]}, "a.lua", b"abc")
+    assert posted == []
+
+
+def test_a_publication_touches_only_the_files_it_adds(
+    tmp_path: Path, keypair: tuple[str, str], monkeypatch
+) -> None:
+    manifest, output = build(tmp_path, keypair, version_releases=True)
+    new = manifest["drivers"][3]
+    before = copy.deepcopy(manifest)
+    del before["drivers"][3]
+    previous = tmp_path / "previous.json"
+    write_signed_manifest(previous, before, keypair)
+    monkeypatch.setenv("FTW_DRIVER_SIGNING_PUBLIC_KEY", keypair[1])
+    touched: list[str] = []
+
+    class FakeGitHub:
+        writes = 0
+
+        def __init__(self, repo: str, token: str) -> None:
+            pass
+
+        def ensure_release(self, driver, repository):
+            touched.append(driver["id"])
+            return {"id": 1, "assets": []}
+
+        def upload(self, release, name, raw):
+            return True
+
+    def fake_urlopen(request, timeout=0):
+        touched.append(request.full_url)
+        return _Body((output / request.full_url.rsplit("/", 1)[1]).read_bytes())
+
+    monkeypatch.setattr(ftw_version_releases, "GitHub", FakeGitHub)
+    monkeypatch.setattr(ftw_version_releases, "urlopen", fake_urlopen)
+    args = argparse.Namespace(
+        manifest=output / "manifest.json", previous_manifest=previous, key_id=KEY_ID,
+        artifacts=output, require_version_urls=True,
+    )
+    ftw_version_releases.command_ensure(args)
+    args.artifacts = None
+    ftw_version_releases.command_verify_remote(args)
+    assert touched == [new["id"], new["url"]]

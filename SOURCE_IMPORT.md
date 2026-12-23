@@ -18,40 +18,15 @@ From this import onward, this public repository is the editable source.
 
 ## FTW bundled drivers
 
-`baselines/ftw` holds all 37 of FTW's bundled drivers byte for byte as they
-stood at FTW commit `b297b378`, recorded in `source-map.json` with each file's
-hash, FTW driver id and version. `make check` verifies those hashes, so a
-baseline cannot be edited by hand.
-
-A baseline is a record, not a driver. Nothing under `baselines` reaches the
-catalog or the signed channel, and every entry stays
-`live_activation: blocked`.
-
-Re-import after a change in FTW:
-
-```bash
-make ftw-baseline          # re-import from FTW master
-make ftw-baseline-report   # what blocks each baseline from the catalog
-```
-
-## What happened to the import question
-
-This file used to weigh whether the bundled drivers could replace their catalog
-namesakes, and answered one at a time. #27 settled it the other way: all 37
-were promoted verbatim and the catalog's own 62 drivers stopped being the
-truth. `CHANGELOG.md` records why — the serious defects were all in the
-catalog, never in FTW's drivers.
-
-Two consequences outlive that decision.
+#27 brought in all 37 of FTW's bundled drivers as they stood at FTW commit
+`b297b378`, in place of the catalog drivers of the same names. `CHANGELOG.md`
+records why: the serious defects were all in the catalog, never in FTW's
+drivers. FTW's git history at that commit still holds the original files.
 
 **The direction of the snapshot reversed.** FTW's `drivers/` is now generated
 from this repository at the commit pinned in FTW's `drivers/BUNDLED_SOURCE.json`,
 and FTW's CI rejects any drift. A fix merged here does not reach that snapshot
 on its own; someone moves the pin and runs FTW's `scripts/sync-bundled-drivers.sh`.
-
-**A promoted driver drops its exemption the moment it is edited.**
-`drivers/tests/conftest.py` decides byte-identity by content, so a fixed driver
-rejoins every catalog convention at once.
 
 Some promoted drivers call host functions the contract does not cover, listed
 under `pending` in `spec/host-api-profile.json` — the `ws_*` and `tcp_*`
