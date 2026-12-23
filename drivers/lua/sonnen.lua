@@ -52,7 +52,7 @@ DRIVER = {
   id           = "sonnen",
   name         = "sonnenBatterie (local API)",
   manufacturer = "sonnen",
-  version      = "2.1.0",
+  version      = "2.1.1",
   protocols    = { "http" },
   capabilities = { "battery" },
   description  = "sonnenBatterie local JSON API v2: SoC, charge/discharge power and battery setpoints.",
@@ -79,10 +79,10 @@ local AUTO_MODES  = { ["2"] = true, ["10"] = true }
 -- dispatches every few seconds; a minute of silence means nobody is steering.
 local LEASE_MS = 60000
 
--- Three refused hand-backs prove the unit will not take them (token without
--- write access, firmware change). The unprompted paths then stop writing;
--- an explicit command still tries, and one success re-arms them.
-local DEFAULT_ATTEMPTS = 3
+-- A hand-back the unit refuses (token without write access, firmware change)
+-- is tried again by the unprompted paths at most once a minute; an explicit
+-- command still tries, and one success re-arms them.
+local HANDBACK_RETRY_MS = 60000
 
 local sonnen_host = ""
 local sonnen_port = 80
@@ -98,7 +98,7 @@ local session        = false -- true while this driver holds manual mode
 -- stopped FTW, an owner's idle) and is not reported as FTW's setpoint.
 local setpoint_confirmed = false
 local last_command_ms = 0
-local default_failures = 0
+local handback_refused_ms = nil  -- when the unit last refused a hand-back
 
 local last_attempt = 0
 local backoff_ms   = 0
@@ -279,12 +279,12 @@ local function set_battery_power(power_w)
     -- Until this POST is confirmed the unit's setpoint is not known to be
     -- this one, so setpoint_w stays absent.
     setpoint_confirmed = false
-    -- A confirmed setpoint also re-arms the hand-back: after earlier refused
-    -- hand-backs, the lease and default mode must cover this new setpoint.
+    -- A confirmed setpoint also re-arms the hand-back: after a refused one,
+    -- the lease and default mode must cover this new setpoint at once.
     local ok, err = post_setpoint(w)
     if ok then
         setpoint_confirmed = true
-        default_failures = 0
+        handback_refused_ms = nil
         return true
     end
     -- The unit may have left manual mode on its own (app, portal, restart).
@@ -294,7 +294,7 @@ local function set_battery_power(power_w)
     ok, err = post_setpoint(w)
     if ok then
         setpoint_confirmed = true
-        default_failures = 0
+        handback_refused_ms = nil
         return true
     end
     return err
@@ -370,19 +370,18 @@ local function restore_auto_once()
     return true, false
 end
 
--- Only refusals count toward DEFAULT_ATTEMPTS. An unreachable unit (network
--- loss, watchdog standdown) must not use up the attempts, or the lease would
--- never hand the unit back once the network returns.
+-- Only a refusal starts the one-minute wait. An unreachable unit (network
+-- loss, watchdog standdown) must not, or the lease would hand the unit back
+-- late once the network returns.
 local function restore_auto()
     local ok, refused = restore_auto_once()
-    if ok then
-        default_failures = 0
-        return true
-    end
-    if refused then
-        default_failures = default_failures + 1
-    end
-    return false
+    handback_refused_ms = refused and host.millis() or nil
+    return ok, refused
+end
+
+local function handback_waits()
+    return handback_refused_ms ~= nil
+        and host.millis() - handback_refused_ms < HANDBACK_RETRY_MS
 end
 
 ----------------------------------------------------------------------------
@@ -470,12 +469,12 @@ function driver_poll()
     local set_w   = clamp(data.SetPoint_W,    30000)
     local seen_at = observed_at(data)
 
-    local soc_pct = usoc or rsoc or 0
+    local soc_pct = usoc or rsoc
     -- sonnen: + = discharge; site: + = charge. Adding 0 turns -0 into 0.
     local site_w = -pac_w + 0
     local battery = {
         w   = site_w,
-        soc = soc_pct / 100.0,
+        soc = soc_pct and soc_pct / 100.0,
         control_power_w = site_w,
         control_power_available = seen_at ~= nil,
     }
@@ -504,8 +503,8 @@ function driver_poll()
     end
     host.emit("battery", battery)
 
-    host.emit_metric("battery_rsoc",          rsoc or 0)
-    host.emit_metric("battery_usoc",          usoc or 0)
+    if rsoc then host.emit_metric("battery_rsoc", rsoc) end
+    if usoc then host.emit_metric("battery_usoc", usoc) end
     host.emit_metric("battery_pac_w",         pac_w)   -- vendor sign
     host.emit_metric("battery_production_w",  prod_w)
     host.emit_metric("battery_consumption_w", cons_w)
@@ -515,7 +514,7 @@ function driver_poll()
 
     -- The lease: a held setpoint nobody renews goes back to the unit.
     if session and host.millis() - last_command_ms > LEASE_MS
-       and default_failures < DEFAULT_ATTEMPTS then
+       and not handback_waits() then
         host.log("info", "sonnen: no battery command for "
             .. math.floor(LEASE_MS / 1000) .. " s; returning to automatic mode")
         restore_auto()
@@ -543,12 +542,14 @@ function driver_default_mode()
     if sonnen_host == "" or host.http_put == nil then
         return true
     end
-    if default_failures >= DEFAULT_ATTEMPTS then
-        -- The unit has refused every write; repeating them on each watchdog
-        -- tick only floods the log. Report the default as held.
-        return true
-    end
-    return restore_auto()
+    -- FTW Core reads true as "stood down" and stops retrying. While this
+    -- session holds the unit, a refused hand-back is false, so Core keeps
+    -- retrying; the write goes out at most once a minute. A setpoint this run
+    -- never took reports held, or Core would block control of a unit FTW was
+    -- not steering.
+    if handback_waits() then return not session end
+    local ok, refused = restore_auto()
+    return ok or (refused and not session)
 end
 
 function driver_cleanup()
