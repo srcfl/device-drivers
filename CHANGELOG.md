@@ -50,6 +50,14 @@ mid-curtail is lifted. An inverter that refuses the APC registers, with
 nothing curtailed in this run, reports held and gets one try a minute instead
 of one on every call. Covered by the Lua harness; not run on hardware.
 
+### easee_cloud: watch Easee's documents as Markdown
+
+The weekly watcher compares bytes, and Easee's web pages carry a new request
+id on every fetch, so they were reported as changed every week. The manifest
+now names the Markdown version of the same four pages, which changes only when
+Easee edits the page. What the driver reads from them has not changed. No
+version change: `upstream_docs` is not part of the published driver.
+
 ### sma_pv 1.2.2: a refused release of a curtailment is reported
 
 When the stand-down could not lift a curtailment, the driver logged it and
