@@ -23,7 +23,7 @@ DRIVER = {
   id           = "ferroamp_modbus",
   name         = "Ferroamp EnergyHub (Modbus)",
   manufacturer = "Ferroamp",
-  version      = "2.2.4",
+  version      = "2.2.5",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -50,7 +50,7 @@ PROTOCOL = "modbus"
 -- Returns nil for NaN / ±Inf, which the EnergyHub uses for "not present":
 -- the field is left out, never sent as 0 (docs/WRITING-A-DRIVER.md,
 -- "Never fabricate"). Up to 2.2.1 they decoded as 0. float32's largest value
--- is refused too: up to 2.2.3 it went out as 3.4e41 W in FTW.
+-- is refused too: up to 2.2.4 it went out as 3.4e41 W in FTW.
 --
 -- Works on the 16-bit halves (docs/WRITING-A-DRIVER.md, "Numbers"). The
 -- earlier version built the 32-bit word and compared it with 0x80000000,
@@ -218,19 +218,25 @@ local function poll_once()
     local gw_regs = probe_read(3100, 2, "input")
     if complete(gw_regs, 2) then meter.w = f32_at(gw_regs, 1, 1000) end
 
-    -- Grid active current L1/L2/L3: input 3112/3116/3120, float32, Arms
-    local ga_regs = probe_read(3112, 10, "input")
-    if complete(ga_regs, 10) then
-        meter.l1_a = f32_at(ga_regs, 1, 1)   -- 3112-3113
-        meter.l2_a = f32_at(ga_regs, 5, 1)   -- 3116-3117
-        meter.l3_a = f32_at(ga_regs, 9, 1)   -- 3120-3121
+    -- Grid RMS current L1/L2/L3: input 3136/3140/3144, float32, Arms, never
+    -- negative. This is the whole current, which the fuse carries. Up to 2.2.3
+    -- the driver sent the active current, which leaves out the reactive part.
+    local rms_regs = probe_read(3136, 10, "input")
+    if complete(rms_regs, 10) then
+        meter.l1_a = f32_at(rms_regs, 1, 1)   -- 3136-3137
+        meter.l2_a = f32_at(rms_regs, 5, 1)   -- 3140-3141
+        meter.l3_a = f32_at(rms_regs, 9, 1)   -- 3144-3145
     end
 
-    -- Per-phase power: V * I_active (no per-phase power registers available),
-    -- only when both answered.
-    for _, phase in ipairs({ "l1", "l2", "l3" }) do
-        local v, a = meter[phase .. "_v"], meter[phase .. "_a"]
-        if v ~= nil and a ~= nil then meter[phase .. "_w"] = v * a end
+    -- Per-phase power: V * grid active current (input 3112/3116/3120, float32,
+    -- signed Arms), only when both answered. There is no register for it. Its
+    -- sign gives FTW the direction of the phase's current.
+    local active_regs = probe_read(3112, 10, "input")
+    if complete(active_regs, 10) then
+        for i, phase in ipairs({ "l1", "l2", "l3" }) do
+            local v, a = meter[phase .. "_v"], f32_at(active_regs, i * 4 - 3, 1)
+            if v ~= nil and a ~= nil then meter[phase .. "_w"] = v * a end
+        end
     end
 
     -- Grid energy: export at 3064, import at 3068, float32, kWh (8 regs, two values)

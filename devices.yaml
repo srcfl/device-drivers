@@ -419,7 +419,7 @@ manufacturers:
             control: true
           - protocol: modbus
             driver: "ferroamp_modbus"
-            version: "2.2.4"
+            version: "2.2.5"
             ders: [battery, meter, pv]
             control: false
         firmware_versions: ""

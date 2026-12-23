@@ -2,7 +2,7 @@
 
 docs/WRITING-A-DRIVER.md, "Never fabricate" and "Numbers": the EnergyHub
 uses NaN and infinity for "not present". Up to 2.2.1 the decoder turned them
-into 0, so a 0 W meter or a 0 % SoC went out as a reading. Up to 2.2.3 float32's
+into 0, so a 0 W meter or a 0 % SoC went out as a reading. Up to 2.2.4 float32's
 largest value went out as 3.4e41 W in FTW, whose numbers are 64-bit, so every
 case runs under both number types.
 """

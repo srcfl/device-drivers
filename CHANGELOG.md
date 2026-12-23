@@ -4,7 +4,7 @@
 
 ### etrel 1.1.4: the largest float is not a reading
 
-The same fault as in ferroamp_modbus 2.2.4. Charging power or session energy
+The same fault as in ferroamp_modbus 2.2.5. Charging power or session energy
 that held float32's largest value went out as 3.4e41 W or Wh in FTW, and a phase
 current or the charger's limit as 3.4e38 A. The driver now leaves out every raw
 float from 2^40 up. Covered by the Lua harness with both number types; not run
@@ -21,12 +21,12 @@ Covered by the Lua harness with both number types; not run on hardware.
 
 ### carlo_gavazzi, chint, circutor 1.0.7: the largest float is not a reading
 
-The same fault as in ferroamp_modbus 2.2.4. A power register that held
+The same fault as in ferroamp_modbus 2.2.5. A power register that held
 float32's largest value went out as 3.4e38 W, and an energy counter as
 3.4e41 Wh in FTW. The drivers now leave out every raw float from 2^40 up.
 Covered by the Lua harness with both number types; not run on hardware.
 
-### ferroamp_modbus 2.2.4: the largest float is not a reading
+### ferroamp_modbus 2.2.5: the largest float is not a reading
 
 A register that holds float32's largest value, 3.4e38, has no value. The driver
 looked for infinity after it had multiplied by 1000, which finds it only where
@@ -44,6 +44,17 @@ and hid this. The driver now decodes its own floats. A float that holds no
 value (NaN, infinity or anything from 2^40 up) is left out, and without total
 power there is no meter reading. Covered by the Lua harness with the functions
 FTW lacks taken away; not run on hardware.
+
+### ferroamp_modbus 2.2.4: the phase current is the whole current
+
+The driver sent the grid's active current as each phase's current. That leaves
+out the reactive part, so FTW's fuse protection read less than the fuse
+carried. The gap is largest at low load. The phase current is now the RMS
+current (input 3136, 3140 and 3144), as the MQTT driver already sends. Phase
+power still comes from the active current, and its sign gives the direction.
+If the RMS registers do not answer, the phase currents are left out. Registers
+from Ferroamp's Modbus specification, Revision D. Covered by the Lua harness;
+not run on hardware.
 
 ### New DRIVER field: `unit_ids`
 

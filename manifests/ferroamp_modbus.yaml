@@ -1,5 +1,5 @@
 name: "ferroamp_modbus"
-version: "2.2.4"
+version: "2.2.5"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,9 +15,9 @@ tested_devices:
     notes: "Modbus TCP must be enabled by Ferroamp support. Port 502, Unit ID 1. Word-swapped float32."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 14416
+size_bytes: 14821
 dkb_id: "ferroamp_modbus"
-sha256: "182064c50de75e09c34d683c6b5c4731487537b010c327f8415dc2019509f276"
+sha256: "ee610cd6c7d57f0471d9a089856b5bd08634fb56922605d96d0b7354a7694a43"
 signature: ""
 
 bytecode_sha256: ""

@@ -264,14 +264,14 @@ drivers:
     size_bytes: 13358
     sha256: "997fc712c5ef0336620fd5d628175c4df831e26b7826b9fdc36f56b5ca3f69d7"
   - name: "ferroamp_modbus"
-    version: "2.2.4"
+    version: "2.2.5"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: false
-    size_bytes: 14416
-    sha256: "182064c50de75e09c34d683c6b5c4731487537b010c327f8415dc2019509f276"
+    size_bytes: 14821
+    sha256: "ee610cd6c7d57f0471d9a089856b5bd08634fb56922605d96d0b7354a7694a43"
   - name: "foxess_h3_smart"
     version: "0.11.0"
     tier: community
