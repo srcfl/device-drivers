@@ -11,12 +11,8 @@ MANIFESTS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "manifests")
 def valid_ders():
     """The DER vocabulary, read from the tool that enforces it.
 
-    Two tests used to hand-maintain their own copy of this set, and both were
-    left behind when `ev`, `heatpump` and `vehicle` were added for the drivers
-    promoted from FTW. Nothing noticed, because every driver emitting one of
-    those was byte-identical to its baseline and therefore exempt. Editing one
-    for any reason made two unrelated tests fail on a rule that had already
-    been changed to allow it.
+    A test that keeps its own copy of this set goes stale when a DER type is
+    added.
     """
     import re
     path = os.path.join(os.path.dirname(__file__), "..", "..",
