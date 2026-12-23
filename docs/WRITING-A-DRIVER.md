@@ -480,9 +480,7 @@ Write it as a whole number on its own line, as above: that is how FTW reads it.
 Adding it for the first time starts learning over once. A driver without it
 starts over on every change, as before. `make check` rejects any other form.
 
-37 drivers came from FTW in #27; `baselines/ftw/drivers/` records what they
-were. All of them have changed since, and the same rules apply to every
-driver.
+37 drivers came from FTW in #27. The same rules apply to every driver.
 
 ## Control feedback
 

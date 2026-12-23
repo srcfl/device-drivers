@@ -802,6 +802,32 @@ def test_ws_hosts_reach_the_generated_header(tmp_path: Path, driver_id: str, hos
     assert f'ws_hosts = {{ "{host}" }},' in header
 
 
+def test_a_driver_text_with_an_apostrophe_reaches_the_signed_header_whole() -> None:
+    source = (ROOT / "drivers/lua/tesla_fleet.lua").read_text(encoding="utf-8")
+    written = re.search(r'^\s*description\s*=\s*"([^"]*)"', source, re.MULTILINE)[1]
+    assert written.startswith("Reads a Tesla's charge level")
+    entry = next(
+        entry
+        for entry in _load_channel(ROOT / "ftw-channel.json", ROOT)
+        if entry["id"] == "tesla_fleet"
+    )
+    assert entry["metadata"]["description"] == written
+
+
+def test_driver_text_comes_from_the_table_itself() -> None:
+    from ftw_repository import _lua_top_level_string as text
+
+    body = """
+  -- description = "an old text"
+  models = { { description = "a nested text" } },
+  description = 'The "good" one\\'s text', -- not this "one"
+  homepage = other,
+"""
+    assert text(body, "description") == 'The "good" one\'s text'
+    assert text(body, "homepage") == ""
+    assert text(body, "notes") == ""
+
+
 def test_ws_hosts_come_only_from_the_declared_list() -> None:
     # A host in a comment or in prose must not become a network grant in the
     # signed header, which is all Core reads of a signed driver.
