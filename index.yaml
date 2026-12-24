@@ -846,15 +846,15 @@ drivers:
     size_bytes: 9242
     sha256: "eccb983120f597a8256b5dacdd20ca456f3152dba571f45c2bff942cfc052d02"
   - name: "teslamate_vehicle"
-    version: "0.2.3"
+    version: "0.2.4"
     tier: community
     protocol: mqtt
     connectivity: local
     setup: [bridge]
     ders: [vehicle]
     control: false
-    size_bytes: 19687
-    sha256: "f25b72d3c88357d5e6053d43ed05fc27741bffc2b4c9422a617c283871e0abe6"
+    size_bytes: 20513
+    sha256: "d9ead78647fe2d7650fecafec213e00a1b936e0724176d48d4c79aa78cf83129"
   - name: "tibber"
     version: "1.1.4"
     tier: core

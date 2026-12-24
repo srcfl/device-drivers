@@ -295,5 +295,75 @@ assert(last_vehicle().charging_state == "Complete", "state moves on")
 assert(last_vehicle().time_to_full_min == nil, "empty time_to_full_charge clears it")
 assert(last_vehicle().charger_actual_current == nil, "empty charger_actual_current clears it")
 
+-- From 4.4.0 TeslaMate publishes any topic empty when the car reports no
+-- value for it. The old value must not linger.
+boot()
+push({ state = "charging", healthy = "true", soc = 60, limit = 80,
+       charging_state = "Charging", amps = 16 })
+driver_poll()
+host._mqtt_buffer = {
+  { topic = "teslamate/cars/1/healthy", payload = "true" },
+  { topic = "teslamate/cars/1/charging_state", payload = "" },
+  { topic = "teslamate/cars/1/charge_limit_soc", payload = "" },
+  { topic = "teslamate/cars/1/charge_current_request", payload = "" },
+}
+driver_poll()
+assert(last_vehicle().soc == 60 and last_vehicle().soc_fresh == true, "the level still holds")
+assert(last_vehicle().charging_state == nil, "empty charging_state clears it")
+assert(last_vehicle().charge_limit_pct == nil, "empty charge_limit_soc clears it")
+assert(last_vehicle().charge_amps == nil, "empty charge_current_request clears it")
+
+-- An empty battery_level: the last level ages from when it was read, however
+-- many healthy messages follow, and then stops.
+host._millis_counter = host._millis_counter + 60000
+host._mqtt_buffer = {
+  { topic = "teslamate/cars/1/battery_level", payload = "" },
+  { topic = "teslamate/cars/1/healthy", payload = "true" },
+}
+driver_poll()
+assert(last_vehicle().soc == 60 and last_vehicle().soc_fresh == false,
+  "a level the car no longer reports is not fresh")
+host._millis_counter = host._millis_counter + 840001
+local n_empty = #(host._emitted.vehicle)
+host._mqtt_buffer = { { topic = "teslamate/cars/1/healthy", payload = "true" } }
+driver_poll()
+assert(#(host._emitted.vehicle) == n_empty, "healthy does not keep an unreported level alive")
+host._mqtt_buffer = {
+  { topic = "teslamate/cars/1/healthy", payload = "true" },
+  { topic = "teslamate/cars/1/battery_level", payload = "61" },
+}
+driver_poll()
+assert(last_vehicle().soc == 61 and last_vehicle().soc_fresh == true, "the next level is fresh")
+
+-- An empty battery_level holds back only the level. The other charge fields
+-- still update, in the same poll and later, and do not renew the level's age.
+boot()
+push({ state = "charging", healthy = "true", soc = 60, limit = 80,
+       charging_state = "Charging", ttf_h = 1.5, actual = 16 })
+driver_poll()
+assert(last_vehicle().time_to_full_min == 90 and last_vehicle().charger_actual_current == 16,
+  "charging before the level goes unknown")
+host._millis_counter = host._millis_counter + 60000
+host._mqtt_buffer = {
+  { topic = "teslamate/cars/1/battery_level", payload = "" },
+  { topic = "teslamate/cars/1/time_to_full_charge", payload = "" },
+  { topic = "teslamate/cars/1/charger_actual_current", payload = "" },
+  { topic = "teslamate/cars/1/charging_state", payload = "Complete" },
+}
+driver_poll()
+assert(last_vehicle().soc == 60 and last_vehicle().soc_fresh == false, "the level is not fresh")
+assert(last_vehicle().charging_state == "Complete", "the state moves on without a level")
+assert(last_vehicle().time_to_full_min == nil, "time_to_full clears without a level")
+assert(last_vehicle().charger_actual_current == nil, "the current clears without a level")
+host._mqtt_buffer = { { topic = "teslamate/cars/1/charge_limit_soc", payload = "90" } }
+driver_poll()
+assert(last_vehicle().charge_limit_pct == 90, "a later update applies while the level is unknown")
+assert(last_vehicle().soc_fresh == false, "and does not make the level fresh")
+host._millis_counter = host._millis_counter + 840001
+local n_unknown = #(host._emitted.vehicle)
+host._mqtt_buffer = { { topic = "teslamate/cars/1/charging_state", payload = "Stopped" } }
+driver_poll()
+assert(#(host._emitted.vehicle) == n_unknown, "other fields do not keep an unreported level alive")
+
 assert(count_publish() == 0, "driver must never mqtt_publish")
 print("OK teslamate_vehicle")

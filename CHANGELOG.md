@@ -73,6 +73,26 @@ left remote mode and grid charging as they were. It now tries every write of
 the revert and answers false if any is refused. Covered by the Lua harness;
 not run on hardware.
 
+### teslamate_vehicle 0.2.4: an empty topic means unknown
+
+From 4.4.0 TeslaMate publishes a topic empty when the car reports no value for
+it. Before, the last value stayed. The driver skipped the empty message for
+the cable, the position, the charge level, the limit, the charging state and
+the requested current, and kept the old value. An old level went out as fresh
+with every healthy message.
+
+An empty topic now clears the value. After an empty charge level the last level
+keeps its own age, is no longer sent as fresh, and stops after 15 minutes. The
+other charge fields still update until then. A cable state that comes after an
+unknown one has no known time. Covered by the Lua harness; not run against a
+car.
+
+TeslaMate also publishes the VIN from 4.5.0. The driver still takes it from
+`config.vin`; its error message no longer says that TeslaMate has none.
+
+The weekly watcher now reads the topic list from TeslaMate's source file. The
+web page changes with every rebuild of the docs site.
+
 ### solaredge 2.2.2, solaredge_legacy 0.3.6, solaredge_pv 1.3.2: a refused release is reported
 
 When the stand-down could not lift a curtailment, the drivers logged it and

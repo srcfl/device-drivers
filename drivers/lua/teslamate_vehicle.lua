@@ -15,13 +15,19 @@
 -- topic, so there is nothing to send a command to. This driver never
 -- publishes.
 --
--- TeslaMate does not publish VIN on MQTT (privacy). Bind identity from YAML:
--- host.set_make("Tesla"), host.set_sn(VIN). Car id selects the topic prefix.
+-- Identity comes from YAML: host.set_make("Tesla"), host.set_sn(VIN).
+-- TeslaMate publishes the VIN on MQTT only from 4.5.0 (17 November 2026), and
+-- the driver does not read it, so config.vin is required on every version.
+-- Car id selects the topic prefix.
 --
 -- Vendor document:
 --   https://docs.teslamate.org/docs/integrations/mqtt
 -- TeslaMate payloads are per-topic strings, retained, and published only
--- when a value changes. `healthy` is the exception: it is not retained and
+-- when a value changes. From 4.4.0 a topic is published empty when the car
+-- reports no value for it; before, the last value stayed. Empty therefore
+-- means unknown: the driver drops the cable, the position and the charge
+-- fields, and an empty battery_level stops the last level from counting as
+-- fresh. `healthy` is the exception: it is not retained and
 -- goes out with every update TeslaMate makes, so a healthy=true message
 -- while the car is awake means TeslaMate has just read the car and the
 -- retained values still hold. While the car is asleep TeslaMate stops
@@ -44,7 +50,7 @@
 --           username: ""         # optional
 --           password: ""         # optional
 --       config:
---         vin: "5YJ3E1EA1KF000000"   # required — TeslaMate MQTT has no VIN
+--         vin: "5YJ3E1EA1KF000000"   # required
 --         car_id: 1                  # TeslaMate id, usually starts at 1
 --         # geofence: Home             # optional: this site's geofence name
 --         # topic_prefix: teslamate/cars/1   # optional override of the prefix
@@ -81,7 +87,7 @@ DRIVER = {
   id           = "teslamate_vehicle",
   name         = "Tesla Vehicle (TeslaMate)",
   manufacturer = "Tesla",
-  version      = "0.2.3",
+  version      = "0.2.4",
   protocols    = { "mqtt" },
   capabilities = { "vehicle" },
   read_only    = true,
@@ -163,8 +169,7 @@ local last = {
 -- Fields collected from MQTT that have not yet been accepted as a live
 -- observation. Kept across polls so state and battery_level can arrive
 -- on different ticks. nil means not received; false means TeslaMate sent
--- an empty value (it does for time_to_full_charge and
--- charger_actual_current once charging ends).
+-- an empty value: the car reports none.
 local incoming = {
   soc                    = nil,
   charge_limit           = nil,
@@ -172,6 +177,16 @@ local incoming = {
   time_to_full           = nil,
   charge_amps            = nil,
   charger_actual_current = nil,
+}
+
+-- The charge fields by topic. An empty one is unknown, not its last value.
+local CHARGE_FIELDS = {
+  battery_level          = "soc",
+  charge_limit_soc       = "charge_limit",
+  charging_state         = "charging_state",
+  time_to_full_charge    = "time_to_full",
+  charge_current_request = "charge_amps",
+  charger_actual_current = "charger_actual_current",
 }
 
 local function payload_present(p)
@@ -327,10 +342,6 @@ local function can_accept_fresh()
 end
 
 local function remember()
-  local soc = tonumber(incoming.soc)
-  if soc == nil then soc = last.soc end
-  if soc == nil then return false end
-  last.soc = soc
   if incoming.charge_limit ~= nil then
     last.charge_limit = tonumber(incoming.charge_limit)
   end
@@ -340,13 +351,19 @@ local function remember()
   if incoming.charger_actual_current ~= nil then
     last.charger_actual_current = tonumber(incoming.charger_actual_current) or nil
   end
-  local cs = incoming.charging_state
-  if type(cs) == "string" and cs ~= "" then
-    last.charging_state = cs
+  if incoming.charging_state ~= nil then
+    last.charging_state = incoming.charging_state or nil
   end
   if incoming.time_to_full ~= nil then
     last.time_to_full = incoming.time_to_full or nil
   end
+  -- The car reports no level now. The last one keeps its own age, and the
+  -- other fields go out with it.
+  if incoming.soc == false then return false end
+  local soc = tonumber(incoming.soc)
+  if soc == nil then soc = last.soc end
+  if soc == nil then return false end
+  last.soc = soc
   last.seen_ms = host.millis()
   return true
 end
@@ -397,7 +414,16 @@ local function apply_message(msg)
     if b == true then healthy_at = host.millis() end
     return b == true
   end
+  if p == "" and CHARGE_FIELDS[key] then
+    incoming[CHARGE_FIELDS[key]] = false
+    return true
+  end
   if key == "plugged_in" then
+    if p == "" then
+      plug.plugged, plug.since_ms = nil, nil
+      plug.pending_ms, plug.pending_at = nil, nil
+      return false
+    end
     local b = as_bool(p)
     if b == nil then return false end
     if plug.plugged ~= nil and b ~= plug.plugged then
@@ -415,7 +441,7 @@ local function apply_message(msg)
   end
   if key == "latitude" or key == "longitude" then
     local n = coordinate(tonumber(p), key == "latitude" and 90 or 180)
-    if n == nil then return false end
+    if n == nil and p ~= "" then return false end
     if key == "latitude" then plug.lat = n else plug.lon = n end
     return false
   end
@@ -448,10 +474,6 @@ local function apply_message(msg)
     return true
   end
   if key == "time_to_full_charge" then
-    if not payload_present(p) then
-      incoming.time_to_full = false
-      return true
-    end
     local mins = hours_to_min(p)
     if mins == nil then return false end
     incoming.time_to_full = mins
@@ -464,10 +486,6 @@ local function apply_message(msg)
     return true
   end
   if key == "charger_actual_current" then
-    if not payload_present(p) then
-      incoming.charger_actual_current = false
-      return true
-    end
     local n = tonumber(p)
     if n == nil then return false end
     incoming.charger_actual_current = n
@@ -484,7 +502,7 @@ function driver_init(config)
     vin = tostring(config.vin)
     host.set_sn(vin)
   else
-    log("error", "teslamate_vehicle: config.vin required (TeslaMate MQTT does not publish VIN)")
+    log("error", "teslamate_vehicle: config.vin required")
   end
 
   if config.topic_prefix and tostring(config.topic_prefix) ~= "" then
