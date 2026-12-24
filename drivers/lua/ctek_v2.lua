@@ -71,7 +71,7 @@ DRIVER = {
   id           = "ctek_v2",
   name         = "CTEK Chargestorm (API v2)",
   manufacturer = "CTEK",
-  version      = "0.3.5",
+  version      = "0.3.6",
   protocols    = { "modbus" },
   capabilities = { "ev" },
   description  = "CTEK Chargestorm Connected 2/3 via Modbus/TCP Automation API v2 (CSOS ≥ 4.9.3). Full telemetry + current-limit control.",
@@ -112,6 +112,15 @@ local voltage_v = 230
 
 local last_set_a = 0
 local sn_read = false
+
+-- The last order: its current (nil for 0 A), when it came, and the lowest
+-- per-phase limit Core named with it. Core sends ev_resume and ev_start with
+-- no budget, so a resume trusts only a fresh order and that limit, never
+-- last_set_a: that is 0 after a pause, and the poll reads the register into it.
+local ORDER_FRESH_MS = 30000
+local order_a, order_ms = nil, nil
+local last_cap_a = nil
+local resume_wait_logged = false
 
 ----------------------------------------------------------------------------
 -- Helpers
@@ -176,6 +185,19 @@ local function clamp_amps(a)
     if a < min_a then return 0 end
     if a > max_a then return max_a end
     return a
+end
+
+-- The lowest per-phase limit an order names, in whole amps as the register
+-- takes them, or nil when it names none. A max_amps_per_phase of 0 names none;
+-- a cap_amps_per_phase of 0 is no room at all.
+local function cap_of(cmd)
+    if type(cmd) ~= "table" then return nil end
+    local cap = tonumber(cmd.max_amps_per_phase)
+    if cap and cap <= 0 then cap = nil end
+    local room = tonumber(cmd.cap_amps_per_phase)
+    if room and room >= 0 and (cap == nil or room < cap) then cap = room end
+    -- 11000 W, a common max_charge_w, is 15.94 A on three phases and means 16.
+    return cap and math.floor(cap + 0.1)
 end
 
 local function watts_to_amps(power_w)
@@ -346,15 +368,49 @@ function driver_poll()
     return 5000
 end
 
+-- A fresh order is written again, also after ev_pause: Core pauses and resumes
+-- within 3 s to wake a car, and its order stands meanwhile.
+-- Otherwise only min_a, and only when the last limit Core named allows it;
+-- with no such limit nothing is written and the next order sets the level.
+local function resume()
+    local amps = nil
+    if order_a and host.millis() - order_ms <= ORDER_FRESH_MS then
+        amps = order_a
+    elseif last_cap_a and last_cap_a >= min_a then
+        amps = min_a
+    end
+    if amps then return write_setpoint(amps) end
+    if last_cap_a == nil then
+        -- After a reload for example. Nothing was refused, so this is true.
+        if not resume_wait_logged then
+            resume_wait_logged = true
+            host.log("info", "CTEK: no fresh order and no known limit; "
+                .. "the charger waits for Core's next order")
+        end
+        return true
+    end
+    host.log("info", "CTEK: the last limit Core named leaves no room for "
+        .. tostring(min_a) .. " A; resume waits for the next order")
+    return false
+end
+
 function driver_command(action, power_w, cmd)
     if action == "init" or action == "deinit" then
         return true
     end
 
     if action == "ev_set_current" then
-        local amps = clamp_amps(watts_to_amps(power_w))
+        local cap = cap_of(cmd)
+        local amps = watts_to_amps(power_w)
+        if cap and amps > cap then amps = cap end
+        amps = clamp_amps(amps)
         host.log("debug", "CTEK: ev_set_current "
             .. tostring(power_w) .. "W → " .. tostring(amps) .. "A")
+        -- Core names cap_amps_per_phase only with a positive order, so a 0 W
+        -- order must not replace the limit with the fuse rating.
+        if power_w and power_w > 0 then last_cap_a = cap end
+        resume_wait_logged = false
+        order_a, order_ms = (amps > 0) and amps or nil, host.millis()
         return write_setpoint(amps)
     end
 
@@ -363,8 +419,7 @@ function driver_command(action, power_w, cmd)
     end
 
     if action == "ev_start" or action == "ev_resume" then
-        local amps = (last_set_a and last_set_a >= min_a) and last_set_a or max_a
-        return write_setpoint(amps)
+        return resume()
     end
 
     host.log("warn", "CTEK: unknown action " .. tostring(action))
