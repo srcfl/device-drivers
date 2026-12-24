@@ -342,12 +342,6 @@ local function can_accept_fresh()
 end
 
 local function remember()
-  -- The car reports no level now. The last one keeps its own age.
-  if incoming.soc == false then return false end
-  local soc = tonumber(incoming.soc)
-  if soc == nil then soc = last.soc end
-  if soc == nil then return false end
-  last.soc = soc
   if incoming.charge_limit ~= nil then
     last.charge_limit = tonumber(incoming.charge_limit)
   end
@@ -363,6 +357,13 @@ local function remember()
   if incoming.time_to_full ~= nil then
     last.time_to_full = incoming.time_to_full or nil
   end
+  -- The car reports no level now. The last one keeps its own age, and the
+  -- other fields go out with it.
+  if incoming.soc == false then return false end
+  local soc = tonumber(incoming.soc)
+  if soc == nil then soc = last.soc end
+  if soc == nil then return false end
+  last.soc = soc
   last.seen_ms = host.millis()
   return true
 end

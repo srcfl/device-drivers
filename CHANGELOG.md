@@ -44,9 +44,10 @@ the requested current, and kept the old value. An old level went out as fresh
 with every healthy message.
 
 An empty topic now clears the value. After an empty charge level the last level
-keeps its own age, is no longer sent as fresh, and stops after 15 minutes. A
-cable state that comes after an unknown one has no known time. Covered by the
-Lua harness; not run against a car.
+keeps its own age, is no longer sent as fresh, and stops after 15 minutes. The
+other charge fields still update until then. A cable state that comes after an
+unknown one has no known time. Covered by the Lua harness; not run against a
+car.
 
 TeslaMate also publishes the VIN from 4.5.0. The driver still takes it from
 `config.vin`; its error message no longer says that TeslaMate has none.

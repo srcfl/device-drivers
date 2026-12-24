@@ -21,9 +21,9 @@ upstream_docs:
     kind: api_docs
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 20471
+size_bytes: 20513
 dkb_id: "teslamate_vehicle"
-sha256: "23bc3599fc7c5909f64abe0dbab7d98db891e402c4c8f34af8846a3072447ab7"
+sha256: "d9ead78647fe2d7650fecafec213e00a1b936e0724176d48d4c79aa78cf83129"
 signature: ""
 
 bytecode_sha256: ""
