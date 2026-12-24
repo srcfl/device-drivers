@@ -196,7 +196,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek"
-            version: "0.3.5"
+            version: "0.3.6"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -207,7 +207,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek_v2"
-            version: "0.3.5"
+            version: "0.3.6"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -218,7 +218,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek_hybrid"
-            version: "0.3.4"
+            version: "0.3.5"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -1158,7 +1158,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.4.1"
+            version: "1.4.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1169,7 +1169,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.4.1"
+            version: "1.4.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1180,7 +1180,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.4.1"
+            version: "1.4.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""

@@ -148,26 +148,16 @@ drivers:
     size_bytes: 21107
     sha256: "0b3bd8f8a35cd6301c3e234bdf645024e2ef2867d415c9a6f38c7cfc37e6b996"
   - name: "ctek"
-    version: "0.3.5"
+    version: "0.3.6"
     tier: core
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 16736
-    sha256: "dd65d68355eef0a7d22d1c147389aa762d8014dc1ce8998ecf053e188dd309f9"
+    size_bytes: 18821
+    sha256: "a0b237c07fd11d6a0c267a3c897eee872bfbd755383ff8553186e3bb21848056"
   - name: "ctek_hybrid"
-    version: "0.3.4"
-    tier: core
-    protocol: modbus
-    connectivity: local
-    setup: [device_ui]
-    ders: [ev]
-    control: true
-    size_bytes: 29436
-    sha256: "4e6b99d04321046c4bef1523018706d6090c9f0536d2b8191a2ddea291c15ab3"
-  - name: "ctek_v2"
     version: "0.3.5"
     tier: core
     protocol: modbus
@@ -175,8 +165,18 @@ drivers:
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 13957
-    sha256: "d225e65fac94e54db3bd7e65a95c003f4f93801e71243b8638968baed135d6c4"
+    size_bytes: 31903
+    sha256: "70b31331e943a15fdee4474d2691f29aad3ca6d114e34a25bb91f07208475101"
+  - name: "ctek_v2"
+    version: "0.3.6"
+    tier: core
+    protocol: modbus
+    connectivity: local
+    setup: [device_ui]
+    ders: [ev]
+    control: true
+    size_bytes: 16410
+    sha256: "0e5fd03219e809fbac6ad67a6cc4fb5a40b3e7df5c1e1af8e8af2330b80375a6"
   - name: "deye-svk"
     version: "0.2.6"
     tier: community
@@ -623,15 +623,15 @@ drivers:
     size_bytes: 26704
     sha256: "4a7bd5b18758f2535f1f630bc48e472806b88cb6d9d228704758c3f01ab12c61"
   - name: "saj"
-    version: "1.4.1"
+    version: "1.4.2"
     tier: community
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 23825
-    sha256: "5f4410698f1d9808baa9815619e72013cd63c15f13d9c83bcd49cae2a0ff3384"
+    size_bytes: 24137
+    sha256: "2f71f41c47591d58465b9c8d5c0a86b6697844c1d10df82ddb62866a1aa155c9"
   - name: "schneider_meter"
     version: "1.0.6"
     tier: community
