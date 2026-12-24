@@ -24,19 +24,19 @@ signature: ""
 bytecode_sha256: ""
 
 upstream_docs:
-  - url: "https://developer.easee.com/docs/charger-observation-ids"
+  - url: "https://developer.easee.com/docs/charger-observation-ids.md"
     title: "Easee charger observations"
     kind: api_docs
     url_stability: stable
-  - url: "https://developer.easee.com/reference/chargers_getongoingsessiondetails"
+  - url: "https://developer.easee.com/reference/chargers_getongoingsessiondetails.md"
     title: "Easee ongoing session API"
     kind: api_docs
     url_stability: stable
-  - url: "https://developer.easee.com/docs/signalr-stream"
+  - url: "https://developer.easee.com/docs/signalr-stream.md"
     title: "Easee SignalR streaming API"
     kind: api_docs
     url_stability: stable
-  - url: "https://developer.easee.com/docs/api-and-streaming"
+  - url: "https://developer.easee.com/docs/api-and-streaming.md"
     title: "Easee API and streaming"
     kind: api_docs
     url_stability: stable
