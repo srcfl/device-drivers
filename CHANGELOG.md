@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
+
+After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
+`max_a`, for example 32 A, whatever room FTW Core had found on the phases. Core
+sends a resume with no level, 3 s after a pause to wake a car that will not
+start, so the car could take more than the fuse had room for until the next
+order came.
+
+A resume now writes back an order at most 30 s old, also after a pause in
+between. Otherwise it writes only `min_a`, and only when the last per-phase
+limit Core named has room for it; with less room it returns false. With no
+order and no limit known, after a restart for example, it writes nothing, says
+so once in the log, and Core's next order sets the level. The current read back
+from the charger is no longer used for a resume.
+
+An order now also stays within the limits Core names with it
+(`max_amps_per_phase` and `cap_amps_per_phase`), to 0.1 A. The register takes
+whole amps and the driver rounds to the nearest, so 15.6 A went out as 16 A
+under a limit of 15.6 A; it now goes out as 15 A. `max_charge_w: 11000` on three
+phases is 15.94 A and still charges at 16 A. Covered by the Lua harness; not run
+on hardware.
+
 ### sonnen 2.1.1: a refused hand-back is reported, and a missing SoC is not 0 %
 
 When the unit refused to leave manual mode, the stand-down answered false
