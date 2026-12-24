@@ -62,7 +62,7 @@ DRIVER = {
   id           = "saj",
   name         = "SAJ H2/HS2/HS3 hybrid inverter",
   manufacturer = "SAJ",
-  version      = "1.4.1",
+  version      = "1.4.2",
   host_api_min = 1,
   host_api_max = 1,
   protocols    = { "modbus" },
@@ -178,8 +178,10 @@ local function limit_w(amps, volts)
     return plausible_power(amps * volts)
 end
 
--- 0 and 0xFFFF are the usual "not present" sentinels on this map. A
--- sentinel is as inconclusive as no answer.
+-- 0xFFFF in an unsigned register means that the value does not exist on this
+-- unit (stanus74 modbus_readers.py: seen on PV3/PV4 of inverters with fewer
+-- MPPT inputs). A signed register uses the same bits for a real -1, so this
+-- is only for the unsigned ones.
 local function present_u16(value)
     return value ~= nil and value ~= 0xFFFF
 end
@@ -337,15 +339,14 @@ function driver_poll()
         strings = probe_read(REG_STRINGS, STRINGS_COUNT, "holding")
         if strings then
             local function add_mppt(slot, v_i, a_i, w_i)
-                local v = finite(strings[v_i] * 0.1)
-                local a = finite(strings[a_i] * 0.01)
-                local w = strings[w_i]
-                -- A tracker that is not fitted answers zero volts. Leave it
-                -- out rather than reporting a dead string as a live one.
-                if v ~= nil and v > 0 then
-                    pv["mppt" .. slot .. "_v"] = v
-                    if a ~= nil then pv["mppt" .. slot .. "_a"] = a end
-                    if w ~= nil then pv["mppt" .. slot .. "_w"] = w end
+                local v, a, w = strings[v_i], strings[a_i], strings[w_i]
+                -- A tracker that is not fitted answers zero volts or 0xFFFF.
+                -- Leave it out rather than reporting a dead string as a live
+                -- one.
+                if present_u16(v) and v > 0 then
+                    pv["mppt" .. slot .. "_v"] = v * 0.1
+                    if present_u16(a) then pv["mppt" .. slot .. "_a"] = a * 0.01 end
+                    if present_u16(w) then pv["mppt" .. slot .. "_w"] = w end
                 end
             end
             add_mppt(1, 4, 5, 6)
@@ -376,9 +377,11 @@ function driver_poll()
         local phases = probe_read(REG_PHASES, PHASES_COUNT, "holding")
         if phases then
             local function phase(name, base)
+                -- No voltage word: this unit does not have the phase.
+                if not present_u16(phases[base]) then return nil end
                 local v = finite(phases[base] * 0.1)
                 local a = finite(host.decode_i16(phases[base + 1]) * 0.01)
-                local hz = finite(phases[base + 2] * 0.01)
+                local hz = present_u16(phases[base + 2]) and phases[base + 2] * 0.01 or nil
                 local w = host.decode_i16(phases[base + 4])
                 if v ~= nil then meter[name .. "_V"] = v end
                 if a ~= nil then meter[name .. "_A"] = a end

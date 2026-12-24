@@ -137,10 +137,10 @@
       "title": "Community SAJ H2 Modbus register map (stanus74/home-assistant-saj-h2-modbus)",
       "kind": "register_map",
       "url_stability": "volatile",
-      "sha256": "2b3ef74ddfb2269f85e22b1b9a068cd0ba1bc3fc1a2c4e582ce91913ef6dc1ba",
-      "content_length": 30362,
+      "sha256": "af0626d91ffb7f2d515f274d777d4a3e0ffd7421757bb3c9dfe8a36084b8afa7",
+      "content_length": 34986,
       "first_seen": "2026-09-14T06:49:17+00:00",
-      "last_changed": "2026-09-14T06:49:17+00:00",
+      "last_changed": "2026-12-23T13:39:50+00:00",
       "consecutive_failures": 0,
       "last_error": null
     },

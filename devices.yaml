@@ -1158,7 +1158,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.4.1"
+            version: "1.4.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1169,7 +1169,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.4.1"
+            version: "1.4.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1180,7 +1180,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "saj"
-            version: "1.4.1"
+            version: "1.4.2"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""

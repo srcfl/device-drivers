@@ -312,6 +312,71 @@ print("BAT_EMITS " .. tostring(host._emitted["battery"] and #host._emitted["batt
     assert out["BAT_EMITS"] == "0"
 
 
+# --- 0xFFFF: the value does not exist on this unit --------------------------
+#
+# stanus74/home-assistant-saj-h2-modbus has seen it on PV3/PV4 of inverters
+# with fewer MPPT inputs. Read as a number it is 6553.5 V, 655.35 A, 65535 W.
+
+ALL_FIELDS = '''
+for _, der in ipairs({"pv", "meter"}) do
+    for k, v in pairs(host._emitted[der][1]) do
+        print(der .. "." .. k .. " " .. tostring(v))
+    end
+end
+'''
+
+
+def _fields_with(change: str) -> dict[str, str]:
+    return run_lua(f'''
+{fixture_registers()}
+{change}
+dofile("{DRIVER}")
+driver_init({{}})
+driver_poll()
+{ALL_FIELDS}
+''')
+
+
+def test_trackers_the_unit_does_not_have_are_left_out():
+    # PV3 and PV4: V, A and W each, at 0x4077..0x407C.
+    out = _fields_with(
+        "for i = 10, 15 do host._modbus_registers.holding[16494][i] = 0xFFFF end")
+    assert not [k for k in out if k.startswith(("pv.mppt3", "pv.mppt4"))], out
+    assert math.isclose(float(out["pv.mppt1_v"]), 275.2, rel_tol=1e-5)
+    assert math.isclose(float(out["pv.mppt2_a"]), 11.4, rel_tol=1e-5)
+    assert float(out["pv.W"]) == -PV_W_VENDOR
+
+
+def test_a_missing_tracker_current_or_power_leaves_the_voltage():
+    out = _fields_with(
+        "local s = host._modbus_registers.holding[16494]\n"
+        "s[5], s[9] = 0xFFFF, 0xFFFF")
+    assert "pv.mppt1_a" not in out and "pv.mppt2_w" not in out
+    assert float(out["pv.mppt1_w"]) == 1800
+    assert math.isclose(float(out["pv.mppt2_v"]), 304.3, rel_tol=1e-5)
+
+
+def test_a_phase_the_unit_does_not_have_is_left_out():
+    out = _fields_with(
+        "for i = 8, 14 do host._modbus_registers.holding[16433][i] = 0xFFFF end")
+    assert not [k for k in out if k.startswith("meter.L2")], out
+    assert float(out["meter.L1_W"]) == 200
+    assert float(out["meter.L3_W"]) == 100
+    assert float(out["meter.W"]) == GRID_W_VENDOR
+
+
+def test_a_missing_frequency_is_left_out():
+    out = _fields_with("host._modbus_registers.holding[16433][3] = 0xFFFF")
+    assert "meter.Hz" not in out
+    assert math.isclose(float(out["meter.L1_V"]), 235.0, rel_tol=1e-5)
+
+
+def test_minus_one_watt_in_a_signed_register_is_a_reading():
+    """0xFFFF in a signed register is -1, not a missing value."""
+    out = _fields_with("host._modbus_registers.holding[16433][5] = 0xFFFF")
+    assert float(out["meter.L1_W"]) == -1
+
+
 # --- What the battery can do now (docs/WRITING-A-DRIVER.md) -----------------
 
 
