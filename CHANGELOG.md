@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### tesla_vehicle 0.4.2: a car with no cable no longer says it is plugged in
+
+TeslaBleHttpProxy prints `conn_charge_cable` as `<nil>` when the car does not
+send the field. The driver knew only `<invalid>` as "no cable" and took `<nil>`
+for the name of one, so a car whose charging state was `Disconnected` reported
+`plugged: true`. With two cars at one charger FTW could then name the wrong car.
+
+`<nil>` now counts as not given, and the charging state says whether a cable is
+in. The value was read from a Model Y with no cable in. Covered by the Lua
+harness.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

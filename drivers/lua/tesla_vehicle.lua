@@ -23,7 +23,7 @@ DRIVER = {
   id           = "tesla_vehicle",
   name         = "Tesla Vehicle (BLE Proxy)",
   manufacturer = "Tesla",
-  version      = "0.4.1",
+  version      = "0.4.2",
   protocols    = { "http" },
   capabilities = { "vehicle" },
   description  = "Vehicle SoC and charge limit via a local Tesla BLE proxy, with bounded telemetry wake and charge-start support.",
@@ -120,9 +120,10 @@ end
 
 -- The car's word on its cable: conn_charge_cable names the cable in the
 -- port ("<invalid>" when there is none), else the charging state says it.
+-- "<nil>" is how the proxy prints a field the car did not send.
 local function plugged_from(cs)
   local cable = cs.conn_charge_cable
-  if type(cable) == "string" and cable ~= "" then
+  if type(cable) == "string" and cable ~= "" and cable ~= "<nil>" then
     return cable ~= "<invalid>"
   end
   if type(cs.charging_state) == "string" and cs.charging_state ~= "" then
