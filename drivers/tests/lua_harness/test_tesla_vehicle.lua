@@ -175,6 +175,12 @@ assert(cable({conn_charge_cable="<invalid>", charge_port_latch="Disengaged", cha
 -- Without the cable field the charging state says it.
 assert(cable({charging_state="Charging"}).plugged == true)
 assert(cable({charging_state="Disconnected"}).plugged == false)
+-- "<nil>" is the proxy's word for a field the car did not send, not a cable:
+-- Nelly, a Model Y with no cable in, 25 December 2026.
+assert(cable({conn_charge_cable="<nil>", charge_port_latch="Engaged", charging_state="Disconnected"}).plugged == false,
+  "a car with no cable said it was plugged in")
+assert(cable({conn_charge_cable="<nil>", charging_state="Stopped"}).plugged == true)
+assert(cable({conn_charge_cable="<nil>"}).plugged == nil)
 -- Neither: unknown, so Core hears nothing about the cable.
 assert(cable({}).plugged == nil)
 -- A busy proxy replays the last read's cable with its own old timestamp.
