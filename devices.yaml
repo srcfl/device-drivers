@@ -739,20 +739,20 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.1"
+            version: "2.4.0"
             ders: [battery, meter, pv]
-            control: false
+            control: true
         firmware_versions: ""
-        notes: "High-voltage lithium battery modules (5/10/15 kWh). From 2.2.0 the driver reports 37046/37048 (maximum charge/discharge power) as available power; they are not shown to be live on hardware. Battery temperature, power and SoC come from energy storage unit 1 only. Temperature and limits are read only once unit 1 reports a rated power above 0."
+        notes: "High-voltage lithium battery modules (5/10/15 kWh). From 2.2.0 the driver reports 37046/37048 (maximum charge/discharge power) as available power; they are not shown to be live on hardware. Battery temperature, power and SoC come from energy storage unit 1 only. Temperature and limits are read only once unit 1 reports a rated power above 0. Control writes forcible charge/discharge and holds 0 W with 47075/47077; not yet proved on hardware."
       - name: "SUN2000 (Single-Phase)"
         variants: [SUN2000-2KTL-L1, SUN2000-3KTL-L1, SUN2000-4KTL-L1, SUN2000-5KTL-L1, SUN2000-6KTL-L1]
         regions: [EU]
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.1"
+            version: "2.4.0"
             ders: [battery, meter, pv]
-            control: false
+            control: true
         firmware_versions: ""
         notes: "Single-phase residential inverter"
       - name: "SUN2000 (Three-Phase Commercial)"
@@ -761,9 +761,9 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.1"
+            version: "2.4.0"
             ders: [battery, meter, pv]
-            control: false
+            control: true
         firmware_versions: ""
         notes: "Three-phase commercial string inverter"
       - name: "SUN2000 (Three-Phase Residential)"
@@ -772,9 +772,9 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.1"
+            version: "2.4.0"
             ders: [battery, meter, pv]
-            control: false
+            control: true
         firmware_versions: ""
         notes: "Three-phase residential inverter, tested with SUN2000-10KTL-M1"
       - name: "SmartLogger"
@@ -783,9 +783,9 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "huawei"
-            version: "2.3.1"
+            version: "2.4.0"
             ders: [battery, meter, pv]
-            control: false
+            control: true
         firmware_versions: ""
         notes: "C&I aggregator gateway, Modbus TCP server"
   - name: "Iskraemeco"

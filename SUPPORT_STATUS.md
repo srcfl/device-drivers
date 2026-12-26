@@ -90,8 +90,8 @@ Catalog source is not proof that a target can install or run a driver.
 | home_assistant_charger | 0.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | home_assistant_vehicle | 0.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | home_assistant_vehicle | 0.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| huawei | 2.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| huawei | 2.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| huawei | 2.4.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| huawei | 2.4.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | janitza | 1.0.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | janitza | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | keba | 1.1.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |

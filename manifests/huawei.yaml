@@ -1,11 +1,11 @@
 name: "huawei"
-version: "2.3.1"
+version: "2.4.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
 connectivity: local
 ders: [battery, meter, pv]
-control: false
+control: true
 tested_devices:
   - manufacturer: "Huawei"
     model_family: "SUN2000 (Single-Phase)"
@@ -33,7 +33,7 @@ tested_devices:
     variants: [LUNA2000-5-S0, LUNA2000-10-S0, LUNA2000-15-S0]
     regions: [EU]
     firmware_versions: ""
-    notes: "High-voltage lithium battery modules (5/10/15 kWh). From 2.2.0 the driver reports 37046/37048 (maximum charge/discharge power) as available power; they are not shown to be live on hardware. Battery temperature, power and SoC come from energy storage unit 1 only. Temperature and limits are read only once unit 1 reports a rated power above 0."
+    notes: "High-voltage lithium battery modules (5/10/15 kWh). From 2.2.0 the driver reports 37046/37048 (maximum charge/discharge power) as available power; they are not shown to be live on hardware. Battery temperature, power and SoC come from energy storage unit 1 only. Temperature and limits are read only once unit 1 reports a rated power above 0. Control writes forcible charge/discharge and holds 0 W with 47075/47077; not yet proved on hardware."
     min_driver_version: "1.3.0"
   - manufacturer: "Huawei"
     model_family: "SmartLogger"
@@ -43,12 +43,12 @@ tested_devices:
     notes: "C&I aggregator gateway, Modbus TCP server"
     min_driver_version: "1.3.0"
 min_host_version: "2.0.0"
-size_bytes: 21096
+size_bytes: 35290
 dkb_id: "huawei_sun2000"
-sha256: "c5b91efa0235a812c3e7eafe1590c9c63fd5ce34f04a5aba841607b3627d92eb"
+sha256: "06c513b3ccfc01779c087904b1dc5e6654b8bec48fc339395a24ce0d83dfab93"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Read the meter power first and the other registers only once it answers, ask a register that missed three times again every five minutes, and leave out any field whose register did not answer instead of sending 0."
+changelog: "Charge, discharge and hold a LUNA2000 at 0 W, restore the ceilings on release, and keep reporting PV and battery when Huawei meter register 37113 does not answer."
