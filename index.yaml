@@ -770,14 +770,14 @@ drivers:
     size_bytes: 15640
     sha256: "0a577462ff2e9a75beb040384516dd2472d8ef7480b216c0fa7fc317f2598f92"
   - name: "solis"
-    version: "2.3.0"
+    version: "2.3.1"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 26210
-    sha256: "3d5036690b75bd288b7bb33f04e841b068184a531d1243c7c0037ee0738d2128"
+    size_bytes: 27437
+    sha256: "71831918d990fe8b4578ada0ce39ae37e1e4e41b762d6ca37974538109fb6837"
   - name: "solis_string"
     version: "1.1.4"
     tier: core

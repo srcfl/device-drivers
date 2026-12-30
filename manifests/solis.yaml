@@ -1,5 +1,5 @@
 name: "solis"
-version: "2.3.0"
+version: "2.3.1"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -52,12 +52,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 26210
+size_bytes: 27437
 dkb_id: "solis"
-sha256: "3d5036690b75bd288b7bb33f04e841b068184a531d1243c7c0037ee0738d2128"
+sha256: "71831918d990fe8b4578ada0ce39ae37e1e4e41b762d6ca37974538109fb6837"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter again after a silent start and leaves out fields whose register did not answer."
+changelog: "Standing down ends a forced charge or discharge and puts the owner's mode back; discharge no longer shows as charging on an S6-EH3P."

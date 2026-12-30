@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### solis 2.3.1: letting go of the battery lets go
+
+Forced charge and discharge sit in a register of their own (43135). When FTW
+stood down, the driver changed only the operating mode (43110), so a battery
+told to discharge could go on after FTW had stopped. It now switches the forced
+order off first, and reports a refused write so that Core tries again.
+
+The driver also wrote self-consumption at every start, over a backup or
+off-grid mode the owner had chosen. It now leaves an inverter FTW does not hold
+alone, and puts the owner's own mode back afterwards.
+
+On an S6-EH3P, which signs its battery power, discharge showed as charging. The
+direction now always comes from 33135. Not yet run on a Solis.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
