@@ -1386,7 +1386,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1397,7 +1397,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1408,7 +1408,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1419,7 +1419,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1430,7 +1430,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1441,7 +1441,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1452,7 +1452,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1463,7 +1463,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1474,7 +1474,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1485,7 +1485,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1496,7 +1496,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1507,7 +1507,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "shelly"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2003,7 +2003,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "tibber"
-            version: "1.1.4"
+            version: "1.1.5"
             ders: [meter]
             control: false
         firmware_versions: ""

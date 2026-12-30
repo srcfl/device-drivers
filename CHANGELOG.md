@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### shelly 1.1.5, tibber 1.1.5: found again without a restart
+
+After a power cut FTW can be up before the Shelly is. The driver looked for the
+device once, at start, and then sent nothing until FTW restarted. It now looks
+on every poll until the device answers.
+
+Tibber's stream can stay open at our end and be dead at the other, for example
+after the router restarted. The driver reconnected only when the stream closed.
+It now opens a new one after 90 s without a reading, and waits longer between
+tries. A message without power is no longer sent as 0 W.
+
+The Tibber driver now states what it measures, so FTW starts its learning of the home
+over with this update and keeps it through later ones.
+
 ### easee_cloud 1.5.5: a stand-down that failed says so
 
 When FTW can no longer steer the charger, the driver pauses it and sets 0 A. If

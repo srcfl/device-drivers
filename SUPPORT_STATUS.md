@@ -146,8 +146,8 @@ Catalog source is not proof that a target can install or run a driver.
 | schrack_ev | 1.1.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sdm630 | 2.0.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sdm630 | 2.0.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| shelly | 1.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| shelly | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| shelly | 1.1.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| shelly | 1.1.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | siemens_pac | 1.0.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | siemens_pac | 1.0.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sigenergy | 1.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -188,8 +188,8 @@ Catalog source is not proof that a target can install or run a driver.
 | tesla_wall_connector | 0.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | teslamate_vehicle | 0.2.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | teslamate_vehicle | 0.2.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| tibber | 1.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| tibber | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| tibber | 1.1.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| tibber | 1.1.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | vag_vehicle | 0.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | vag_vehicle | 0.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | varta | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
