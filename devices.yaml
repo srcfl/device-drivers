@@ -511,7 +511,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius_smart_meter"
-            version: "2.1.4"
+            version: "2.2.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2027,7 +2027,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.4"
+            version: "1.2.0"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
@@ -2038,7 +2038,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.4"
+            version: "1.2.0"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
@@ -2049,7 +2049,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.4"
+            version: "1.2.0"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
