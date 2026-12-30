@@ -122,6 +122,35 @@ local function to_u16(val)
     return val
 end
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
+-- Set when a write failed on the link rather than at the device.
+local link_failed = false
+
+-- FTW returns an error string from a refused write and never raises.
+local function write(addr, val)
+    local err = host.write(addr, val)
+    if err == nil or err == "" then return true end
+    if not device_refused(err) then link_failed = true end
+    host.log("warn", string.format("Solinteg: write %d=%d failed: %s", addr, val, tostring(err)))
+    return false
+end
+
 function driver_init(config)
     host.set_make("Solinteg")
 end
@@ -341,37 +370,53 @@ function driver_poll()
     return interval
 end
 
+-- driver_default_mode is what Core believes: true (or nothing) means stood
+-- down, false keeps control blocked and Core retrying.
+--
+-- A stand-down the inverter refuses is written at most once a minute. It is
+-- false once FTW has commanded the inverter in this run; before that there is
+-- nothing of FTW's to hand back, and it reports held. A stand-down lost on the
+-- link is always false and goes out again on the next call: an FTW that
+-- stopped earlier may have left the inverter forced. Core spaces its calls out.
+local STAND_DOWN_RETRY_MS = 60000
+local commanded = false
+local stand_down_try_ms = nil
+
 function driver_command(action, power_w, cmd)
+    commanded = true
+    stand_down_try_ms = nil
     if action == "init" then
-        host.write(50000, MODE_EMS_BATT)
-        return true
+        return write(50000, MODE_EMS_BATT)
     elseif action == "battery" then
         -- Solinteg 50207: negative=charge, positive=discharge
         -- Our power_w: positive=charge, negative=discharge
         -- Register unit: kW * 100 = W / 10
         local reg_val = to_u16(math.floor(-power_w / 10))
-        host.write(50207, reg_val)
-        host.write(50210, 0)  -- PV priority
-        return true
+        return write(50207, reg_val) and write(50210, 0)  -- PV priority
     elseif action == "curtail" then
         -- Absorb excess PV by force-charging battery
         local charge_reg = to_u16(math.floor(-math.abs(power_w) / 10))
-        host.write(50207, charge_reg)
-        host.write(50210, 0)
-        return true
+        return write(50207, charge_reg) and write(50210, 0)
     elseif action == "curtail_disable" then
         -- Stop forced charging, idle battery
-        host.write(50207, 0)
-        return true
+        return write(50207, 0)
     elseif action == "deinit" then
-        host.write(50000, MODE_GENERAL)
-        return true
+        return write(50000, MODE_GENERAL)
     end
     return false
 end
 
 function driver_default_mode()
-    host.write(50000, MODE_GENERAL)
+    local now = host.millis()
+    if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
+        return not commanded
+    end
+    link_failed = false
+    local held = write(50000, MODE_GENERAL)
+    if link_failed then return false end
+    stand_down_try_ms = now
+    if held then commanded = false end
+    return not commanded
 end
 
 function driver_cleanup()

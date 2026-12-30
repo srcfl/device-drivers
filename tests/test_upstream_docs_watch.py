@@ -9,14 +9,20 @@ network, which is where the once-only guarantee actually lives.
 
 from __future__ import annotations
 
+import http.client
+import io
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import check_upstream_docs  # noqa: E402
 from check_upstream_docs import (  # noqa: E402
     compute_updates,
+    fetch_doc,
     load_state,
     write_state,
 )
@@ -161,3 +167,19 @@ def test_state_file_is_written_with_lf_on_every_platform(tmp_path):
 
 def test_committed_baseline_is_lf():
     assert b"\r" not in (ROOT / "upstream-docs-state.json").read_bytes()
+
+
+# ---- Fetching -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "error", [http.client.IncompleteRead(b"abc", 100), http.client.BadStatusLine("garbage")]
+)
+def test_a_broken_reply_is_a_failed_fetch(monkeypatch, error):
+    class Reply(io.BytesIO):
+        def read(self, *args):
+            raise error
+
+    monkeypatch.setattr(
+        check_upstream_docs.urllib.request, "urlopen", lambda *args, **kwargs: Reply())
+    assert fetch_doc("https://vendor.example/doc.pdf")["ok"] is False

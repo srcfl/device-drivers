@@ -1,5 +1,5 @@
 name: "schrack_ev"
-version: "1.1.1"
+version: "1.1.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -18,7 +18,7 @@ tested_devices:
 min_host_version: "2.0.0"
 size_bytes: 21582
 dkb_id: ""
-sha256: "68bc2cc9e9f69e7ace0856302f3c5d3626db1f61f516078603f5900c63702119"
+sha256: "a00df5672e7e494a85146098387b6c081d01afe0bb3fc5b4d84dd7e81874bcff"
 signature: ""
 
 bytecode_sha256: ""

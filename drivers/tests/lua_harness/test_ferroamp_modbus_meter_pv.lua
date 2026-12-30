@@ -6,7 +6,8 @@
 --   2016       grid frequency, Hz
 --   2032/2036/2040  grid voltage L1..L3, V (each in a 4-register slot)
 --   3100       grid active power, kW (import positive)
---   3112/3116/3120  grid active current L1..L3, A
+--   3112/3116/3120  grid active current L1..L3, A, signed
+--   3136/3140/3144  grid RMS current L1..L3, A, never negative
 --   3064/3068  grid energy exported / imported, kWh
 --   5100       solar power, kW
 --   5064       solar energy produced, kWh
@@ -40,6 +41,7 @@ input[2016] = f32(50.02)
 input[2032] = slots(231, 229, 230)
 input[3100] = f32(1.25)                 -- 1250 W import
 input[3112] = slots(2, 1.5, 2)
+input[3136] = slots(3.5, 2.5, 2.9)      -- with 2 to 3 A of reactive current
 input[3064] = slots(800, 4100)          -- exported, imported kWh
 input[5100] = f32(3.4)                  -- 3400 W
 input[5064] = f32(9100)                 -- kWh
@@ -85,7 +87,11 @@ if scenario == "all_answer" then
     want("meter.hz", meter.hz, 50.02)
     want("meter.l1_v", meter.l1_v, 231)
     want("meter.l3_v", meter.l3_v, 230)
-    want("meter.l2_a", meter.l2_a, 1.5)
+    -- The fuse carries the RMS current; the watts come from the active one.
+    want("meter.l1_a", meter.l1_a, 3.5)
+    want("meter.l2_a", meter.l2_a, 2.5)
+    want("meter.l3_a", meter.l3_a, 2.9)
+    want("meter_l1_a", metric("meter_l1_a"), 3.5)
     want("meter.l1_w", meter.l1_w, 462)
     want("meter.l2_w", meter.l2_w, 343.5)
     want("meter.export_wh", meter.export_wh, 800000)
@@ -109,20 +115,41 @@ elseif scenario == "voltage_fails" then
     fail_reads(2032)
     local meter = poll()
     want("meter.w", meter.w, 1250)
-    want("meter.l1_a", meter.l1_a, 2)
+    want("meter.l1_a", meter.l1_a, 3.5)
     for _, key in ipairs({ "l1_v", "l2_v", "l3_v", "l1_w", "l2_w", "l3_w" }) do
         absent("meter." .. key, meter[key])
         absent("meter_" .. key, metric("meter_" .. key))
     end
 
-elseif scenario == "current_fails" then
+elseif scenario == "active_current_fails" then
+    -- The watts need the active current; the RMS current stands on its own.
     fail_reads(3112)
     local meter = poll()
     want("meter.l2_v", meter.l2_v, 229)
-    for _, key in ipairs({ "l1_a", "l2_a", "l3_a", "l1_w", "l2_w", "l3_w" }) do
+    want("meter.l1_a", meter.l1_a, 3.5)
+    for _, key in ipairs({ "l1_w", "l2_w", "l3_w" }) do
         absent("meter." .. key, meter[key])
         absent("meter_" .. key, metric("meter_" .. key))
     end
+
+elseif scenario == "rms_current_fails" then
+    -- The active current never stands in: it is lower than what the fuse carries.
+    fail_reads(3136)
+    local meter = poll()
+    want("meter.l1_w", meter.l1_w, 462)
+    for _, key in ipairs({ "l1_a", "l2_a", "l3_a" }) do
+        absent("meter." .. key, meter[key])
+        absent("meter_" .. key, metric("meter_" .. key))
+    end
+
+elseif scenario == "export" then
+    -- The RMS current has no sign; the phase's watts carry the direction.
+    input[3100] = f32(-1.25)
+    input[3112] = slots(-2, -1.5, -2)
+    local meter = poll()
+    want("meter.w", meter.w, -1250)
+    want("meter.l1_w", meter.l1_w, -462)
+    want("meter.l1_a", meter.l1_a, 3.5)
 
 elseif scenario == "frequency_and_energy_fail" then
     fail_reads(2016, 3064)
@@ -155,10 +182,10 @@ elseif scenario == "short_reply" then
     if meter then error(scenario .. ": emitted a meter reading with w = " .. tostring(meter.w)) end
     if pv then error(scenario .. ": emitted a PV reading with w = " .. tostring(pv.w)) end
     absent("meter_l3_v", metric("meter_l3_v"))
-    want("meter_l1_a", metric("meter_l1_a"), 2)
+    want("meter_l1_a", metric("meter_l1_a"), 3.5)
 
 elseif scenario == "nothing_answers" then
-    fail_reads(2016, 2032, 3100, 3112, 3064, 5100, 5064, 6100, 6016, 6064)
+    fail_reads(2016, 2032, 3100, 3112, 3136, 3064, 5100, 5064, 6100, 6016, 6064)
     local meter, pv = poll()
     if meter then error(scenario .. ": emitted a meter reading") end
     if pv then error(scenario .. ": emitted a PV reading") end

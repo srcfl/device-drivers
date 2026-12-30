@@ -124,6 +124,72 @@ def test_an_outage_does_not_drop_registers(err: str) -> None:
         f"13000, which signs it, was dropped during the outage")
 
 
+def test_a_dropped_flow_status_read_sends_no_battery_power() -> None:
+    """Battery power is unsigned; 13000 gives the direction. Without it the
+    driver cannot tell a 900 W discharge from a 900 W charge. Core refuses a
+    battery reading without power, so the poll sends none."""
+    out = run_lua('''
+host._modbus_read_fail_addresses[13000] = "modbus transport failure: i/o timeout"
+host._emitted = {}
+driver_poll()
+local emits = host._emitted.battery or {}
+print("BATTERY_W " .. (emits[1] and tostring(emits[1].w) or "none"))
+host._modbus_read_fail_addresses[13000] = nil
+driver_poll()
+emits = host._emitted.battery
+print("AFTER_W " .. tostring(emits[#emits].w))
+''')
+    assert out["BATTERY_W"] == "none", (
+        f"the battery discharges at 900 W but reads {out['BATTERY_W']} on a "
+        f"poll where 13000 did not answer")
+    assert out["AFTER_W"] == "-900", out
+
+
+@pytest.mark.parametrize("missing", [
+    pytest.param([13000], id="battery-direction"),
+    pytest.param([13019], id="battery-power"),
+    pytest.param([5016, 5010], id="pv-power"),
+    pytest.param([5600], id="grid-power"),
+])
+def test_feed_in_curtail_waits_for_every_reading_it_needs(missing: list[int]) -> None:
+    """The feed-in limit is the PV allowance less what the house and the
+    battery take. With a term missing the driver does not know what they take,
+    so it refuses rather than subtract last poll's figure or count 0 W."""
+    fail = "\n".join(
+        f'host._modbus_read_fail_addresses[{a}] = "modbus transport failure: i/o timeout"'
+        for a in missing)
+    clear = "\n".join(f"host._modbus_read_fail_addresses[{a}] = nil" for a in missing)
+    out = run_lua('''
+host._modbus_registers.holding[13086] = {0xAA}
+host._modbus_registers.holding[13073] = {10000}
+host._modbus_registers.input[5016] = {1000, 0}
+dofile("''' + str(DRIVER) + '''")  -- a fresh start, no poll yet
+driver_init({_supports_pv_curtail = true, pv_curtail_method = "feed_in", feed_in_release_w = 10000})
+local function limit()
+    local reg = host._modbus_registers.holding[13073]
+    return type(reg) == "table" and reg[1] or reg
+end
+print("EARLY " .. tostring(driver_command("curtail", 8000, {})) .. " " .. limit())
+driver_poll()
+print("KNOWN " .. tostring(driver_command("curtail", 8000, {})) .. " " .. limit())
+
+host._modbus_registers.input[5016] = {5500, 0}
+''' + fail + '''
+driver_poll()
+print("UNKNOWN " .. tostring(driver_command("curtail", 8000, {})) .. " " .. limit())
+print("RELEASE " .. tostring(driver_command("curtail_disable", 0, {})) .. " " .. limit())
+
+''' + clear + '''
+driver_poll()
+print("AGAIN " .. tostring(driver_command("curtail", 8000, {})) .. " " .. limit())
+''')
+    assert out["EARLY"] == "false 10000", out   # nothing read yet
+    assert out["KNOWN"] == "true 4600", out     # load 1500 + 900 + 1000
+    assert out["UNKNOWN"] == "false 4600", out  # nothing written
+    assert out["RELEASE"] == "true 10000", out  # letting go needs no reading
+    assert out["AGAIN"] == "true 100", out      # load 1500 + 900 + 5500
+
+
 def test_an_outage_does_not_drop_the_running_state() -> None:
     """12999 is read on full polls only, so check it across five."""
     out = run_lua(offline(LINK_ERRORS[0], polls=20, defaults=0) + '''

@@ -1,5 +1,5 @@
 name: "wallbox"
-version: "1.1.1"
+version: "1.1.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -17,7 +17,7 @@ tested_devices:
 min_host_version: "2.0.0"
 size_bytes: 6181
 dkb_id: ""
-sha256: "fd75096230b67c53fcaafe2b02b7e9025830424fb637fdee48e45b991f1df7f6"
+sha256: "83aec67cf46175fcce32aba1209043b1d6aa0e8b0926998fd56cdf4ea3e5ed94"
 signature: ""
 
 bytecode_sha256: ""

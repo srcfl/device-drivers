@@ -2,6 +2,7 @@
 /.venv/
 /site/
 /lua55
+/lua55-64
 /luac55
 /.pytest_cache/
 /**/__pycache__/

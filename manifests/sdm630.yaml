@@ -1,5 +1,5 @@
 name: "sdm630"
-version: "2.0.2"
+version: "2.0.3"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,12 @@ tested_devices:
     notes: ""
     min_driver_version: "1.1.1"
 min_host_version: "2.0.0"
-size_bytes: 5024
+size_bytes: 5459
 dkb_id: "sdm630"
-sha256: "d879dd48e0ab6bf42547745659798473267e52bdaa84c93b94b5a6dc9969ac4c"
+sha256: "5d4e66fa3decc5cf8f2c9f765ad289a2d8112c99b3e09875c48b31bd87a2ec84"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reserve the first package version built from public source provenance."
+changelog: "Leaves out a float that holds no value instead of sending 0, and sends no meter reading without total power."

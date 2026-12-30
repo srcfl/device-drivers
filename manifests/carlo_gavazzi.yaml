@@ -1,5 +1,5 @@
 name: "carlo_gavazzi"
-version: "1.0.6"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -13,14 +13,31 @@ tested_devices:
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://github.com/volkszaehler/mbmd/files/10538388/EM330_EM340_ET330_ET340_CP.pdf"
+    title: "Carlo Gavazzi EM/ET300 series communication protocol"
+    kind: register_map
+    url_stability: stable
+  - url: "https://www.enika.eu/data/files/produkty/energy%20m/CP/em24%20ethernet%20cp.pdf"
+    title: "Carlo Gavazzi EM24 Ethernet communication protocol"
+    kind: register_map
+    url_stability: unknown
+  - url: "https://www.ccontrols.com/support/dp/CarloGavazziEM24.pdf"
+    title: "Carlo Gavazzi EM24-DIN RS-485 communication protocol"
+    kind: register_map
+    url_stability: unknown
+  - url: "https://www.enika.cz/data/files/EM500_CPP_V1_9_30102024.pdf"
+    title: "Carlo Gavazzi EM530/EM540 communication protocol 1.9"
+    kind: register_map
+    url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 6643
+size_bytes: 8859
 dkb_id: ""
-sha256: "2499cb21fcf4fabaa27b0add822a826f34d7cf8e05e8d8ef931ce49e182a39f1"
+sha256: "8f595bc59b6acebb934f63fa70d493bdf5aa1dbf3f8d64442730ef6fb860c108"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Reads voltage, current, power, frequency and energy from the right registers, as the whole numbers the meter sends. It asks the meter which model it is and sends nothing from one it does not know. The meter must be in its bidirectional mode to show export. FTW starts learning the home over once. Not yet run on a meter."

@@ -1,35 +1,73 @@
--- Carlo Gavazzi EM24/EM340 Three-Phase Meter Driver
+-- Carlo Gavazzi EM24, EM300/ET300 and EM530 Three-Phase Meter Driver
 -- Emits: Meter only
 -- Register type: HOLDING (FC 0x03)
--- All values are F32 Big-Endian
+-- INT32, low word first. Addresses are the ones sent on the wire, which Carlo
+-- Gavazzi calls the physical address: the first register is 0.
 -- Default port 502, unit ID 1
+--
+-- Sign: positive power is import, as in FTW ("negative values correspond to
+-- exported active power"). In the easy connection mode (A, and the PFA
+-- models) the meter always reports P > 0, so export reads as import. A home
+-- that exports needs the bidirectional mode, set on the meter.
 
 PROTOCOL = "modbus"
 
--- IEEE-754 float32 from two big-endian registers. Kept in Lua so the driver
--- does not depend on a host helper: this is arithmetic, not I/O.
-local function decode_f32_be(hi, lo)
-    -- Work on the 16-bit halves. Combining them first overflows a 32-bit
-    -- integer build, where 0x80000000 is negative and every value then
-    -- decodes with a flipped sign.
-    local sign = 1
-    if hi >= 0x8000 then sign = -1; hi = hi - 0x8000 end
-    local exponent = math.floor(hi / 128)
-    local mantissa = (hi % 128) * 65536 + lo
-    if exponent == 0 then
-        if mantissa == 0 then return 0 end
-        return sign * mantissa * 2^-149
-    end
-    -- Infinity and NaN would poison every downstream sum; report nothing.
-    if exponent == 0xFF then return nil end
-    return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
+DRIVER = {
+    host_api_min = 1,
+    host_api_max = 1,
+    id = "carlo_gavazzi",
+    name = "Carlo Gavazzi EM24/EM300/EM530 meter",
+    manufacturer = "Carlo Gavazzi",
+    version = "1.1.0",
+    protocols = { "modbus" },
+    measurement_version = 1,
+    capabilities = { "meter" },
+    read_only = true,
+    description = "Carlo Gavazzi EM24, EM340, EM300/ET300 and EM530 three-phase meters via Modbus. Read-only. A home that exports power must have the meter in its bidirectional mode: in easy connection mode the meter counts export as import.",
+    verification_status = "experimental",
+    verification_notes = "Written from Carlo Gavazzi's communication protocols; not yet run on a meter.",
+    connection_defaults = {
+        port = 502,
+        unit_id = 1,
+    },
+}
+
+-- INT32, low word first, times the source's scale. A high word of 0x7FFF is the
+-- meter's "EEE", past its range.
+local function i32(regs, index, scale)
+    if regs[index + 1] == 0x7FFF then return nil end
+    return host.decode_i32_le(regs[index], regs[index + 1]) * scale
 end
 
--- kWh to Wh; nil stays nil.
-local function kwh_to_wh(kwh)
-    if kwh == nil then return nil end
-    return kwh * 1000
+-- Voltage, current and power sit in the same place on every model here.
+-- Frequency and energy do not: the RS-485 EM24 has a map of its own.
+local MAPS = {
+    em24_rs485 = { hz = 0x37, import = 0x3E, export = 0x5C },
+    others     = { hz = 0x33, import = 0x34, export = 0x4E },
+}
+
+-- By Carlo Gavazzi's identification code. Codes 71-73, 1956 and 2096 are not in
+-- its documents but in Victron's dbus-cgwacs, which reads the same registers.
+-- Other codes are left alone: the single-phase meters have another map, and
+-- code 340 is an engineering sample with the words the other way round.
+local function map_for(code)
+    if (code >= 45 and code <= 48) or (code >= 71 and code <= 73) then
+        return MAPS.em24_rs485
+    end
+    if code == 331 or code == 332 or code == 335 or code == 336    -- EM/ET330
+        or code == 341 or code == 345                              -- EM/ET340
+        or (code >= 1648 and code <= 1653)                         -- EM24 Ethernet
+        or (code >= 1744 and code <= 1750)                         -- EM530
+        or code == 1856 or code == 1956 or code == 2096
+        or (code >= 1760 and code <= 1766) then                    -- EM540
+        return MAPS.others
+    end
+    return nil
 end
+
+-- The map of this meter, once it has said which it is.
+local map
+local unknown_logged = false
 
 -- The host counts every failed modbus_read against the poll whether or not
 -- Lua caught it, and a driver that keeps failing one read while it reports is
@@ -107,60 +145,61 @@ function driver_init(config)
 end
 
 local function poll_once()
-    -- Per-phase voltage: 0-1, 2-3, 4-5 (F32, V)
-    local v_regs = probe_read(0, 6, "holding")
+    -- Identification code: 0x0B (U16). The meter wants it read alone. Until it
+    -- has answered, nothing is reported.
+    if not map then
+        local id_regs = probe_read(0x0B, 1, "holding")
+        if not id_regs then return 5000 end
+        map = map_for(id_regs[1])
+        if not map then
+            if not unknown_logged then
+                unknown_logged = true
+                host.log("warn", string.format("Carlo Gavazzi: identification " ..
+                    "code %d is not a meter this driver reads; nothing is " ..
+                    "reported", id_regs[1]))
+            end
+            return 60000
+        end
+    end
+
+    -- Per-phase voltage: 0x00, 0x02, 0x04 (INT32, 0.1 V)
+    local v_regs = probe_read(0x00, 6, "holding")
     local l1_v, l2_v, l3_v
     if v_regs then
-        l1_v = decode_f32_be(v_regs[1], v_regs[2])
-        l2_v = decode_f32_be(v_regs[3], v_regs[4])
-        l3_v = decode_f32_be(v_regs[5], v_regs[6])
+        l1_v, l2_v, l3_v = i32(v_regs, 1, 0.1), i32(v_regs, 3, 0.1), i32(v_regs, 5, 0.1)
     end
 
-    -- Per-phase current: 6-7, 8-9, 10-11 (F32, A)
-    local a_regs = probe_read(6, 6, "holding")
+    -- Per-phase current: 0x0C, 0x0E, 0x10 (INT32, 0.001 A)
+    local a_regs = probe_read(0x0C, 6, "holding")
     local l1_a, l2_a, l3_a
     if a_regs then
-        l1_a = decode_f32_be(a_regs[1], a_regs[2])
-        l2_a = decode_f32_be(a_regs[3], a_regs[4])
-        l3_a = decode_f32_be(a_regs[5], a_regs[6])
+        l1_a, l2_a, l3_a = i32(a_regs, 1, 0.001), i32(a_regs, 3, 0.001), i32(a_regs, 5, 0.001)
     end
 
-    -- Per-phase power: 12-13, 14-15, 16-17 (F32, W)
-    local w_regs = probe_read(12, 6, "holding")
+    -- Per-phase power: 0x12, 0x14, 0x16 (INT32, 0.1 W)
+    local w_regs = probe_read(0x12, 6, "holding")
     local l1_w, l2_w, l3_w
     if w_regs then
-        l1_w = decode_f32_be(w_regs[1], w_regs[2])
-        l2_w = decode_f32_be(w_regs[3], w_regs[4])
-        l3_w = decode_f32_be(w_regs[5], w_regs[6])
+        l1_w, l2_w, l3_w = i32(w_regs, 1, 0.1), i32(w_regs, 3, 0.1), i32(w_regs, 5, 0.1)
     end
 
-    -- Total power: 40-41 (F32, W)
-    local tw_regs = probe_read(40, 2, "holding")
+    -- Total power: 0x28 (INT32, 0.1 W)
+    local tw_regs = probe_read(0x28, 2, "holding")
     local total_w
-    if tw_regs then
-        total_w = decode_f32_be(tw_regs[1], tw_regs[2])
-    end
+    if tw_regs then total_w = i32(tw_regs, 1, 0.1) end
 
-    -- Frequency: 46-47 (F32, Hz)
-    local hz_regs = probe_read(46, 2, "holding")
+    -- Frequency (INT16, 0.1 Hz) and total energy (INT32, 0.1 kWh -> Wh)
+    local hz_regs = probe_read(map.hz, 1, "holding")
     local hz
-    if hz_regs then
-        hz = decode_f32_be(hz_regs[1], hz_regs[2])
-    end
+    if hz_regs then hz = hz_regs[1] * 0.1 end
 
-    -- Import energy: 52-53 (F32, kWh -> Wh)
-    local imp_regs = probe_read(52, 2, "holding")
+    local imp_regs = probe_read(map.import, 2, "holding")
     local import_wh
-    if imp_regs then
-        import_wh = kwh_to_wh(decode_f32_be(imp_regs[1], imp_regs[2]))
-    end
+    if imp_regs then import_wh = i32(imp_regs, 1, 100.0) end
 
-    -- Export energy: 78-79 (F32, kWh -> Wh)
-    local exp_regs = probe_read(78, 2, "holding")
+    local exp_regs = probe_read(map.export, 2, "holding")
     local export_wh
-    if exp_regs then
-        export_wh = kwh_to_wh(decode_f32_be(exp_regs[1], exp_regs[2]))
-    end
+    if exp_regs then export_wh = i32(exp_regs, 1, 100.0) end
 
     -- Total power is the meter's defining reading: without it, say nothing.
     if total_w ~= nil then
@@ -193,4 +232,5 @@ end
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    map, unknown_logged = nil, false
 end

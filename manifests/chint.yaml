@@ -1,5 +1,5 @@
 name: "chint"
-version: "1.0.6"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -13,14 +13,23 @@ tested_devices:
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://www.chintglobal.com/content/dam/chint/global/product-center/instruments-meters/electricity-meter/din-rail-meter/dtsu666/manual/DTSU666%20DSSU666%20User%20Manual.pdf"
+    title: "Chint DTSU666/DSSU666 user manual, register table 11"
+    kind: register_map
+    url_stability: unknown
+  - url: "https://www.deyeinverter.com/deyeinverter/2023/10/13/chint-singlephasemeterddsu666-instructions.pdf"
+    title: "Chint DDSU666 instructions"
+    kind: register_map
+    url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 6283
+size_bytes: 9839
 dkb_id: ""
-sha256: "c625bc8fc924285f4fc2130c162fd67476748d0cef02ab4938e2111f15628c72"
+sha256: "280522b29bf4e22319a76e852026f0576d7d9c954d3656715bef9dab1badf5ac"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Reads the DDSU666 and the DTSU666 by their own register maps, tells them apart by itself, sends power in watts and uses the transformer ratios set on a DTSU666. FTW starts learning the home over once. Not yet run on a meter."

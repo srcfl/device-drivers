@@ -27,7 +27,7 @@ def main():
 
     yaml_files = sorted(manifests_dir.glob("*.yaml"))
     if not yaml_files:
-        print("No YAML manifest files found. Run migrate_manifests.py first.")
+        print("No YAML manifest files found.")
         return
 
     entries = []

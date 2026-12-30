@@ -36,15 +36,10 @@ jobs:
           set -euo pipefail
           published="${RUNNER_TEMP}/ftw-driver-published"
           mkdir -p "${published}"
-          if ! gh release view drivers-beta --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            echo "drivers-beta has never been published; no versions to collide with."
-            exit 0
-          fi
           gh release download drivers-beta --repo "${GITHUB_REPOSITORY}" \
             --pattern manifest.json --dir "${published}" --clobber
           echo "FTW_DRIVER_PUBLISHED_MANIFEST=${published}/manifest.json" >> "${GITHUB_ENV}"
       - name: Would the signed channel publish this tree?
-        if: env.FTW_DRIVER_PUBLISHED_MANIFEST != ''
         run: >-
           uv run --no-sync python tools/ftw_repository.py check-versions
           --previous-manifest "${FTW_DRIVER_PUBLISHED_MANIFEST}"

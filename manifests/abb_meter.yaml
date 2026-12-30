@@ -1,5 +1,5 @@
 name: "abb_meter"
-version: "1.0.7"
+version: "1.0.8"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,12 +15,17 @@ tested_devices:
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 5898
+size_bytes: 6606
 dkb_id: ""
-sha256: "69380666c184ab133f1ef0648269648ce16c8fe79517d825430908cac9191ff0"
+sha256: "3087659cc8af85bcd6c08ae9c405385c3596f66488b0f1fca7dc37b9ce6a475f"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Read all four registers of each energy counter; the high two alone sent every counter as 0 Wh. Leave out what the meter marks as missing."
+upstream_docs:
+  - url: "https://library.e.abb.com/public/6d7783fdb45ace75c1257c3f00474022/B23_B24_User_Manual.pdf.pdf"
+    title: "ABB B23/B24 User Manual, 2CMC485003M0201 rev. A"
+    kind: register_map
+    url_stability: stable

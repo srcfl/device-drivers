@@ -1,5 +1,5 @@
 name: "50-125k-svk-slew"
-version: "0.2.1"
+version: "0.2.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,9 +15,9 @@ tested_devices:
     notes: "Solis 10 kW / 50 kWh BESS test site — FFR + FCR-D validated under Blixt L1."
     min_driver_version: "0.1.11"
 min_host_version: "2.0.0"
-size_bytes: 40375
+size_bytes: 40898
 dkb_id: "50-125k-svk-slew"
-sha256: "1b3410c8b4cec63ba71a70057107ad3d34bad82d7017020e0093c80b9f5131c4"
+sha256: "b256d98105f1fc5aa3acda702737af775c94393977f868fdb0ec5fc97a8ed5ab"
 signature: ""
 
 bytecode_sha256: ""

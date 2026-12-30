@@ -1,5 +1,5 @@
 name: "deye-svk"
-version: "0.2.5"
+version: "0.2.6"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -15,9 +15,9 @@ tested_devices:
     notes: "Lean SvK sibling of deye; validated on Deye SvK bench under Blixt L1."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 23388
+size_bytes: 24660
 dkb_id: "deye-svk"
-sha256: "3943871efea37ea27c2c10460edd983ae9677ed7397b2fa501d9548d668fd3ce"
+sha256: "15d62fa831e091a425d9f2fcfda03543fc9ee47e687b434bd5a4e32597c442f4"
 signature: ""
 
 bytecode_sha256: ""

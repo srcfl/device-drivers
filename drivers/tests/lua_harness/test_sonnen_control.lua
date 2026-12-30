@@ -20,7 +20,7 @@ local LOAD_W = 1255
 local function new_unit(mode)
     unit = { mode = mode, setpoint = 0, token = "token", rated = "9900",
              refuse_put = nil, refuse_post = nil, unauthorized = false,
-             omit_mode = false }
+             omit_mode = false, omit_soc = false }
     writes = {}
 end
 
@@ -39,8 +39,9 @@ local function install_fake_unit(with_put)
             -- modes: it follows the house load. Sonnen sign.
             local pac, sp = LOAD_W, LOAD_W
             if unit.mode == "1" then pac, sp = unit.setpoint, unit.setpoint end
+            local soc = unit.omit_soc and "" or ',"RSOC":45,"USOC":40'
             return '{"FullChargeCapacity":18700,"Pac_total_W":' .. pac ..
-                ',"RSOC":45,"USOC":40,"SetPoint_W":' .. sp ..
+                soc .. ',"SetPoint_W":' .. sp ..
                 ',"Timestamp":"2026-11-13 20:03:26","UTC_Offset":1}'
         end
         return nil, "HTTP 404"
@@ -109,6 +110,21 @@ if b.control_power_observed_at ~= "2026-11-13T20:03:26+01:00" then
     fail("observed_at = " .. tostring(b.control_power_observed_at))
 end
 if b.control_power_available ~= true then fail("control power must be available") end
+if b.soc ~= 0.4 then fail("SoC must follow USOC, got " .. tostring(b.soc)) end
+
+-- ---- Neither USOC nor RSOC answered ----------------------------------------
+-- The SoC is unknown, not 0 %, which the planner would take for an empty
+-- battery.
+
+boot("2")
+unit.omit_soc = true
+b = poll()
+if b == nil or b.w ~= -LOAD_W then fail("the battery reading must go out without a SoC") end
+if b.soc ~= nil then fail("a missing SoC was sent as " .. tostring(b.soc)) end
+if host._metrics.battery_usoc or host._metrics.battery_rsoc then fail("a missing SoC was sent as a metric") end
+
+boot("2")
+poll()
 
 -- ---- Charge: manual mode, then the setpoint -------------------------------
 
@@ -328,13 +344,41 @@ if unit.mode ~= "1" or unit.setpoint ~= -2000 then fail("unit changed without ht
 
 -- ---- Refused writes stop the unprompted path ------------------------------
 
+-- The unit still holds the setpoint this session posted, so default mode says
+-- false until a hand-back holds, and tries it again at most once a minute.
+
+boot("2")
+driver_command("battery", 1000, {})
+unit.refuse_put = "HTTP 401"
+unit.refuse_post = '{"error":"refused"}'
+if driver_default_mode() ~= false then fail("a refused hand-back of our own setpoint reported held") end
+writes = {}
+for _ = 1, 5 do
+    if driver_default_mode() ~= false then fail("default mode reported held while the unit holds our setpoint") end
+end
+if #writes ~= 0 then fail("default mode kept writing after a refusal: " .. #writes) end
+advance(61000)
+if driver_default_mode() ~= false or #writes == 0 then fail("default mode did not retry after a minute") end
+unit.refuse_put, unit.refuse_post = nil, nil
+advance(61000)
+if driver_default_mode() ~= true or unit.mode ~= "2" or unit.setpoint ~= 0 then
+    fail("the hand-back did not hold once the unit took writes again")
+end
+
+-- A manual setpoint a stopped FTW left, which this run never took: a refused
+-- hand-back reports held and is tried again at most once a minute.
+boot("2")
+unit.mode, unit.setpoint = "1", -2000
+unit.refuse_put = "HTTP 401"
+if driver_default_mode() ~= true then fail("a refused hand-back of someone else's setpoint reported false") end
+writes = {}
+for _ = 1, 5 do driver_default_mode() end
+if #writes ~= 0 then fail("default mode kept writing after a refusal: " .. #writes) end
+
 boot("2")
 driver_command("battery", 1000, {})
 unit.refuse_put = "HTTP 401"
 for _ = 1, 3 do driver_default_mode() end
-writes = {}
-for _ = 1, 5 do driver_default_mode() end
-if #writes ~= 0 then fail("default mode kept writing after refusals: " .. #writes) end
 
 -- The unit takes writes again and FTW sends a new setpoint. The lease must
 -- cover it: three old refusals do not leave a new setpoint standing.

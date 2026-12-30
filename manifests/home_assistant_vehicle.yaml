@@ -1,5 +1,5 @@
 name: "home_assistant_vehicle"
-version: "0.1.1"
+version: "0.1.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -18,7 +18,7 @@ tested_devices:
 min_host_version: "2.0.0"
 size_bytes: 13488
 dkb_id: "home_assistant_vehicle"
-sha256: "5916c510d6d646a34516d7a887dab4518ba7587be160e16c788a6081e0334eab"
+sha256: "cd6ae56ed1605709857cbf07b7f560a7481f1606200689c1cbfcd585059bfed3"
 signature: ""
 
 bytecode_sha256: ""

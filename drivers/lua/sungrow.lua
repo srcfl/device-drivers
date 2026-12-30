@@ -9,7 +9,7 @@ DRIVER = {
   id           = "sungrow",
   name         = "Sungrow SH Hybrid Inverter",
   manufacturer = "Sungrow",
-  version      = "1.7.3",
+  version      = "1.7.4",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery", "pv-curtail" },
   description  = "Sungrow SH-series hybrid inverters with LFP battery, via Modbus TCP.",
@@ -70,7 +70,7 @@ local pv_curtail_control_enabled = false
 local pv_curtail_active = false
 local pv_curtail_method = "active_power"
 local feed_in_release_w = 0
-local latest_non_export_w = 0
+local latest_non_export_w = nil  -- nil until one poll has read every term
 
 local function first_write_error(a, b, c)
     if a ~= nil and a ~= "" then return tostring(a) end
@@ -846,8 +846,11 @@ local function read_and_emit()
         bat_soc = bat_regs[4] * 0.1 / 100  -- 0-1 fraction
 
         -- Apply sign: Sungrow reports power as unsigned, direction from the
-        -- status register. EMS convention: positive = charging.
-        if is_discharging then
+        -- status register. EMS convention: positive = charging. Without the
+        -- status the direction is unknown, so the power is left out.
+        if power_flow_status == nil then
+            bat_w = nil
+        elseif is_discharging then
             bat_w = -bat_w
         end
     end
@@ -919,7 +922,8 @@ local function read_and_emit()
         battery.available_discharge_W = limit_watts(slow.discharge_limit_a, bat_v)
         battery.device_state = slow.device_state
 
-        host.emit("battery", battery)
+        -- Core refuses a battery reading without power.
+        if bat_w then host.emit("battery", battery) end
         if full then
             host.emit_metric("battery_dc_v", bat_v)
             host.emit_metric("battery_dc_a", bat_a)
@@ -1041,8 +1045,16 @@ local function read_and_emit()
     -- preventing paid/negative-price export. A manual cap below live local
     -- absorption cannot force DC PV lower on this firmware; it safely floors
     -- the export allowance at zero instead.
-    local load_w = meter_w - bat_w + pv_w
-    latest_non_export_w = math.max(0, load_w + math.max(0, bat_w))
+    -- Unknown while any term is, the battery's direction included. A reading
+    -- that did not answer is not 0 W, and last poll's figure is out of date:
+    -- both could let more out than the allowance.
+    latest_non_export_w = nil
+    local no_battery = not battery_confirmed and (not hybrid_block_worth_reading()
+        or (miss_counts[13019] or 0) >= MISSES_BEFORE_SKIP)
+    if mw_regs and pv_known and bat_w and (bat_regs or no_battery) then
+        local load_w = meter_w - bat_w + pv_w
+        latest_non_export_w = math.max(0, load_w + math.max(0, bat_w))
+    end
 
     return POLL_MS
 end
@@ -1411,6 +1423,10 @@ end
 function set_feed_in_curtail_limit(watts)
     if feed_in_release_w <= 0 then
         host.log("warn", "Sungrow: feed-in curtail refused — config.feed_in_release_w is required")
+        return false
+    end
+    if latest_non_export_w == nil then
+        host.log("warn", "Sungrow: feed-in curtail refused — the last poll lacks grid, PV or battery power")
         return false
     end
 

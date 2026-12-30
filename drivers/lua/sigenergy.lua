@@ -100,11 +100,43 @@ local function plausible_power_w(v)
     return v
 end
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
+-- Set when a write failed on the link rather than at the device.
+local link_failed = false
+
+-- FTW returns an error string from a refused write and never raises.
+local function landed(err, addr, val)
+    if err == nil or err == "" then return true end
+    if not device_refused(err) then link_failed = true end
+    host.log("warn", string.format("Sigenergy: write %d=%s failed: %s", addr, tostring(val), tostring(err)))
+    return false
+end
+
+local function write(addr, val)
+    return landed(host.write(addr, val), addr, val)
+end
+
 local function write_u32(addr, val)
     val = math.floor(math.abs(val))
     local hi = math.floor(val / 65536)
     local lo = val % 65536
-    host.write_registers(addr, {hi, lo})
+    return landed(host.write_registers(addr, {hi, lo}), addr, val)
 end
 
 function driver_init(config)
@@ -252,43 +284,58 @@ function driver_poll()
     return interval
 end
 
+-- driver_default_mode is what Core believes: true (or nothing) means stood
+-- down, false keeps control blocked and Core retrying.
+--
+-- A stand-down the inverter refuses is written at most once a minute. It is
+-- false once FTW has commanded the inverter in this run; before that there is
+-- nothing of FTW's to hand back, and it reports held. A stand-down lost on the
+-- link is always false and goes out again on the next call: an FTW that
+-- stopped earlier may have left the inverter forced. Core spaces its calls out.
+local STAND_DOWN_RETRY_MS = 60000
+local commanded = false
+local stand_down_try_ms = nil
+
 function driver_command(action, power_w, cmd)
+    commanded = true
+    stand_down_try_ms = nil
     if action == "init" then
         -- Enable Remote EMS
-        host.write(40029, 1)
-        return true
+        return write(40029, 1)
     elseif action == "battery" then
         if power_w > 0 then
             -- Command charging (PV first)
-            host.write(40031, 4)
-            write_u32(40032, power_w)
+            return write(40031, 4) and write_u32(40032, power_w)
         elseif power_w < 0 then
             -- Command discharging (ESS first)
-            host.write(40031, 6)
-            write_u32(40034, math.abs(power_w))
-        else
-            -- Max self-consumption
-            host.write(40031, 2)
+            return write(40031, 6) and write_u32(40034, math.abs(power_w))
         end
-        return true
+        -- Max self-consumption
+        return write(40031, 2)
     elseif action == "curtail" then
         -- Limit PV output
-        write_u32(40036, math.abs(power_w))
-        return true
+        return write_u32(40036, math.abs(power_w))
     elseif action == "curtail_disable" then
         -- Remove PV limit (set to max)
-        write_u32(40036, 4294967294)
-        return true
+        return write_u32(40036, 4294967294)
     elseif action == "deinit" then
         -- Disable Remote EMS, return to local control
-        host.write(40029, 0)
-        return true
+        return write(40029, 0)
     end
     return false
 end
 
 function driver_default_mode()
-    host.write(40029, 0)
+    local now = host.millis()
+    if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
+        return not commanded
+    end
+    link_failed = false
+    local held = write(40029, 0)
+    if link_failed then return false end
+    stand_down_try_ms = now
+    if held then commanded = false end
+    return not commanded
 end
 
 function driver_cleanup()

@@ -1,35 +1,40 @@
--- Circutor CEM-C/CVM Three-Phase Meter Driver
+-- Circutor CVM-C10 Three-Phase Meter Driver
 -- Emits: Meter only
--- Register type: HOLDING (FC 0x03)
--- All values are F32 Big-Endian
--- Default port 502
+-- Register type: INPUT (FC 0x04), the one the manual gives for every register
+-- used here
+-- 32-bit integers, high word first. The manual's own frame reads voltage L1
+-- from 0000, so its hexadecimal addresses are the ones sent on the wire.
+-- Default port 502, unit ID 1
+--
+-- Sign: the manual gives P > 0 as consumption and P < 0 as generation, which is
+-- FTW's sign, but not in so many words for the power register. The driver
+-- therefore checks the sign against the meter's own consumed/generated flag
+-- and reports nothing when the two disagree.
+--
+-- The CEM meters have another map and their manuals do not say how power is
+-- signed. The CVM-MINI and CVM-E3-MINI have another map too. None is read.
 
 PROTOCOL = "modbus"
 
--- IEEE-754 float32 from two big-endian registers. Kept in Lua so the driver
--- does not depend on a host helper: this is arithmetic, not I/O.
-local function decode_f32_be(hi, lo)
-    -- Work on the 16-bit halves. Combining them first overflows a 32-bit
-    -- integer build, where 0x80000000 is negative and every value then
-    -- decodes with a flipped sign.
-    local sign = 1
-    if hi >= 0x8000 then sign = -1; hi = hi - 0x8000 end
-    local exponent = math.floor(hi / 128)
-    local mantissa = (hi % 128) * 65536 + lo
-    if exponent == 0 then
-        if mantissa == 0 then return 0 end
-        return sign * mantissa * 2^-149
-    end
-    -- Infinity and NaN would poison every downstream sum; report nothing.
-    if exponent == 0xFF then return nil end
-    return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
-end
-
--- kWh to Wh; nil stays nil.
-local function kwh_to_wh(kwh)
-    if kwh == nil then return nil end
-    return kwh * 1000
-end
+DRIVER = {
+    host_api_min = 1,
+    host_api_max = 1,
+    id = "circutor",
+    name = "Circutor CVM-C10 meter",
+    manufacturer = "Circutor",
+    version = "1.1.0",
+    protocols = { "modbus" },
+    measurement_version = 1,
+    capabilities = { "meter" },
+    read_only = true,
+    description = "Circutor CVM-C10 three-phase meter via Modbus. Read-only. The CEM-C, CVM-MINI and CVM-E3-MINI meters have other register maps and are not supported. A home that exports power must have the meter set to 4 quadrants, which is how it is delivered.",
+    verification_status = "experimental",
+    verification_notes = "Written from Circutor's CVM-C10 manual (M001B01-03); not yet run on a meter.",
+    connection_defaults = {
+        port = 502,
+        unit_id = 1,
+    },
+}
 
 -- The host counts every failed modbus_read against the poll whether or not
 -- Lua caught it, and a driver that keeps failing one read while it reports is
@@ -106,61 +111,79 @@ function driver_init(config)
     host.set_make("Circutor")
 end
 
+-- 32 bits, high word first, from the index-th register of a reply.
+local function u32(regs, index)
+    return host.decode_u32_be(regs[index], regs[index + 1])
+end
+
+local function i32(regs, index)
+    return host.decode_i32_be(regs[index], regs[index + 1])
+end
+
+-- The meter counts whole kWh in one register and Wh in the next. Only the last
+-- three digits of the second are used, so it does not matter whether it holds
+-- the remainder or the whole count.
+local function energy_wh(regs)
+    return u32(regs, 1) * 1000.0 + u32(regs, 3) % 1000
+end
+
+-- Set once the meter has shown a mains frequency where a CVM-C10 has it. Its
+-- relatives have an energy counter there or at 0x30, and would give a wrong
+-- power.
+local is_cvm_c10 = false
+
 local function poll_once()
-    -- Per-phase voltage: 0-1, 2-3, 4-5 (F32, V)
-    local v_regs = probe_read(0, 6, "holding")
-    local l1_v, l2_v, l3_v
-    if v_regs then
-        l1_v = decode_f32_be(v_regs[1], v_regs[2])
-        l2_v = decode_f32_be(v_regs[3], v_regs[4])
-        l3_v = decode_f32_be(v_regs[5], v_regs[6])
-    end
+    -- Power status: 0x07D1 (bit 0 consumed, bit 1 generated, bits 2 and 3
+    -- inductive and capacitive, the rest 0). Total active power: 0x30 (I32, W),
+    -- right after the flag it is checked against.
+    local st_regs = probe_read(0x07D1, 1, "input")
+    local tw_regs = probe_read(0x30, 2, "input")
 
-    -- Per-phase current: 6-7, 8-9, 10-11 (F32, A)
-    local a_regs = probe_read(6, 6, "holding")
-    local l1_a, l2_a, l3_a
-    if a_regs then
-        l1_a = decode_f32_be(a_regs[1], a_regs[2])
-        l2_a = decode_f32_be(a_regs[3], a_regs[4])
-        l3_a = decode_f32_be(a_regs[5], a_regs[6])
-    end
-
-    -- Per-phase power: 12-13, 14-15, 16-17 (F32, W)
-    local w_regs = probe_read(12, 6, "holding")
-    local l1_w, l2_w, l3_w
-    if w_regs then
-        l1_w = decode_f32_be(w_regs[1], w_regs[2])
-        l2_w = decode_f32_be(w_regs[3], w_regs[4])
-        l3_w = decode_f32_be(w_regs[5], w_regs[6])
-    end
-
-    -- Total power: 18-19 (F32, W)
-    local tw_regs = probe_read(18, 2, "holding")
-    local total_w
-    if tw_regs then
-        total_w = decode_f32_be(tw_regs[1], tw_regs[2])
-    end
-
-    -- Frequency: 36-37 (F32, Hz)
-    local hz_regs = probe_read(36, 2, "holding")
+    -- Frequency: 0x3C (U32, 0.01 Hz)
+    local hz_regs = probe_read(0x3C, 2, "input")
     local hz
     if hz_regs then
-        hz = decode_f32_be(hz_regs[1], hz_regs[2])
+        hz = u32(hz_regs, 1) * 0.01
+        if hz < 45 or hz > 65 then hz = nil end
+    end
+    if hz then is_cvm_c10 = true end
+    if not is_cvm_c10 or not st_regs or st_regs[1] > 15 then return 5000 end
+    local status = st_regs[1]
+    local consumed, generated = status % 2 == 1, status % 4 >= 2
+    local total_w
+    if tw_regs then total_w = i32(tw_regs, 1) end
+    if total_w and ((total_w > 0 and generated and not consumed)
+            or (total_w < 0 and consumed and not generated)) then
+        total_w = nil
     end
 
-    -- Import energy: 40-41 (F32, kWh -> Wh)
-    local imp_regs = probe_read(40, 2, "holding")
+    -- Per phase from 0x00, 0x10 and 0x20: voltage (0.1 V), current (0.001 A),
+    -- active power (W)
+    local l1_v, l1_a, l1_w
+    local l1_regs = probe_read(0x00, 6, "input")
+    if l1_regs then
+        l1_v, l1_a, l1_w = u32(l1_regs, 1) * 0.1, u32(l1_regs, 3) * 0.001, i32(l1_regs, 5)
+    end
+    local l2_v, l2_a, l2_w
+    local l2_regs = probe_read(0x10, 6, "input")
+    if l2_regs then
+        l2_v, l2_a, l2_w = u32(l2_regs, 1) * 0.1, u32(l2_regs, 3) * 0.001, i32(l2_regs, 5)
+    end
+    local l3_v, l3_a, l3_w
+    local l3_regs = probe_read(0x20, 6, "input")
+    if l3_regs then
+        l3_v, l3_a, l3_w = u32(l3_regs, 1) * 0.1, u32(l3_regs, 3) * 0.001, i32(l3_regs, 5)
+    end
+
+    -- Consumed active energy: 0xDC (kWh), 0xDE (Wh)
+    local imp_regs = probe_read(0xDC, 4, "input")
     local import_wh
-    if imp_regs then
-        import_wh = kwh_to_wh(decode_f32_be(imp_regs[1], imp_regs[2]))
-    end
+    if imp_regs then import_wh = energy_wh(imp_regs) end
 
-    -- Export energy: 42-43 (F32, kWh -> Wh)
-    local exp_regs = probe_read(42, 2, "holding")
+    -- Generated active energy: 0xF0 (kWh), 0xF2 (Wh)
+    local exp_regs = probe_read(0xF0, 4, "input")
     local export_wh
-    if exp_regs then
-        export_wh = kwh_to_wh(decode_f32_be(exp_regs[1], exp_regs[2]))
-    end
+    if exp_regs then export_wh = energy_wh(exp_regs) end
 
     -- Total power is the meter's defining reading: without it, say nothing.
     if total_w ~= nil then
@@ -193,4 +216,5 @@ end
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    is_cvm_c10 = false
 end

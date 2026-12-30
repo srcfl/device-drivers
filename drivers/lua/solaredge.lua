@@ -19,8 +19,9 @@ DRIVER = {
   id           = "solaredge",
   name         = "SolarEdge inverter + meter",
   manufacturer = "SolarEdge",
-  version      = "2.1.2",
+  version      = "2.2.2",
   protocols    = { "modbus" },
+  ports        = { 502, 1502 },
   capabilities = { "meter", "pv", "pv-curtail" },
   description  = "SolarEdge HD-Wave / StorEdge via Modbus TCP (SunSpec) with PV active-power-limit curtail.",
   homepage     = "https://www.solaredge.com",
@@ -108,10 +109,15 @@ local sn_read = false
 local sf_cache = {}
 
 -- Curtail state. nominal_w comes from the YAML driver config block.
--- curtail_active tracks whether F000 is currently set to 1, so we
--- don't redundantly re-enable on every refresh tick.
+-- curtail_active is true from the first try at a cap until a release holds.
 local nominal_w = 0
 local curtail_active = false
+-- When the inverter last answered a release in driver_default_mode, so that
+-- it is written at most once a minute.
+local RELEASE_RETRY_MS = 60000
+local release_try_ms = nil
+-- Whether the last write failed on the link rather than at the inverter.
+local link_failed = false
 
 -- SolarEdge "Advanced Power Control" register addresses (proprietary).
 local REG_APC_ENABLE = 61440  -- 0xF000  u16  0 = disabled, 1 = enabled
@@ -288,30 +294,84 @@ end
 -- from driver_poll, so a failure costs no failed poll; and this is the probe
 -- that decides whether the device is a SolarEdge at all. Bounding it would let
 -- three transient timeouts make the device permanently undetectable.
+local function fingerprint_read(addr, count)
+    local ok, regs = pcall(host.modbus_read, addr, count, "input")
+    if ok and complete(regs, count) then return regs end
+    return nil
+end
+
+-- A SunSpec device starts with "SunS" at 40000 and its common block: the
+-- block's id and length at 40002, the maker at 40004, the serial number at
+-- 40052. One read takes all of it, as SolarEdge's own tools read it.
+local SUNSPEC_AT = 40000
+local SUNSPEC_COMMON_REGS = 69
+
+-- from_common picks count registers at addr out of that one read.
+local function from_common(common, addr, count)
+    local out = {}
+    for i = 1, count do out[i] = common[addr - SUNSPEC_AT + i] end
+    return out
+end
+
+-- SunSpec lays a device's models end to end. Each starts with its id and its
+-- length, and the next starts where it ends: the common block first, at
+-- 40002, and 0xFFFF after the last. What sits before the grid meter differs
+-- between inverters, so the chain is followed to it, not counted on.
+--
+-- id and length are the common block's own, already read. Returns the address
+-- of the first meter model in the form the solaredge driver reads (201-204,
+-- integers with scale factors), false when the chain ends without one, and
+-- nil when a read failed before either was known.
+local SUNSPEC_FIRST_MODEL = 40002
+local SUNSPEC_END = 0xFFFF
+local SUNSPEC_MODELS_AT_MOST = 16
+
+local function sunspec_meter_model(read, id, length)
+    local addr = SUNSPEC_FIRST_MODEL
+    for _ = 1, SUNSPEC_MODELS_AT_MOST do
+        if id == SUNSPEC_END or id == 0 or length == 0 then return false end
+        if id >= 201 and id <= 204 then return addr end
+        addr = addr + 2 + length
+        if addr > 65534 then return false end
+        local head = read(addr, 2)
+        if head == nil then return nil end
+        id, length = head[1], head[2]
+    end
+    return false
+end
+
+-- driver_poll reads the grid meter at fixed addresses: the first meter of an
+-- inverter whose own model is followed by the meter's common block (40121)
+-- and then the meter's model, here.
+local METER_MODEL_ADDR = 40188
+
 function driver_fingerprint()
-    -- SunSpec identifier "SunS" lives at 40000-40001 (0x5375, 0x6E53).
-    local ok, sid = pcall(host.modbus_read, 40000, 2, "input")
-    if not ok or sid == nil or sid[1] == nil or sid[2] == nil then
+    local common = fingerprint_read(SUNSPEC_AT, SUNSPEC_COMMON_REGS)
+    if common == nil then
         return nil
     end
-    if sid[1] ~= 0x5375 or sid[2] ~= 0x6E53 then
+    -- SunSpec identifier "SunS" lives at 40000-40001 (0x5375, 0x6E53).
+    if common[1] ~= 0x5375 or common[2] ~= 0x6E53 then
         return false -- answered Modbus but not a SunSpec device
     end
-    -- Common block manufacturer string at 40004 (16 regs ASCII).
-    local mok, mfg_regs = pcall(host.modbus_read, 40004, 16, "input")
-    if not mok or mfg_regs == nil then
-        return nil
-    end
-    local mfg = decode_ascii(mfg_regs, 16)
+    local mfg = decode_ascii(from_common(common, 40004, 16), 16)
     if mfg:sub(1, 9) ~= "SolarEdge" then
         return false -- SunSpec, but a different vendor (Fronius, SMA, …)
     end
-    local serial = ""
-    local sok, sn_regs = pcall(host.modbus_read, 40052, 16, "input")
-    if sok and sn_regs ~= nil then
-        serial = decode_ascii(sn_regs, 16)
+    local serial = decode_ascii(from_common(common, 40052, 16), 16)
+    -- The grid meter decides between this driver and solaredge_pv. Without
+    -- one there is nothing here that solaredge_pv does not read, and that
+    -- driver should be the one offered. A meter anywhere but where
+    -- driver_poll reads it would be read wrong, so this driver stands back.
+    -- A chain that could not be read leaves it as sure as before.
+    local confidence = 0.97
+    local meter = sunspec_meter_model(fingerprint_read, common[3], common[4])
+    if meter == false then
+        confidence = 0.8
+    elseif meter ~= nil and meter ~= METER_MODEL_ADDR then
+        return false
     end
-    return true, { make = "SolarEdge", serial = serial, confidence = 0.97 }
+    return true, { make = "SolarEdge", serial = serial, confidence = confidence }
 end
 
 ----------------------------------------------------------------------------
@@ -503,6 +563,23 @@ end
 -- Control (PV curtail only — meter + PV emission is read-only)
 ----------------------------------------------------------------------------
 
+-- Whether a failed write is the device's own answer: a Modbus exception other
+-- than busy (0x06) or a gateway that could not reach it (0x0A, 0x0B). Anything
+-- else, such as a timeout or a refused connection, says only that the link is
+-- down, and nothing about what the device holds.
+local LINK_EXCEPTION_CODES = { [0x06] = true, [0x0A] = true, [0x0B] = true }
+
+local function device_refused(why)
+    local text = string.lower(tostring(why))
+    if string.find(text, "gateway", 1, true) or string.find(text, "busy", 1, true) then
+        return false
+    end
+    local code = string.match(text, "exception.-code=0x(%x+)")
+    if code then return not LINK_EXCEPTION_CODES[tonumber(code, 16)] end
+    return string.find(text, "modbus exception", 1, true) ~= nil
+        or string.find(text, "illegal", 1, true) ~= nil
+end
+
 -- Atomic write of both F000 (enable) and F001 (limit) — single FC 0x10
 -- (Write Multiple Holding Registers) transaction so the inverter never
 -- sees a half-applied state (e.g. enable=1 still paired with the
@@ -512,8 +589,10 @@ end
 local function write_apc(enable, limit_pct)
     local err = host.modbus_write_multi(REG_APC_ENABLE, { enable, limit_pct })
     if err ~= nil and err ~= "" then
+        link_failed = not device_refused(err)
         return false, tostring(err)
     end
+    link_failed = false
     return true, nil
 end
 
@@ -530,12 +609,13 @@ local function apply_curtail(power_w)
     if pct < 0   then pct = 0   end
     if pct > 100 then pct = 100 end
 
+    -- Marked before the write: a write that failed may still have landed.
+    curtail_active = true
     local ok, err = write_apc(1, pct)
     if not ok then
         host.log("warn", "SolarEdge: write APC enable+limit failed: " .. err)
         return false
     end
-    curtail_active = true
     host.log("info",
         "SolarEdge: curtail " .. tostring(pct) .. "% (" .. tostring(power_w) ..
         " W of " .. tostring(nominal_w) .. " W nominal)")
@@ -562,6 +642,7 @@ local function release_curtail()
 end
 
 function driver_command(action, power_w, cmd)
+    release_try_ms = nil
     if action == "curtail" then
         return apply_curtail(power_w)
     elseif action == "curtail_disable" or action == "deinit" then
@@ -572,10 +653,20 @@ function driver_command(action, power_w, cmd)
 end
 
 function driver_default_mode()
-    -- "Default mode" on the watchdog path means "drop back to the
-    -- safe autonomous behavior". For a PV inverter that's just
-    -- releasing any curtail cap so the panels can produce normally.
-    release_curtail()
+    -- Release any cap, so the panels produce normally. Core also runs this at
+    -- every start, when an FTW that stopped mid-curtail may have left one.
+    -- Core reads true (or nothing) as "stood down" and stops retrying, so a
+    -- refused release is false once FTW has tried to set a cap in this run.
+    -- Before that a refusal reports held: the inverter may not have the APC
+    -- registers. A release lost on the link is always false and goes out again
+    -- on the next call, because a cap may still be there.
+    local now = host.millis()
+    if release_try_ms and now - release_try_ms < RELEASE_RETRY_MS then
+        return not curtail_active
+    end
+    if not release_curtail() and link_failed then return false end
+    release_try_ms = now
+    return not curtail_active
 end
 
 function driver_cleanup()

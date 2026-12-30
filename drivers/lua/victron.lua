@@ -8,8 +8,10 @@ DRIVER = {
   id           = "victron",
   name         = "Victron Energy GX",
   manufacturer = "Victron Energy",
-  version      = "2.2.3",
+  version      = "2.4.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
+  unit_ids     = { 100 },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
   description  = "Victron Cerbo GX / Venus GX monitoring via Modbus TCP.",
@@ -21,7 +23,7 @@ DRIVER = {
   verification_notes = "Ported from a reference implementation. Not yet verified against live hardware on a FTW site.",
   connection_defaults = {
     port    = 502,
-    unit_id = 1,
+    unit_id = 100, -- the GX device's system service, which these registers belong to
   },
 }
 --
@@ -132,6 +134,30 @@ end
 -- Initialization
 ----------------------------------------------------------------------------
 
+----------------------------------------------------------------------------
+-- Discovery (driver_fingerprint, read-only)
+----------------------------------------------------------------------------
+-- The GX device's system service answers on Unit ID 100. Its serial number, at
+-- 800-805, is the network address: 12 small hexadecimal letters and digits.
+--
+-- These reads do not go through probe_read, which counts misses for
+-- driver_poll.
+function driver_fingerprint()
+    local ok, regs = pcall(host.modbus_read, 800, 6, "holding")
+    if not ok or not complete(regs, 6) then return nil end
+    local serial = ""
+    for i = 1, 6 do
+        local hi, lo = math.floor(regs[i] / 256), regs[i] % 256
+        serial = serial .. string.char(hi, lo)
+    end
+    if #serial ~= 12 or serial:find("[^0-9a-f]") then return nil end
+    return true, {
+        make = "Victron Energy",
+        serial = serial,
+        confidence = 0.95,
+    }
+end
+
 function driver_init(config)
     host.set_make("Victron")
 
@@ -156,12 +182,15 @@ local function poll_once()
     -- no DC-coupled MPPT does not answer 850, and one with no AC-coupled PV
     -- inverter does not answer 808. With neither, there is no PV reading.
 
-    -- PV AC-coupled output power: registers 808/809/810 (U16, W per phase L1/L2/L3).
-    -- Sum all three phases for total AC-coupled PV.
-    local pvac_regs = probe_read(808, 3, "holding")
+    -- Solar inverters on the AC side, U16, W per phase L1/L2/L3, by where they
+    -- are wired in: 808 on the output of the MultiPlus or Quattro, 811 on the
+    -- grid side, 814 on the genset side.
     local pv_ac_w
-    if pvac_regs and pvac_regs[3] ~= nil then   -- all three phases answered
-        pv_ac_w = pvac_regs[1] + pvac_regs[2] + pvac_regs[3]
+    for _, addr in ipairs({ 808, 811, 814 }) do
+        local regs = probe_read(addr, 3, "holding")
+        if regs and regs[3] ~= nil then   -- all three phases answered
+            pv_ac_w = (pv_ac_w or 0) + regs[1] + regs[2] + regs[3]
+        end
     end
 
     -- PV DC-coupled MPPT output power: register 850 (U16, W)

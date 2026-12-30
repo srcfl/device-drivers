@@ -101,6 +101,45 @@ def test_manifest_and_driver_table_agree_on_the_version(driver_id: str) -> None:
         f"{lua_version}. Run: make bump-driver ID={driver_id}")
 
 
+def driver_table(text: str) -> str:
+    start = text.find("DRIVER")
+    if start == -1:
+        return ""
+    end = text.find("\n}", start)
+    return text[start:end] if end != -1 else ""
+
+
+@pytest.mark.parametrize("driver_id", DRIVER_IDS)
+def test_measurement_version_is_a_whole_number_ftw_can_read(driver_id: str) -> None:
+    # FTW keys forecast learning on DRIVER.measurement_version and reads it
+    # with a line pattern, not a Lua VM. A form it cannot read, or a zero,
+    # silently falls back to the script hash.
+    table = driver_table((LUA_DIR / f"{driver_id}.lua").read_text(encoding="utf-8"))
+    lines = [line for line in table.splitlines()
+             if re.match(r"\s*measurement_version\b", line)]
+    if not lines:
+        return
+    assert len(lines) == 1, f"{driver_id}: measurement_version is stated twice"
+    assert MEASUREMENT_VERSION.fullmatch(lines[0]), (
+        f"{driver_id}: write measurement_version as a whole number from 1 on "
+        f"its own line, like `  measurement_version = 1,`; found {lines[0].strip()!r}")
+
+
+MEASUREMENT_VERSION = re.compile(r"\s*measurement_version\s*=\s*[1-9][0-9]*\s*,?\s*(--.*)?")
+
+
+@pytest.mark.parametrize("line, readable", [
+    ("  measurement_version = 1,", True),
+    ("  measurement_version = 12  -- export sign corrected", True),
+    ("  measurement_version = 0,", False),
+    ('  measurement_version = "1",', False),
+    ("  measurement_version = 1.5,", False),
+    ("  measurement_version = 1, version = \"2.0.0\",", False),
+])
+def test_measurement_version_form(line: str, readable: bool) -> None:
+    assert bool(MEASUREMENT_VERSION.fullmatch(line)) is readable
+
+
 def test_driver_history_exists_and_is_well_formed() -> None:
     assert HISTORY_PATH.exists(), "driver-history.json is missing. Run: make history"
     history = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))

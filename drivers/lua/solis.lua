@@ -30,7 +30,8 @@
 --   33143        BMS charge limit  U16 × 0.1 A (From BMS)
 --   33144        BMS dischg limit  U16 × 0.1 A (From BMS)
 --   33160        Battery model     U16 code, 0 = no battery model
---   33149-33150  Battery W         I32 BE W (unsigned magnitude, dir from 33135)
+--   33149-33150  Battery W         I32 BE W (magnitude; some firmware signs it,
+--                                  so the direction always comes from 33135)
 --   33161-33162  Battery charge    U32 BE kWh
 --   33165-33166  Battery discharge U32 BE kWh
 --   33251-33256  Per-phase V / A   U16 pairs (V×0.1, A×0.01)
@@ -46,7 +47,8 @@
 --   43129  Discharge power    U16, 10 W units
 --   43130  Charge limit       U16, W (set at init to rated power)
 --   43131  Discharge limit    U16, W (set at init to rated power)
---   43135  Mode select        0 = off / 1 = charge / 2 = discharge
+--   43135  Mode select        0 = off / 1 = charge / 2 = discharge. Stays as
+--                             written until something writes 0.
 --   43136  Charge power       U16, 10 W units
 --
 -- Solis firmware NACKs back-to-back holding writes; space them ~100 ms.
@@ -57,8 +59,9 @@ DRIVER = {
   id           = "solis",
   name         = "Solis hybrid inverter",
   manufacturer = "Ginlong Solis",
-  version      = "2.3.0",
+  version      = "2.3.1",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "meter", "pv", "battery" },
   description  = "Solis S5/S6 hybrid inverters via Modbus TCP.",
   setup_hint   = "Fit an S2-WL-ST Wi-Fi/LAN logger and connect its LAN port to your router; it serves Modbus TCP on port 502.",
@@ -410,8 +413,9 @@ local function poll_once()
     local bw_regs = probe_read(33149, 2, "input")
     local bat_w
     if bw_regs and bat_direction ~= nil then
-        bat_w = host.decode_i32_be(bw_regs[1], bw_regs[2])
-        -- Apply direction: 1 = discharge (negative in site convention)
+        -- An S6-EH3P already signs this one: discharge is negative there. So
+        -- take the size here and the direction from 33135, 1 = discharge.
+        bat_w = math.abs(host.decode_i32_be(bw_regs[1], bw_regs[2]))
         if bat_direction == 1 then
             bat_w = -bat_w
         end
@@ -604,10 +608,22 @@ local function write_reg(addr, val)
     return true
 end
 
+-- The owner's own operating mode (43110), read before FTW changes it.
+local owner_mode_bits = nil
+
+local function read_holding(addr)
+    local ok, regs = pcall(host.modbus_read, addr, 1, "holding")
+    if ok and regs then return regs[1] end
+    return nil
+end
+
 -- Lazy init: load per-direction power limits (rated power) the first
 -- time we actually need to force the inverter. Cheap to retry after
 -- failure because the flag stays false until all writes succeed.
 local function initialize_control()
+    -- MODE_BITS_FORCED is FTW's own, left by an earlier run.
+    local bits = read_holding(REG_MODE_BITS)
+    if bits ~= nil and bits ~= MODE_BITS_FORCED then owner_mode_bits = bits end
     if not write_reg(REG_CHARGE_LIMIT,    rated_power_w) then return false end
     if not write_reg(REG_DISCHARGE_LIMIT, rated_power_w) then return false end
     control_initialized = true
@@ -657,15 +673,24 @@ local function set_battery_power(power_w)
     return true
 end
 
--- Return the inverter to its native self-consumption behaviour.
+-- Hand the battery back to the inverter. Forced charge or discharge sits in
+-- 43135 and holds whatever 43110 says, so it goes off first. Then the owner's
+-- own mode comes back, or self-consumption when it is not known. An inverter
+-- that FTW does not hold is left as it is: Core asks for this at every start.
 -- Clears control_initialized so the next forced setpoint re-writes the
 -- per-direction limits.
-local function set_self_consumption()
-    if not write_reg(REG_MODE_BITS, MODE_BITS_SELF_CONSUME) then
+local function hand_back()
+    local bits, forced = read_holding(REG_MODE_BITS), read_holding(REG_MODE)
+    local ours = bits == nil or bits == MODE_BITS_FORCED
+    if forced ~= MODE_OFF and not write_reg(REG_MODE, MODE_OFF) then
+        return false
+    end
+    if ours and not write_reg(REG_MODE_BITS,
+            owner_mode_bits or MODE_BITS_SELF_CONSUME) then
         return false
     end
     control_initialized = false
-    host.log("debug", "Solis: self-consumption mode")
+    host.log("debug", "Solis: the inverter runs the battery itself")
     return true
 end
 
@@ -680,20 +705,21 @@ function driver_command(action, power_w, cmd)
         host.log("warn", "Solis: curtailment not implemented")
         return false
     elseif action == "deinit" then
-        return set_self_consumption()
+        return hand_back()
     end
     return false
 end
 
 -- Watchdog fallback: on EMS timeout, go back to self-consumption.
 function driver_default_mode()
-    host.log("info", "Solis: watchdog → self-consumption")
-    set_self_consumption()
+    host.log("info", "Solis: standing down")
+    return hand_back()
 end
 
 function driver_cleanup()
     -- Best-effort: leave the inverter in autonomous mode on shutdown/reload.
-    pcall(set_self_consumption)
+    pcall(hand_back)
+    owner_mode_bits = nil
     sn_read = false
     control_initialized = false
     read_failures, last_try_ms = {}, {}

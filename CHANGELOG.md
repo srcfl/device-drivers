@@ -20,6 +20,600 @@ inverter sleeps for 20 to 50 minutes after sunrise each morning, and the
 driver emits nothing then. Winter only (peak about 2.6 kW); summer
 production is untested.
 
+### Eight energy meters read the right registers
+
+acrel, carlo_gavazzi, chint, circutor, janitza, schneider_meter, siemens_pac
+and socomec go to 1.1.0. FTW guards the main fuse with the home's meter, and
+each of these read some of it from the wrong registers or at the wrong scale.
+Every address, type, scale and sign now comes from the maker's own document,
+listed in the driver's manifest.
+
+- **acrel** (DTSD1352): total power was the current on phase 3 and an unused
+  register, read as one number. Power per phase is now measured, not worked out
+  from voltage and current, and the transformer ratios set on the meter count.
+- **carlo_gavazzi**: whole numbers were read as floats, and current and
+  frequency from other registers. The driver now asks the meter which model it
+  is, because the EM24 with RS-485 keeps frequency and energy elsewhere. It
+  sends nothing from a model it does not know.
+- **chint**: the DTSU666 was read with the DDSU666 map, kilowatts went out as
+  watts, and current was reactive power. The driver now tells the two apart and
+  counts the transformer ratios set on a DTSU666.
+- **circutor** (CVM-C10): all values came from another map. The driver now also
+  checks the sign of power against the meter's own flag for bought and sold,
+  and sends nothing when they disagree.
+- **janitza**: current was the voltage between phases, bought energy was bought
+  minus sold, and sold energy was what phase 1 bought.
+- **schneider_meter**: kilowatts went out as watts, a thousand times too low.
+  Only the upper half of each energy counter was read, which is 0.
+- **siemens_pac**: energy is a 64-bit float and was read as a 32-bit one. Both
+  tariffs now count.
+- **socomec**: total power was apparent power, and voltage, power and energy
+  had the wrong scale.
+
+Taken out of the lists, because their maps are other ones or could not be
+confirmed: Circutor CEM M-ETH and CEM-C21, Janitza UMG 806, Schneider PM710,
+PM5100, PM5110, PM5300, PM5310, PM5330 and PM5340, Siemens PAC1020, and Socomec
+Diris A-20, Diris A-40 and Countis P44. The Socomec list now names the models
+its tables cover: Diris A-10 and A14, Countis E23, E24, E34, E44 and E47.
+
+A home that sells power must have a Carlo Gavazzi in its bidirectional mode and
+a CVM-C10 set to four quadrants. Otherwise the meter itself counts sold power
+as bought, or not at all, and no driver can see it.
+
+FTW starts learning the home over once, because the old readings meant
+something else. Covered by tests with registers worked out from the documents;
+none of the eight has run on a meter.
+
+### ferroamp_dc2_v2x 2.1.2, ambibox_v2x 1.1.2: a car that has left
+
+The Ferroamp DC2 driver took a charger in the state "Disconnected" as one with a
+car connected, because the word holds "connected". The Ambibox driver now tells
+FTW when its 0 W could not be sent, so that FTW tries again instead of taking
+the charger as stood down.
+
+### sofar 2.3.0: one register map per inverter
+
+Sofar has two register maps: one for HYD-3PH and HYD-EP, one for HYD-ES and
+ME3000SP. The driver took solar and battery from the first and the grid from
+the second, so no inverter gave it all three. It now finds out which map the
+inverter has and reads everything there.
+
+It also takes the grid power the right way round (Sofar counts export as
+positive), adds the second solar string and a second battery pack, reads the
+lifetime counters instead of the daily ones, and sends power per phase on the
+newer models. FTW starts learning over once. From two public sources, not yet
+tried on an inverter.
+
+### victron 2.4.0, victron_mqtt 1.3.0: solar wired in on the grid side
+
+A GX keeps AC solar in three places: on the output of the MultiPlus or Quattro,
+on the grid side and on the genset side. Both drivers read only the first, so
+for example a Fronius wired in on the grid side showed as 0 W. They now add all
+three. The registers (811 to 816) and topics are Victron's own list. A home with
+such an inverter gets a new solar reading, so FTW starts learning over once.
+
+### shelly 1.1.5, tibber 1.1.5: found again without a restart
+
+After a power cut FTW can be up before the Shelly is. The driver looked for the
+device once, at start, and then sent nothing until FTW restarted. It now looks
+on every poll until the device answers.
+
+Tibber's stream can stay open at our end and be dead at the other, for example
+after the router restarted. The driver reconnected only when the stream closed.
+It now opens a new one after 90 s without a reading, and waits longer between
+tries. A message without power is no longer sent as 0 W.
+
+The Tibber driver now states what it measures, so FTW starts its learning of the home
+over with this update and keeps it through later ones.
+
+### easee_cloud 1.5.5: a stand-down that failed says so
+
+When FTW can no longer steer the charger, the driver pauses it and sets 0 A. If
+the Easee cloud did not answer, it still reported that as done. FTW stopped
+trying, and the car went on at the last current FTW had set. The driver now
+reports the failure, so FTW keeps its control blocked and tries again; the
+cloud is asked at most once a minute. The pause or the 0 A alone is enough, as
+either holds the car (#138).
+
+### deye 2.3.0: the inverter comes back as it was
+
+To steer the battery, FTW changes 15 settings in a Deye, and the inverter keeps
+them. When FTW stood down, the driver set five of them to fixed values and left
+the rest. After a hold at 0 W the battery's charge current stayed at 0 A, so it
+could not charge from the sun until somebody changed it on the inverter.
+
+- The driver now reads the owner's settings before its first order and puts them
+  all back when it lets go. A refused write is reported, so Core tries again.
+- It leaves an inverter FTW does not hold alone. Before, every start wrote five
+  settings.
+- It stays within the owner's own charge and discharge current. Before, it set
+  discharge to 31 A, about 1.6 kW on a 48 V battery, whatever the order was.
+- A single-phase hybrid (SG0xLP1) keeps its values at other registers. The
+  driver read and wrote the three-phase ones there. It now does neither and says
+  so, and those models are out of the catalogue until their map is in place.
+
+Tested against a simulated inverter, not on a Deye.
+
+The driver now states what it measures, so FTW starts its learning of the home
+over with this update and keeps it through later ones.
+
+### solis 2.3.1: letting go of the battery lets go
+
+Forced charge and discharge sit in a register of their own (43135). When FTW
+stood down, the driver changed only the operating mode (43110), so a battery
+told to discharge could go on after FTW had stopped. It now switches the forced
+order off first, and reports a refused write so that Core tries again.
+
+The driver also wrote self-consumption at every start, over a backup or
+off-grid mode the owner had chosen. It now leaves an inverter FTW does not hold
+alone, and puts the owner's own mode back afterwards.
+
+On an S6-EH3P, which signs its battery power, discharge showed as charging. The
+direction now always comes from 33135. Not yet run on a Solis.
+
+### ctek 0.3.7, ctek_v2 0.3.7, ctek_hybrid 0.3.6: a pause can end
+
+A CTEK does not say over Modbus whether a cable is in. The drivers guessed from
+the charging limit: below 6 A meant no car. FTW pauses a charge by writing 0 A,
+so its own pause read as an unplugged car. Core sends no orders to an
+unplugged car, so the car stayed paused and a "Charge now" was dropped after a
+while. The drivers now never report the cable as out from Modbus alone.
+`ctek_hybrid` still reports the real state while the charger sends it over MQTT.
+
+FTW's last limit also stayed in the charger when the owner removed the driver,
+until the charger restarted. Removing it now sets the limit to the owner's
+`max_a`. Tested against a simulated charger, not on a CTEK.
+
+### fronius_smart_meter 2.2.0: every value one register earlier
+
+The driver used the register numbers in Fronius's table as Modbus addresses.
+The table counts from 1 and addresses count from 0, so each number was made
+from half of one value and half of the next: with 5,000 W of import FTW saw a
+few watts. All addresses are now one lower, as in the SunSpec meter model and
+in evcc.
+
+The default Unit ID was 1, which is the inverter. It is now 200, as on a GEN24;
+an older inverter with a Datamanager uses 240. If the Unit ID is the inverter's,
+or the inverter sends whole numbers instead of float, the driver sends nothing
+and the log says what to change. FTW starts learning the home over once. Not
+yet confirmed on a Smart Meter.
+
+### varta 1.2.0: import and export the right way round
+
+VARTA counts export as positive and the driver passed that on, so FTW took
+import for export. The sign now turns, as in evcc. The voltage and current of
+phase L1 are gone: no source describes 1080 and 1081 as that, and a pulse neo
+answered values that would mean 1,187 A. FTW starts learning the home over
+once. Not yet run on a VARTA.
+
+### growatt 2.3.0: export shows, and the phases are the grid's
+
+The driver took phase L1's import (1015) for the whole house's grid power.
+Import on the other phases was missing and export never showed: a home sending
+out 4,000 W looked like one in balance. It also read two powers (1021, 1029)
+as the import and export counters.
+
+It now takes grid power as import minus export (1021 and 1029, with the phases
+from the same read) and the counters from 1046 and 1050, as Growatt's protocol
+V1.39 and evcc have them (#271). The phase currents are gone: 39, 43 and 47 are
+the inverter's own output current, and FTW guards the main fuse with the
+grid's. FTW starts learning the home over once. Not yet run on a Growatt.
+
+### solax 1.3.0: solar and grid power from the right registers
+
+The driver read the inverter's AC output as solar power, so a battery
+discharging at night showed as sun. It read the grid meter and every energy
+counter with the two words of a 32-bit value the wrong way round, and took
+export for import: 1,200 W of export became 78,643,200 W of import.
+
+It now reads solar power from 10 and 11, the strings from 3 to 6, the grid
+meter from 70 with its sign turned, and lifetime production from 148. evcc and
+homeassistant-solax-modbus read the same map. FTW starts learning the home over
+once, because the old readings meant something else. Not yet run on a SolaX.
+
+### goodwe_string 0.1.0: GoodWe inverters without a battery
+
+`goodwe` reads GoodWe's hybrids only. The new driver reads the solar
+production of the grid-tied ones (DT, SDT, SMT, MT, MS, DNS, NS and XS) over
+Modbus TCP, port 502 and Unit ID 127, and FTW recognises them when it looks for
+devices. The inverter needs GoodWe's WiFi/LAN Kit 2.0 or LAN module. The older
+Wi-Fi module answers only on UDP 8899, which FTW does not speak.
+
+The map follows the open goodwe library, and the driver decodes its recordings
+of nine models as that library does, one of them taken over Modbus TCP. It has
+not yet run on a FTW site. Read-only.
+
+### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
+
+After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
+`max_a`, for example 32 A, whatever room FTW Core had found on the phases. Core
+sends a resume with no level, 3 s after a pause to wake a car that will not
+start, so the car could take more than the fuse had room for until the next
+order came.
+
+A resume now writes back an order at most 30 s old, also after a pause in
+between. Otherwise it writes only `min_a`, and only when the last per-phase
+limit Core named has room for it; with less room it returns false. With no
+order and no limit known, after a restart for example, it writes nothing, says
+so once in the log, and Core's next order sets the level. The current read back
+from the charger is no longer used for a resume.
+
+An order now also stays within the limits Core names with it
+(`max_amps_per_phase` and `cap_amps_per_phase`), to 0.1 A. The register takes
+whole amps and the driver rounds to the nearest, so 15.6 A went out as 16 A
+under a limit of 15.6 A; it now goes out as 15 A. `max_charge_w: 11000` on three
+phases is 15.94 A and still charges at 16 A. Covered by the Lua harness; not run
+on hardware.
+
+### sonnen 2.1.1: a refused hand-back is reported, and a missing SoC is not 0 %
+
+When the unit refused to leave manual mode, the stand-down answered false
+three times and then true, while the unit still held FTW's setpoint. FTW Core
+reads true as "stood down" and stopped retrying. While this run holds the
+unit, a refused hand-back now stays false until it goes through, and the
+driver writes it again at most once a minute. A setpoint this run never took
+still reports held.
+
+When `/latestdata` carried neither USOC nor RSOC, the driver sent 0 %, which
+the planner takes for an empty battery. The SoC is now left out. Covered by
+the Lua harness; not run on hardware.
+
+### saj 1.4.2: a solar input the inverter does not have is left out
+
+SAJ inverters answer 0xFFFF in an unsigned register for a value the unit does
+not have. The community register map now says so; it was seen on PV3 and PV4 of
+inverters with fewer solar inputs. The driver sent it as a reading: 6553.5 V,
+655.35 A and 65535 W on each missing input. Total solar power was not affected.
+
+Such an input is now left out, and so are a grid phase without a voltage and a
+missing frequency. In a signed register the same bits are a real -1 and are
+still sent. Covered by the Lua harness; not run on hardware.
+
+The map's other changes since September need nothing here. It now has the
+inverter's own battery voltage and current, which the driver already reads with
+the same scale, a second external meter, and a new scale for power settings FTW
+does not write.
+
+### SVK drivers: a refused safe revert is tried again
+
+50-125k-svk 0.3.2, 50-125k-svk-slew 0.2.2, 50-125k-svk-ac-slew 0.3.2,
+deye-svk 0.2.6 and konja-261-svk 0.5.2.
+
+After three refused safe reverts the drivers stopped writing and answered
+false at once. FTW Core blocks every command after a refused stand-down until
+a later one holds, so three refusals, which fit in under a second of bus
+trouble, kept the battery out of reach until FTW restarted.
+
+The counter is gone. A refused revert is now written again at most once a
+minute until it holds, and a command re-arms it at once. A revert lost on the
+link goes out again on the next call, so it lands as soon as the device
+answers.
+
+deye-svk stopped its safe revert at the first refusal, so a refused setpoint
+left remote mode and grid charging as they were. It now tries every write of
+the revert and answers false if any is refused. Covered by the Lua harness;
+not run on hardware.
+
+### solaredge 2.2.2, solaredge_legacy 0.3.6, solaredge_pv 1.3.2: a refused release is reported
+
+When the stand-down could not lift a curtailment, the drivers logged it and
+returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
+so the inverter kept the cap until a new command came. The stand-down now
+returns false until the release holds. A release the inverter refuses is tried
+again at most once a minute; one lost on the link goes out again on the next
+call. A curtailment that failed counts too: the write may still have reached
+the inverter.
+
+The release still runs at every start, so a cap left by an FTW that stopped
+mid-curtail is lifted. An inverter that refuses the APC registers, with
+nothing curtailed in this run, reports held and gets one try a minute instead
+of one on every call. Covered by the Lua harness; not run on hardware.
+
+### easee_cloud: watch Easee's documents as Markdown
+
+The weekly watcher compares bytes, and Easee's web pages carry a new request
+id on every fetch, so they were reported as changed every week. The manifest
+now names the Markdown version of the same four pages, which changes only when
+Easee edits the page. What the driver reads from them has not changed. No
+version change: `upstream_docs` is not part of the published driver.
+
+### sma_pv 1.2.2: a refused release of a curtailment is reported
+
+When the stand-down could not lift a curtailment, the driver logged it and
+returned nothing. FTW Core reads nothing as "stood down" and stops retrying,
+so the inverter kept the cap until a new command came. The stand-down now
+returns false until the release holds. A release the inverter refuses is tried
+again at most once a minute; one lost on the link goes out again on the next
+call. A curtailment that failed counts too: the write may still have reached
+the inverter. Covered by the Lua harness; not run on hardware.
+
+### solinteg 1.2.2: a refused write is reported
+
+The driver returned true from every command, whether or not the inverter took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused return to General Mode it stopped retrying
+while the inverter stayed in EMS battery control.
+
+Each command now checks every write, stops at the first refusal and returns
+false. Once FTW has commanded the inverter in this run, a refused stand-down
+returns false and is tried again at most once a minute. An inverter FTW never
+commanded that refuses it reports held, and its stand-down is no longer
+rewritten on every call. A stand-down lost on the link is false and goes out
+again on the next call. Covered by the Lua harness; not run on hardware.
+
+### sigenergy 1.2.2: a refused write is reported
+
+The driver returned true from every command, whether or not the inverter took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused release of Remote EMS it stopped retrying
+while the inverter still followed the last forced mode.
+
+Each command now checks every write, stops at the first refusal and returns
+false. Once FTW has commanded the inverter in this run, a refused stand-down
+returns false and is tried again at most once a minute. An inverter FTW never
+commanded that refuses it reports held, and its stand-down is no longer
+rewritten on every call. A stand-down lost on the link is false and goes out
+again on the next call. Covered by the Lua harness; not run on hardware.
+
+### atmoce 1.1.3: a refused write is reported
+
+The driver returned true from every command, whether or not the gateway took
+the write, and returned nothing from the stand-down. FTW Core reads nothing as
+"stood down", so after a refused stand-down it stopped retrying while the
+battery was still forced.
+
+Each command now checks every write, stops at the first refusal and returns
+false. The stand-down tries both its writes, so a refused exit from forced mode
+does not leave remote control on. Once FTW has commanded the gateway in this
+run, a refused stand-down returns false and is tried again at most once a
+minute. A gateway FTW never commanded that refuses it reports held, and its
+stand-down is no longer rewritten on every call. A stand-down lost on the link
+is false and goes out again on the next call. Covered by the Lua harness; not
+run on hardware.
+
+### tesla_vehicle 0.4.1: a refused charge start is reported as refused
+
+The proxy answers a refused command with HTTP 200 and `result: false` in the
+body. `charge_start` ignored the body and told Core the start was accepted. It
+now returns false and logs the reason, except `is_charging`, which means the
+car already charges. Covered by the Lua harness; not run against a car.
+
+### tibber 1.1.4: daily totals are not lifetime counters
+
+The driver sent `accumulatedConsumption` and `accumulatedProduction` as the
+meter's lifetime `import_wh` and `export_wh`. As we know Tibber's API, both are
+totals since midnight, so the counters fell to 0 once a day; we have not
+checked this against Tibber's reference. Core books the fall as a counter
+reset, but the cloud payload and the Home Assistant bridge passed on a value
+that is not a lifetime count. The driver no longer asks for these fields and
+sends no energy counters; power, voltage and current are unchanged. Core's test
+of the bundled driver still expects the two counters, so the FTW pull request
+that moves the pin must change it. Not run against a Pulse.
+
+### shelly 1.1.4: a field the reply does not carry is left out
+
+The driver sent 0 for any voltage, current, frequency or energy counter missing
+from the reply. A Pro 3EM or 3EM Gen3 that answers `EM.GetStatus` without
+`a_aenergy` and the other counter fields went out as 0 Wh import and export on
+every poll, and Core took those for real counters. Such fields are now left
+out; a sum of channel counters goes out only when every channel carries one.
+
+The counters may live in another call on these meters (`EMData.GetStatus`).
+This repo cites no Shelly API source that names those fields, so the driver
+does not read them yet. The EM1, PM1 and Switch paths now share one loop. Not
+run on hardware.
+
+### abb_meter 1.0.8: energy counters read all four registers
+
+The import and export counters at 0x5000 and 0x5004 are U64 in 0.01 kWh. The
+driver decoded only the first two registers, the high half, which stays 0 below
+42.9 GWh, so every counter went out as 0 Wh. It now decodes all four, high word
+first, as ABB's B23/B24 manual has them.
+
+The manual also says that a quantity the meter does not have reads FFFF in
+every register, or 7FFFFFFF if it is signed. The driver sent those as numbers:
+an import-only meter exported 4.3e10 Wh, and a phase that is not wired carried
+43 million ampere, a current FTW guards the fuse by. They are now left out.
+Covered by the Lua harness; not run on a meter.
+
+### sungrow 1.7.4: no battery power without its direction
+
+Sungrow reports battery power without a sign; the power-flow status at input
+register 13000 says whether the pack charges or discharges. When that one read
+failed on a poll, the driver sent the power as a charge, so a 4 kW discharge
+read as a 4 kW charge for that poll. A hybrid whose firmware refuses 13000
+read every discharge as a charge.
+
+The driver now sends no battery reading on such a poll, as solis does, and the
+next poll that reads 13000 sends the signed power again. A hybrid that refuses
+13000 now sends no battery reading at all.
+
+With `pv_curtail_method = "feed_in"` the driver subtracts what the house and the
+battery take from the PV allowance. When the last poll lacks the battery's
+direction, or grid, PV or battery power, it now refuses the limit. Before, it
+used the figure from the poll before or counted the missing power as 0 W, and
+could let out more than the allowance. Letting go of a limit needs no reading
+and still works. Covered by the Lua harness; not run on hardware.
+
+### etrel 1.1.4: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.5. Charging power or session energy
+that held float32's largest value went out as 3.4e41 W or Wh in FTW, and a phase
+current or the charger's limit as 3.4e38 A. The driver now leaves out every raw
+float from 2^40 up. Covered by the Lua harness with both number types; not run
+on hardware.
+
+### sdm630 2.0.3: a float without a value is left out, not sent as 0
+
+A register that held NaN or infinity went out as 0, and a 0 W meter looks like
+a home in balance. float32's largest value went out as 3.4e38 W, or as 3.4e41 Wh
+in FTW. Such a field is now left out, and without total power there is no meter
+reading. The decoder also works on the 16-bit halves: where Lua integers are 32
+bits, every value came out negative. FTW was not affected by that last fault.
+Covered by the Lua harness with both number types; not run on hardware.
+
+### carlo_gavazzi, chint, circutor 1.0.7: the largest float is not a reading
+
+The same fault as in ferroamp_modbus 2.2.5. A power register that held
+float32's largest value went out as 3.4e38 W, and an energy counter as
+3.4e41 Wh in FTW. The drivers now leave out every raw float from 2^40 up.
+Covered by the Lua harness with both number types; not run on hardware.
+
+### ferroamp_modbus 2.2.5: the largest float is not a reading
+
+A register that holds float32's largest value, 3.4e38, has no value. The driver
+looked for infinity after it had multiplied by 1000, which finds it only where
+Lua numbers are 32-bit floats, as in the test build. FTW's numbers are 64-bit,
+so there the meter read 3.4e41 W. Voltage, current, frequency and state of
+charge, which the driver does not multiply by 1000, went out wrong on both. The
+driver now refuses every raw float from 2^40 up, before it scales. A test found
+this, not a report from a site. Not run on hardware.
+
+### acuvim 0.4.6: reads the meter in FTW
+
+The driver called `host.decode_f32_be`, which FTW does not have, so every poll
+there ended in an error and no reading went out. The test host has the function
+and hid this. The driver now decodes its own floats. A float that holds no
+value (NaN, infinity or anything from 2^40 up) is left out, and without total
+power there is no meter reading. Covered by the Lua harness with the functions
+FTW lacks taken away; not run on hardware.
+
+### Twelve drivers: FTW shows the whole description
+
+The signed channel cut a driver's description at the first apostrophe, so an
+owner read "Reads a Tesla" where the driver says "Reads a Tesla's charge
+level, limit, ...". The channel now reads the `DRIVER` table as Lua does.
+
+Only the text in the signed header changes, not what the drivers do. A changed
+file needs a higher version: ctc_ecozenith 0.2.1, etrel 1.1.3,
+home_assistant_vehicle 0.1.2, myenergi_zappi 0.2.1, nibe_local 1.2.3,
+openevse 1.1.1, remne_p1ib 0.1.2, schrack_ev 1.1.2, tesla_cloud 0.2.2,
+tesla_fleet 0.1.1, teslamate_vehicle 0.2.3 and wallbox 1.1.2.
+
+### ferroamp_modbus 2.2.4: the phase current is the whole current
+
+The driver sent the grid's active current as each phase's current. That leaves
+out the reactive part, so FTW's fuse protection read less than the fuse
+carried. The gap is largest at low load. The phase current is now the RMS
+current (input 3136, 3140 and 3144), as the MQTT driver already sends. Phase
+power still comes from the active current, and its sign gives the direction.
+If the RMS registers do not answer, the phase currents are left out. Registers
+from Ferroamp's Modbus specification, Revision D. Covered by the Lua harness;
+not run on hardware.
+
+### New DRIVER field: `unit_ids`
+
+When FTW looks for devices it asked a Modbus driver on one Unit ID, the one
+the driver is set up with. A driver may now name the Unit IDs its device may
+answer on, as `unit_ids = { 1, 3 },` in its `DRIVER` table. FTW asks the
+driver on each and sets the device up on the one where it answered. A driver
+that names none is asked on `connection_defaults.unit_id`, or 1.
+
+`make check` holds the field to what FTW Core can read, as it holds `ports`:
+one table of whole numbers on a line of its own at the top of the `DRIVER`
+table, each Unit ID once, 1 to 255, at most 8, and the Unit ID in
+`connection_defaults` among them. The signed channel copies the list into the
+header Core reads. That header carries no `connection_defaults`, so the list
+is also how a signed driver says its Unit ID to a look. A driver that names
+no Unit IDs keeps its published bytes. FTW Core ignores the field until it
+learns to read it. See `spec/manifest-v2.md`.
+
+### sma 2.3.1, sma_pv 1.2.1: Unit IDs 1 and 3
+
+An SMA answers on Unit ID 3 from the factory. Where an installer has set it
+to 1, a look for devices now finds it there. Both drivers are still set up on
+3 when a device is added by hand. Covered by the Lua harness and the channel
+tests; not tested on hardware.
+
+### victron 2.3.1: names its Unit ID, 100
+
+A GX device's system service is Unit ID 100, which the driver gave in
+`connection_defaults` alone. It now names it in `unit_ids` too, so a signed
+copy of the driver is asked on 100 by a look, as the bundled copy is.
+
+### New DRIVER field: `ports`
+
+When FTW looks for devices it finds an open Modbus port and asks drivers what
+is behind it. A driver may now name the TCP ports its device answers on, as
+`ports = { 502, 6607 },` in its `DRIVER` table, and FTW asks it about those
+ports only. A driver that names none is asked about the port it is set up
+with, `connection_defaults.port`, or 502.
+
+`make check` holds the field to what FTW Core can read: one table of whole
+numbers on a line of its own at the top of the `DRIVER` table, each port
+once, at most 8, and the port in `connection_defaults` among them. The signed
+channel copies the list into the header Core reads, as it does `setup_hint`.
+A driver that names no ports keeps its published bytes. FTW Core ignores the
+field until it learns to read it (srcfl/ftw#2516). See `spec/manifest-v2.md`.
+
+### huawei 2.3.1, solaredge 2.2.1, solaredge_pv 1.3.1: the ports they answer on
+
+- huawei: 502 and 6607.
+- solaredge, solaredge_pv: 502 and 1502, SolarEdge's default Modbus TCP port.
+
+### solaredge 2.2.1, solaredge_pv 1.3.1: discovery follows the SunSpec model chain
+
+Which of the two SolarEdge drivers discovery offers depends on the grid meter.
+Both looked for the meter's common block at one register, 40121. They now
+follow the SunSpec model chain from the common block at 40002, each model's
+id and length giving the place of the next, to the meter's model (201-204).
+
+- A meter whose model is at 40188, where `solaredge` reads it: `solaredge`.
+- No meter in the chain, a meter's place with no meter in it, or a meter in
+  another place, as after the MPPT model: `solaredge_pv`. `solaredge` reads
+  the meter at fixed registers and does not claim a device whose meter is
+  elsewhere.
+- A chain that cannot be read: as before.
+
+The hooks only read. The common block is one read, then two registers for
+each model after it up to the meter's: four reads with a meter, as before,
+and three without. Covered by the Lua harness; not tested on hardware.
+
+### mitsubishi_ln35 0.1.0: read-only
+
+Mitsubishi MSZ-LN35 air-to-air heat pump through the M5Stack Atom CN105
+Modbus TCP bridge (`frahlg/mitsubishi-ln35-modbus`), port 502, unit ID 1.
+Reads input registers 0-11 (CN105 link, room temperature, operating state,
+compressor frequency, on/off, mode, setpoint, fan and vanes). Stale or
+disconnected CN105 samples are not emitted as fresh. The bridge reports
+on/off, not watts; `hp_power_w` is emitted only when the owner sets
+`rated_w`. The driver is read-only: FTW reads telemetry, and heating and
+comfort control stay with Home Assistant on the ESP32 bridge. Covered by
+the Lua harness; not tested on hardware.
+
+### A driver can state what it measures: `measurement_version`
+
+A meter, PV or battery driver can state `measurement_version = 1` in its
+`DRIVER` table. FTW then keeps a home's learned load and PV forecasts across
+changes to the driver's script and starts them over only when the number is
+raised. Raise it whenever the scale, sign or meaning of a reading changes.
+`make check` rejects a form FTW cannot read. No driver states it yet.
+
+### sma 2.3.0, sma_pv 1.2.0, fronius 2.4.0, solaredge_pv 1.3.0, solaredge 2.2.0, victron 2.3.0: discovery recognises them
+
+When FTW looks for devices it now recognises SMA, Fronius and Victron
+devices, and picks the right one of the two SolarEdge drivers. The new
+`driver_fingerprint` hooks only read.
+
+- SMA: the device class at 30051 decides. 8009 (hybrid) and 8007 (battery
+  inverter) are `sma`'s, 8001 (PV inverter) is `sma_pv`'s.
+- Fronius: the SunSpec common block names the maker, and the inverter block is
+  the float form the driver reads. An inverter set to "int + SF" stays unknown.
+- SolarEdge: with a grid meter connected, `solaredge` is the surer one, as it
+  reads the meter. Without one, or on an older inverter that refuses input
+  registers, it is `solaredge_pv`.
+- Victron: the GX device's serial number at 800 on Unit ID 100.
+
+`sma` is now set up on Unit ID 3 and `victron` on 100 when a device is added,
+the ones these devices answer on. A device already set up keeps its own.
+
+The register shapes are those of real devices: the device class was read from
+eleven SMA inverters (two hybrids, nine PV) and the serial from a GX device.
+FTW's own search, with these drivers, recognised five real devices: an SMA
+STP10.0-3SE-40 and an STP50-41, a Fronius Symo GEN24 8.0 and a Primo 10.0-1,
+and a Victron GX. The SolarEdge hooks and SMA class 8007 are covered by the
+Lua harness only.
+
 ### solis 2.3.0, huawei 2.3.0: discovery recognises them
 
 When FTW looked for devices, a Solis hybrid or a Huawei SUN2000 answered on

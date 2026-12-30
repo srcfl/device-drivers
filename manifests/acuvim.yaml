@@ -1,5 +1,5 @@
 name: "acuvim"
-version: "0.4.5"
+version: "0.4.6"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -24,12 +24,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 17470
+size_bytes: 18421
 dkb_id: "acuvim"
-sha256: "cf9aa2f9fdee567317ddb14a1cdd3d827e62067e52c0f520971635dcc69cc042"
+sha256: "222d16c3ec8eed401899cd1552ecccac8c4898a13e1047077f4d3aabc734f153"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Migrate from the Blixt L1 driver source (acuvim@0.4.1)."
+changelog: "Decodes its own floats, so it reads the meter in FTW, and leaves out a float that holds no value."

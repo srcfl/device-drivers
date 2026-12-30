@@ -1,5 +1,5 @@
 name: "tesla_cloud"
-version: "0.2.1"
+version: "0.2.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
@@ -18,7 +18,7 @@ tested_devices:
 min_host_version: "2.0.0"
 size_bytes: 23174
 dkb_id: "tesla_cloud"
-sha256: "37864e9194a05607ca193c2f50202e3da801a446ff93597fc92a1a1260132449"
+sha256: "2c8731a71ccd9914f0730879021a88d0f7df89951facbd63c5a51794082ff598"
 signature: ""
 
 bytecode_sha256: ""

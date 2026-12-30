@@ -1,5 +1,5 @@
 name: "teslamate_vehicle"
-version: "0.2.2"
+version: "0.2.3"
 tier: community
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -23,7 +23,7 @@ upstream_docs:
 min_host_version: "2.0.0"
 size_bytes: 19687
 dkb_id: "teslamate_vehicle"
-sha256: "2b315f2f2c1d2ecb86a7bfef0f56e30e9b2aec6255e28ff4cbf5112be63c1fc9"
+sha256: "f25b72d3c88357d5e6053d43ed05fc27741bffc2b4c9422a617c283871e0abe6"
 signature: ""
 
 bytecode_sha256: ""

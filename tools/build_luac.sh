@@ -5,7 +5,9 @@
 # Usage:
 #   bash tools/build_luac.sh                    # builds ./luac55
 #   bash tools/build_luac.sh /tmp/luac          # custom output path
-#   bash tools/build_luac.sh --with-interpreter  # also builds ./lua55
+#   bash tools/build_luac.sh --with-interpreter  # also builds ./lua55 and
+#                                                # ./lua55-64, whose numbers
+#                                                # are 64-bit as in FTW
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -51,4 +53,14 @@ if [ "$BUILD_INTERPRETER" = true ]; then
         -lm
     echo "Built: $INTERP_PATH"
     "$INTERP_PATH" -v
+
+    echo ""
+    echo "Building the same interpreter with 64-bit numbers (LUA_32BITS=0)..."
+    gcc -O2 -std=c99 -DLUA_USE_POSIX -DLUA_32BITS=0 \
+        -I"$SRC_DIR" \
+        -o "$INTERP_PATH-64" \
+        "$SRC_DIR/onelua.c" \
+        -lm
+    echo "Built: $INTERP_PATH-64"
+    "$INTERP_PATH-64" -v
 fi

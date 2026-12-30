@@ -1,5 +1,5 @@
 name: "openevse"
-version: "1.1.0"
+version: "1.1.1"
 tier: community
 author: "Sourceful Labs AB"
 protocol: http
@@ -31,7 +31,7 @@ upstream_docs:
 min_host_version: "2.1.0"
 size_bytes: 18625
 dkb_id: ""
-sha256: "5b16e08734910604df4ee3b8a1907b1e213aa23a7bbbe4191f3355765f690300"
+sha256: "311ebd41e322b99949fb84b63c52eb154765f2c8f5fd65858571ed64a96fd2b6"
 signature: ""
 
 bytecode_sha256: ""

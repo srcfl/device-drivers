@@ -15,7 +15,7 @@ DRIVER = {
   id           = "fronius",
   name         = "Fronius GEN24",
   manufacturer = "Fronius",
-  version      = "2.3.2",
+  version      = "2.4.0",
   protocols    = { "modbus" },
   capabilities = { "pv", "battery" },
   read_only    = true,
@@ -312,6 +312,49 @@ local function module_base(k) return 11 + 20 * (k - 1) end
 
 local function module_name(regs, k)
     return regs_to_string(regs, 8, module_base(k) + 1)
+end
+
+----------------------------------------------------------------------------
+-- Discovery (driver_fingerprint, read-only)
+----------------------------------------------------------------------------
+-- A Fronius names itself in the SunSpec common block: the maker at 40004, the
+-- model at 40020 and the serial number at 40052. The inverter block follows at
+-- 40069. This driver reads its float form (model 111, 112 or 113), so an
+-- inverter set to "int + SF" (101, 102 or 103) is not claimed: it would be
+-- read wrong.
+--
+-- These reads do not go through probe_read, which counts misses for
+-- driver_poll.
+local function fingerprint_read(addr, count)
+    local ok, regs = pcall(host.modbus_read, addr, count, "holding")
+    if ok and complete(regs, count) then return regs end
+    return nil
+end
+
+function driver_fingerprint()
+    local mark = fingerprint_read(40000, 2)
+    if mark == nil then return nil end
+    if mark[1] ~= 0x5375 or mark[2] ~= 0x6E53 then return false end -- "SunS"
+    local maker = fingerprint_read(40004, 16)
+    if maker == nil then return nil end
+    if regs_to_string(maker, 16):sub(1, 7) ~= "Fronius" then return false end
+    local block = fingerprint_read(40069, 1)
+    if block == nil or block[1] < 111 or block[1] > 113 then return nil end
+
+    local hint = { make = "Fronius", confidence = 0.95 }
+    local model = fingerprint_read(40020, 16)
+    if model then
+        local name = "" -- regs_to_string drops the spaces a model name has
+        for i = 1, 16 do
+            local hi, lo = math.floor(model[i] / 256), model[i] % 256
+            if hi >= 32 and hi < 127 then name = name .. string.char(hi) end
+            if lo >= 32 and lo < 127 then name = name .. string.char(lo) end
+        end
+        hint.model = name:match("^%s*(.-)%s*$")
+    end
+    local serial = fingerprint_read(40052, 16)
+    if serial then hint.serial = regs_to_string(serial, 16) end
+    return true, hint
 end
 
 function driver_init(config)

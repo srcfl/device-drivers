@@ -14,7 +14,7 @@ DRIVER = {
     id = "sdm630",
     name = "Eastron SDM630 meter",
     manufacturer = "Eastron",
-    version = "2.0.2",
+    version = "2.0.3",
     protocols = { "modbus" },
     capabilities = { "meter" },
     read_only = true,
@@ -30,16 +30,22 @@ DRIVER = {
     },
 }
 
--- Decode IEEE-754 float32 from two big-endian 16-bit registers. Keeping this
--- in Lua avoids depending on a helper that currently exists only in Blixt.
+-- Decode IEEE-754 float32 from two big-endian 16-bit registers, or nil when
+-- they hold no value. Keeping this in Lua avoids depending on a helper that
+-- currently exists only in Blixt. Works on the 16-bit halves
+-- (docs/WRITING-A-DRIVER.md, "Numbers").
 local function decode_f32_be(hi, lo)
-    local combined = hi * 65536 + lo
-    if combined == 0 then return 0 end
-    local sign = (combined >= 0x80000000) and -1 or 1
-    local exponent = math.floor(combined / 0x800000) % 0x100
-    local mantissa = combined % 0x800000
-    if exponent == 0 then return sign * mantissa * 2^-149 end
-    if exponent == 0xFF then return 0 end
+    local sign = 1
+    if hi >= 0x8000 then sign = -1; hi = hi - 0x8000 end
+    local exponent = math.floor(hi / 128)
+    local mantissa = (hi % 128) * 65536 + lo
+    if exponent == 0 then
+        if mantissa == 0 then return 0 end
+        return sign * mantissa * 2^-149
+    end
+    -- 2^40 is past any reading in W, Wh or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN.
+    if exponent >= 127 + 40 then return nil end
     return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
 end
 
@@ -50,6 +56,11 @@ local function f32(regs, base, address)
     local lo = regs[index + 1]
     if hi == nil or lo == nil then return nil end
     return decode_f32_be(hi, lo)
+end
+
+-- A counter in kWh as whole Wh; nil stays nil.
+local function wh(kwh)
+    return kwh and math.floor(kwh * 1000 + 0.5)
 end
 
 -- Keep the canonical source independent of runtime-specific binary helpers.
@@ -83,20 +94,23 @@ function driver_poll()
         return 1000
     end
 
+    -- A register without a value leaves its field out, never 0. Total power
+    -- is the meter's defining reading: without it, say nothing.
     local base = 0x0000
-    local l1_v = f32(regs, base, 0x00) or 0
-    local l2_v = f32(regs, base, 0x02) or 0
-    local l3_v = f32(regs, base, 0x04) or 0
-    local l1_a = f32(regs, base, 0x06) or 0
-    local l2_a = f32(regs, base, 0x08) or 0
-    local l3_a = f32(regs, base, 0x0A) or 0
-    local l1_w = f32(regs, base, 0x0C) or 0
-    local l2_w = f32(regs, base, 0x0E) or 0
-    local l3_w = f32(regs, base, 0x10) or 0
-    local total_w = f32(regs, base, 0x34) or 0
-    local hz = f32(regs, base, 0x46) or 0
-    local import_wh = math.floor((f32(regs, base, 0x48) or 0) * 1000 + 0.5)
-    local export_wh = math.floor((f32(regs, base, 0x4A) or 0) * 1000 + 0.5)
+    local total_w = f32(regs, base, 0x34)
+    if total_w == nil then return 1000 end
+    local l1_v = f32(regs, base, 0x00)
+    local l2_v = f32(regs, base, 0x02)
+    local l3_v = f32(regs, base, 0x04)
+    local l1_a = f32(regs, base, 0x06)
+    local l2_a = f32(regs, base, 0x08)
+    local l3_a = f32(regs, base, 0x0A)
+    local l1_w = f32(regs, base, 0x0C)
+    local l2_w = f32(regs, base, 0x0E)
+    local l3_w = f32(regs, base, 0x10)
+    local hz = f32(regs, base, 0x46)
+    local import_wh = wh(f32(regs, base, 0x48))
+    local export_wh = wh(f32(regs, base, 0x4A))
 
     -- The lowercase names are the canonical Sourceful telemetry v2 fields.
     -- Mixed-case aliases keep the current Blixt L1 data-model adapter working

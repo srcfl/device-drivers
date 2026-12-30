@@ -1,5 +1,5 @@
 name: "ctc_ecozenith"
-version: "0.2.0"
+version: "0.2.1"
 tier: community
 author: "hannesb90 with the help of Claude Code"
 protocol: modbus
@@ -27,7 +27,7 @@ upstream_docs:
 min_host_version: "2.0.0"
 size_bytes: 21107
 dkb_id: "ctc_ecozenith"
-sha256: "ca916b7f44a92e4dac87002a6a60ad51464ec51fcf41159c354c4f423a39fa73"
+sha256: "0b3bd8f8a35cd6301c3e234bdf645024e2ef2867d415c9a6f38c7cfc37e6b996"
 signature: ""
 bytecode_sha256: ""
 bytecode_signature: ""
