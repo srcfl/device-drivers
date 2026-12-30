@@ -10,6 +10,10 @@ Since 2.1.4 a miss counts only in a poll where another read answered, and a
 register given up is asked again every five minutes. A field whose register
 did not answer, or that holds NaN, is left out, and the meter goes out only
 when its total power answered.
+
+Up to 2.1.4 every address was one too high: Fronius's table counts registers
+from 1, Modbus addresses count from 0. The addresses here follow the SunSpec
+float meter model (213), which starts at 40069.
 """
 
 from __future__ import annotations
@@ -31,24 +35,24 @@ pytestmark = pytest.mark.skipif(
 REFUSAL = "modbus exception function=0x03 code=0x02"
 TRANSPORT = "modbus transport failure: i/o timeout"
 NAN = (0x7FC0, 0x0000)
-TOTAL_W = 40098
+TOTAL_W = 40097
 
 # register: (field, value). SunSpec float32, high word first. Synthetic
 # values, not a capture.
 FIELDS = {
-    40074: ("l1_a", 2.0),
-    40076: ("l2_a", 1.5),
-    40078: ("l3_a", 2.5),
-    40082: ("l1_v", 231.0),
-    40084: ("l2_v", 229.0),
-    40086: ("l3_v", 230.0),
-    40096: ("hz", 50.0),
+    40073: ("l1_a", 2.0),
+    40075: ("l2_a", 1.5),
+    40077: ("l3_a", 2.5),
+    40081: ("l1_v", 231.0),
+    40083: ("l2_v", 229.0),
+    40085: ("l3_v", 230.0),
+    40095: ("hz", 50.0),
     TOTAL_W: ("w", 1250.0),
-    40100: ("l1_w", 462.0),
-    40102: ("l2_w", 343.5),
-    40104: ("l3_w", 575.0),
-    40130: ("export_wh", 800000.0),
-    40138: ("import_wh", 4100000.0),
+    40099: ("l1_w", 462.0),
+    40101: ("l2_w", 343.5),
+    40103: ("l3_w", 575.0),
+    40129: ("export_wh", 800000.0),
+    40137: ("import_wh", 4100000.0),
 }
 METRICS = {"l1_w": "meter_l1_w", "l1_v": "meter_l1_v", "l1_a": "meter_l1_a",
            "hz": "grid_hz"}
@@ -207,3 +211,22 @@ report("later")
     assert "asking again every 5 minutes" in out["later.logs"]
     assert "answers again" in out["later.logs"]
     assert float(out[f"later.{field}"]) == pytest.approx(value)
+
+
+@pytest.mark.parametrize("model, sent, word", [
+    (213, "2", None), (211, "2", None),
+    (113, "0", "is the inverter"),
+    (103, "0", "is the inverter"),
+    (203, "0", "data type to float"),
+])
+def test_fronius_smart_meter_says_when_it_reads_something_else(
+        model: int, sent: str, word: str | None) -> None:
+    out = run(f'''
+h[40069] = {model}
+poll(2)
+report("p")
+''')
+    assert out["p.count"] == sent
+    assert out.get("p.logs", "").count("no reading") == (1 if word else 0)
+    if word:
+        assert word in out["p.logs"]

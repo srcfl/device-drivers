@@ -9,11 +9,14 @@ at 0 % and no grid flow.
 
 Since 1.2.1 a miss counts only in a poll where another read answered, and a
 register given up is asked again every five minutes. A field whose register
-did not answer is left out. PV goes out only when its strings at 0 and 3
-answered, the battery only when 22 answered, the meter only when 70
-answered. A string the inverter refuses three times while other reads
-answer adds nothing to the PV total. The values are synthetic, not a
-capture.
+did not answer is left out. PV goes out only when 10 answered, the battery
+only when 22 answered, the meter only when 70 answered. The values are
+synthetic, not a capture.
+
+Up to 1.2.2 the driver took the inverter's AC output for solar power and read
+the meter with its words the wrong way round and its sign turned. The map here
+is the one evcc and homeassistant-solax-modbus read: 32 bits low word first,
+and a positive meter value is export.
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ TRANSPORT = "modbus transport failure: i/o timeout"
 
 
 def u32(value: int) -> list[int]:
-    return [value >> 16, value & 0xFFFF]
+    return [value & 0xFFFF, value >> 16]     # low word first
 
 
 def i32(value: int) -> list[int]:
@@ -48,20 +51,21 @@ def i16(value: int) -> int:
 
 
 SITE: dict[int, list[int]] = {
-    0: [3900, 85, 2000],         # PV1 390.0 V, 8.5 A, 2000 W
-    3: [3800, 80, 1150],         # PV2 380.0 V, 8.0 A, 1150 W
+    0: [2310, 90, 2100],         # the inverter's AC side: not solar
+    3: [3900, 3800, 51, 30],     # PV 390.0 V, 380.0 V, 5.1 A, 3.0 A
     7: [5001],                   # 50.01 Hz
     8: [38],                     # radiator 38 C
+    10: [2000, 1150],            # PV 2000 W and 1150 W
     20: [3200],                  # 320.0 V
     21: [i16(-31)],              # -3.1 A
     22: [i16(-1000)],            # -1000 W: discharge
     24: [24],                    # 24 C
     28: [60],                    # 60 %
     36: [250, 300],              # 25.0 A charge, 30.0 A discharge
-    68: u32(123456),             # 12345.6 kWh
-    70: i32(-1200),              # -1200 W: export
+    70: i32(1200),               # feed-in 1200 W: export
     72: u32(65400),              # 654.00 kWh
     74: u32(123456),             # 1234.56 kWh
+    148: u32(123456),            # 12345.6 kWh
 }
 
 
@@ -138,6 +142,7 @@ report("awake")
     assert not any(k.startswith("asleep.metric.") for k in out)
     assert float(out["awake.pv.W"]) == pytest.approx(-3150.0)
     assert float(out["awake.pv.mppt2_v"]) == pytest.approx(380.0)
+    assert float(out["awake.pv.mppt1_a"]) == pytest.approx(5.1)
     assert float(out["awake.pv.total_generation_Wh"]) == pytest.approx(12345600.0)
     assert float(out["awake.battery.W"]) == pytest.approx(-1000.0)
     assert float(out["awake.battery.A"]) == pytest.approx(-3.1)
@@ -146,10 +151,11 @@ report("awake")
     assert float(out["awake.meter.W"]) == pytest.approx(-1200.0)
     assert float(out["awake.meter.Hz"]) == pytest.approx(50.01)
     assert float(out["awake.meter.total_export_Wh"]) == pytest.approx(654000.0)
+    assert float(out["awake.meter.total_import_Wh"]) == pytest.approx(1234560.0)
     assert float(out["awake.metric.inverter_temp_c"]) == pytest.approx(38.0)
 
 
-@pytest.mark.parametrize("failed, kind", [(0, "pv"), (3, "pv"), (22, "battery"),
+@pytest.mark.parametrize("failed, kind", [(10, "pv"), (22, "battery"),
                                           (70, "meter")])
 def test_solax_stream_left_out_when_its_power_does_not_answer(
         failed: int, kind: str) -> None:
@@ -165,12 +171,12 @@ report("p")
 
 def test_solax_fields_that_do_not_answer_are_left_out() -> None:
     out = run(f'''
-{refuse(7, 20, 21, 28, 36, 68, 72, 74)}
+{refuse(3, 7, 20, 21, 28, 36, 72, 74, 148)}
 driver_init({{}})
 poll(1)
 report("p")
 ''')
-    for key in ("pv.total_generation_Wh", "battery.V", "battery.A",
+    for key in ("pv.total_generation_Wh", "pv.mppt1_v", "battery.V", "battery.A",
                 "battery.SoC_nom_fract", "battery.temperature_C",
                 "battery.available_charge_W", "battery.available_discharge_W",
                 "meter.Hz", "meter.total_import_Wh", "meter.total_export_Wh",
@@ -181,22 +187,11 @@ report("p")
     assert float(out["p.meter.W"]) == pytest.approx(-1200.0)
 
 
-def test_solax_string_the_inverter_does_not_have_adds_nothing() -> None:
-    # PV2 refused while the rest answer: PV is left out until PV2 has missed
-    # three times, then PV1 alone. Once PV2 answers, both count again.
+def test_solax_import_is_positive() -> None:
     out = run(f'''
-{refuse(3)}
+host._modbus_registers.input[70] = {lua_list(i32(-1200))}
 driver_init({{}})
 poll(1)
-report("first")
-poll(3)
-report("given_up")
-host._modbus_read_fail_addresses[3] = nil
-poll(61)
-report("back")
+report("p")
 ''')
-    assert out["first.pv.count"] == "0"
-    assert float(out["given_up.pv.W"]) == pytest.approx(-2000.0)
-    assert "given_up.pv.mppt2_v" not in out
-    assert float(out["back.pv.W"]) == pytest.approx(-3150.0)
-    assert float(out["back.pv.mppt2_v"]) == pytest.approx(380.0)
+    assert float(out["p.meter.W"]) == pytest.approx(1200.0)
