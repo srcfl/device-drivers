@@ -212,7 +212,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.1",
+      "catalog_version": "1.1.2",
       "driver_id": "ambibox_v2x",
       "targets": {
         "blixt-l1": {
@@ -569,7 +569,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.1.1",
+      "catalog_version": "2.1.2",
       "driver_id": "ferroamp_dc2_v2x",
       "targets": {
         "blixt-l1": {
