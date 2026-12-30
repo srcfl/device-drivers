@@ -14,11 +14,13 @@ DRIVER = {
   id           = "fronius_smart_meter",
   name         = "Fronius Smart Meter",
   manufacturer = "Fronius",
-  version      = "2.1.4",
+  version      = "2.2.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "meter" },
   read_only    = true,
   description  = "Fronius Smart Meter three-phase energy meter via Modbus TCP (SunSpec).",
+  setup_hint   = "Switch on Modbus TCP in the inverter with data type float. The meter's Unit ID is 200, or 240 on an older inverter.",
   homepage     = "https://www.fronius.com",
   authors      = { "FTW contributors" },
   tested_models = { "Smart Meter 50kA-3", "Smart Meter 63A-3", "Smart Meter TS 65A-3" },
@@ -26,18 +28,26 @@ DRIVER = {
   verification_notes = "Ported from a reference implementation. Not yet verified against live hardware on a FTW site.",
   connection_defaults = {
     port    = 502,
-    unit_id = 1,
+    unit_id = 200,
   },
 }
 --
 -- Register map (all HOLDING, all SunSpec F32 BE pairs — hi word first):
---   40074/40076/40078 — per-phase current (A)
---   40082/40084/40086 — per-phase voltage (V)
---   40096             — grid frequency (Hz)
---   40098             — total AC power (W)  positive = importing from grid
---   40100/40102/40104 — per-phase power (W)
---   40130             — total export energy (Wh)  lifetime counter
---   40138             — total import energy (Wh)  lifetime counter
+--   40069             — SunSpec model: 211, 212 or 213 is a meter in float form
+--   40073/40075/40077 — per-phase current (A)
+--   40081/40083/40085 — per-phase voltage (V)
+--   40095             — grid frequency (Hz)
+--   40097             — total AC power (W)  positive = importing from grid
+--   40099/40101/40103 — per-phase power (W)
+--   40129             — total export energy (Wh)  lifetime counter
+--   40137             — total import energy (Wh)  lifetime counter
+--
+-- These are Modbus addresses, which count from 0. Fronius's own table counts
+-- registers from 1 and lists total power as 40098. Up to 2.1.4 the driver used
+-- those numbers as addresses, so every value was read one register too late.
+--
+-- The meter answers through the inverter, at its own Unit ID: 200 on a GEN24,
+-- 240 on a Datamanager. Unit ID 1 is the inverter itself.
 --
 -- Sign convention (site/EMS):
 --   meter.w  : positive = importing from grid, negative = exporting
@@ -186,28 +196,57 @@ end
 -- Telemetry polling
 ----------------------------------------------------------------------------
 
+-- What answers at this address, by its SunSpec model. An inverter (101-103,
+-- 111-113) or a meter in whole-number form (201-204) has other values at the
+-- registers below, so nothing is sent. Anything else is read as before.
+local model_checked = false
+local wrong_model_logged = false
+
+local function wrong_model()
+    if model_checked then return false end
+    local regs = probe_read(40069, 1, "holding")
+    if not regs then return false end
+    local why
+    if regs[1] >= 101 and regs[1] <= 113 then
+        why = "this Unit ID is the inverter; the meter's is 200, or 240 on an older inverter"
+    elseif regs[1] >= 201 and regs[1] <= 204 then
+        why = "the inverter sends whole numbers; set its Modbus data type to float"
+    end
+    if why == nil then
+        model_checked = true
+        return false
+    end
+    if not wrong_model_logged then
+        wrong_model_logged = true
+        host.log("warn", "Fronius Smart Meter: no reading, " .. why)
+    end
+    return true
+end
+
 local function poll_once()
+    if wrong_model() then return 5000 end
+
     -- Total AC power (W) — Fronius: positive = import, matches site convention.
     -- Without it there is no trustworthy site-meter reading; do not emit a
     -- fabricated 0 W while the meter does not answer.
-    local total_w = read_f32(40098)
+    local total_w = read_f32(40097)
     if total_w == nil then
         return 5000
     end
 
     -- Optional phase / energy fields: omit nil rather than coercing to 0.
-    local l1_a = read_f32(40074)
-    local l2_a = read_f32(40076)
-    local l3_a = read_f32(40078)
-    local l1_v = read_f32(40082)
-    local l2_v = read_f32(40084)
-    local l3_v = read_f32(40086)
-    local hz = read_f32(40096)
-    local l1_w = read_f32(40100)
-    local l2_w = read_f32(40102)
-    local l3_w = read_f32(40104)
-    local export_wh = read_f32(40130)
-    local import_wh = read_f32(40138)
+    local l1_a = read_f32(40073)
+    local l2_a = read_f32(40075)
+    local l3_a = read_f32(40077)
+    local l1_v = read_f32(40081)
+    local l2_v = read_f32(40083)
+    local l3_v = read_f32(40085)
+    local hz = read_f32(40095)
+    local l1_w = read_f32(40099)
+    local l2_w = read_f32(40101)
+    local l3_w = read_f32(40103)
+    local export_wh = read_f32(40129)
+    local import_wh = read_f32(40137)
 
     local meter = { w = total_w }
     if l1_w ~= nil then meter.l1_w = l1_w end
