@@ -804,8 +804,8 @@ drivers:
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 66902
-    sha256: "3d31ce16b3dd9e11b70657c8c8a09aefaede3414f09eb604aef216abb094e9cc"
+    size_bytes: 66929
+    sha256: "81183ad7cf9928e915d78f0ee52c36d5400629a62e93a7c6bd9e39efaf175e9f"
   - name: "tesla_cloud"
     version: "0.2.2"
     tier: community

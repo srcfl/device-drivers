@@ -11,6 +11,7 @@ DRIVER = {
   manufacturer = "Sungrow",
   version      = "1.8.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "meter", "pv", "battery", "pv-curtail" },
   description  = "Sungrow SH-series hybrid inverters with LFP battery, via Modbus TCP.",
   setup_hint   = "Turn on Modbus TCP port 502 on the WiNet-S dongle; Sungrow ships it closed.",

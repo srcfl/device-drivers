@@ -21,6 +21,9 @@ limits also apply, and the driver does not raise them above 5 kW. Everything
 else is unchanged. Covered by the Lua harness; **orders above 5 kW have not been
 run on hardware.**
 
+The driver now states what it measures, so FTW starts its learning of the home
+over with this update and keeps it through later ones.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
