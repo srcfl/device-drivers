@@ -206,15 +206,15 @@ drivers:
     size_bytes: 6281
     sha256: "698ac50e919f452e10254b9b0c49fa4d1c2316cbe58998b370f33c6d7d829c56"
   - name: "easee_cloud"
-    version: "1.5.4"
+    version: "1.5.5"
     tier: core
     protocol: http
     connectivity: cloud
     setup: [vendor_portal]
     ders: [ev]
     control: true
-    size_bytes: 89851
-    sha256: "28ad189092ea526667c45c31ad4cbd20819b3630140176a520da5125334d0002"
+    size_bytes: 90575
+    sha256: "9cef82351e501db2ee08a988b0aff7e3663934c69e2b1d0f540ae2c774567b33"
   - name: "enphase"
     version: "0.1.0"
     tier: community

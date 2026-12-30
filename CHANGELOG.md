@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### easee_cloud 1.5.5: a stand-down that failed says so
+
+When FTW can no longer steer the charger, the driver pauses it and sets 0 A. If
+the Easee cloud did not answer, it still reported that as done. FTW stopped
+trying, and the car went on at the last current FTW had set. The driver now
+reports the failure, so FTW keeps its control blocked and tries again; the
+cloud is asked at most once a minute. The pause or the 0 A alone is enough, as
+either holds the car (#138).
+
 ### deye 2.3.0: the inverter comes back as it was
 
 To steer the battery, FTW changes 15 settings in a Deye, and the inverter keeps

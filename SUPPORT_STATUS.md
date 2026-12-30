@@ -48,8 +48,8 @@ Catalog source is not proof that a target can install or run a driver.
 | deye | 2.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | deye_micro | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | deye_micro | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| easee_cloud | 1.5.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| easee_cloud | 1.5.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| easee_cloud | 1.5.5 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| easee_cloud | 1.5.5 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | enphase | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | enphase | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | esphome_dsmr | 1.0.8 | ftw-core | not_assessed | — | not_recorded | not_assessed |
