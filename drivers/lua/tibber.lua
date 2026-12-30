@@ -38,6 +38,7 @@ DRIVER = {
   manufacturer = "Tibber",
   version      = "1.1.5",
   protocols    = { "websocket", "http" },
+  measurement_version = 1,
   capabilities = { "meter" },
   read_only    = true,
   http_hosts   = { "api.tibber.com" },

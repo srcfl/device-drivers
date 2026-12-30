@@ -16,9 +16,9 @@ tested_devices:
     notes: "Tibber Pulse grid meter via GraphQL-transport-ws liveMeasurement stream."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 13140
+size_bytes: 13167
 dkb_id: "tibber"
-sha256: "2a1e95e5c7b29dfdb0c19ef26fded83ae8e756b21ac7d2d989e262999c768d43"
+sha256: "8776958a8addaa8a899deabee78297d155566bc10d5c31ce929de510fa443347"
 signature: ""
 
 bytecode_sha256: ""
