@@ -21,9 +21,9 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 8799
+size_bytes: 8826
 dkb_id: ""
-sha256: "cdc699e326992c0e3cfa9030cc7c4d61c636223d0319d7e1cbfa1cc316c1582b"
+sha256: "4bac0292808c0b69473ef36862d51e172d5ff7d1e2f627bc0d030964e3769276"
 signature: ""
 
 bytecode_sha256: ""

@@ -355,8 +355,8 @@ drivers:
     setup: [bridge]
     ders: [pv]
     control: false
-    size_bytes: 8799
-    sha256: "cdc699e326992c0e3cfa9030cc7c4d61c636223d0319d7e1cbfa1cc316c1582b"
+    size_bytes: 8826
+    sha256: "4bac0292808c0b69473ef36862d51e172d5ff7d1e2f627bc0d030964e3769276"
   - name: "growatt"
     version: "2.2.3"
     tier: community

@@ -49,6 +49,7 @@ DRIVER = {
   manufacturer = "GoodWe",
   version      = "0.1.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "pv" },
   unit_ids     = { 127 },
   read_only    = true,
