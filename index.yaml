@@ -165,8 +165,8 @@ drivers:
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 31903
-    sha256: "e4f4e71138869c51b701e7915ff6ddfdfd123631f9533849143e1e42f9b9178e"
+    size_bytes: 32602
+    sha256: "3f2b7244cf32fe4786abd41d8f0fd5a1bbec852687c95da2416171b5b09b139f"
   - name: "ctek_v2"
     version: "0.3.7"
     tier: core
@@ -175,8 +175,8 @@ drivers:
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 16410
-    sha256: "68328952afca8dd5629921aaed4313609c4db074a8d64ee60bad14d43ca7c990"
+    size_bytes: 17152
+    sha256: "35f332148cd52fec686e1ccdf4f2d0da6a813108833a6e2b90b3a14cd7ccc4f0"
   - name: "deye-svk"
     version: "0.2.6"
     tier: community
