@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### victron 2.4.0, victron_mqtt 1.3.0: solar wired in on the grid side
+
+A GX keeps AC solar in three places: on the output of the MultiPlus or Quattro,
+on the grid side and on the genset side. Both drivers read only the first, so
+for example a Fronius wired in on the grid side showed as 0 W. They now add all
+three. The registers (811 to 816) and topics are Victron's own list. A home with
+such an inverter gets a new solar reading, so FTW starts learning over once.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
