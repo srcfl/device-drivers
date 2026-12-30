@@ -187,14 +187,14 @@ drivers:
     size_bytes: 24660
     sha256: "15d62fa831e091a425d9f2fcfda03543fc9ee47e687b434bd5a4e32597c442f4"
   - name: "deye"
-    version: "2.2.1"
+    version: "2.3.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 32995
-    sha256: "67b8215cb2a0887a597b78b9b1af1c44fffcac6b9f48b8155f80949c444919f5"
+    size_bytes: 36464
+    sha256: "03d5522959be9a2749c9d2e36c48e3cfc8594441433c2bdebe0efce803920121"
   - name: "deye_micro"
     version: "0.1.0"
     tier: community

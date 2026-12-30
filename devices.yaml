@@ -275,24 +275,13 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "Needs an FTW Core that knows solarman_serial. Read on two 600 W inverters with two inputs."
-      - name: "SUN Single-Phase Hybrid (LV)"
-        variants: [SUN-5K-SG01LP1-EU, SUN-6K-SG01LP1-EU, SUN-8K-SG01LP1-EU]
-        regions: [EU]
-        protocols:
-          - protocol: modbus
-            driver: "deye"
-            version: "2.2.1"
-            ders: [battery, meter, pv]
-            control: true
-        firmware_versions: ""
-        notes: "Single-phase hybrid with LV battery"
       - name: "SUN String (Grid-Tie)"
         variants: [SUN-10K-G, SUN-12K-G, SUN-8K-G]
         regions: [EU, INT]
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -303,7 +292,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -314,7 +303,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
