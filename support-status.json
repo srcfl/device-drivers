@@ -1472,7 +1472,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.4",
+      "catalog_version": "1.1.5",
       "driver_id": "shelly",
       "targets": {
         "blixt-l1": {
@@ -1913,7 +1913,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.1.4",
+      "catalog_version": "1.1.5",
       "driver_id": "tibber",
       "targets": {
         "blixt-l1": {

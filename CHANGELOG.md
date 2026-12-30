@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### shelly 1.1.5, tibber 1.1.5: found again without a restart
+
+After a power cut FTW can be up before the Shelly is. The driver looked for the
+device once, at start, and then sent nothing until FTW restarted. It now looks
+on every poll until the device answers.
+
+Tibber's stream can stay open at our end and be dead at the other, for example
+after the router restarted. The driver reconnected only when the stream closed.
+It now opens a new one after 90 s without a reading, and waits longer between
+tries. A message without power is no longer sent as 0 W.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
