@@ -1,5 +1,5 @@
 name: "sigenergy"
-version: "1.2.2"
+version: "1.3.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -41,12 +41,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 13613
+size_bytes: 19164
 dkb_id: "sigenergy"
-sha256: "bbc70deb2d030dd4a2b96e131954467bc07a9b79a2fccb444bd8787aa1ad15a1"
+sha256: "b7f8461acfb537294baa6373ec1a09374d60a0d754ea1cccc26ce4652b154cdb"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the plant again after a silent start and leaves out fields whose register did not answer."
+changelog: "Battery orders now take effect: the driver turns remote control on by itself, 0 W holds the battery, and the plant gets its own battery limits back. Not tried on hardware."

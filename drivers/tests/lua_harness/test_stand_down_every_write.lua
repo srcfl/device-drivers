@@ -18,6 +18,8 @@ local function boot()
     DRIVER = nil
     dofile("drivers/lua/" .. id .. ".lua")
     host._modbus_registers.holding[20] = { 50000, 0 }   -- deye-svk rated power
+    host._modbus_registers.input[30069] = 5800          -- sigenergy rated power
+    host._modbus_registers.input[30071] = 6400
     pcall(driver_init, {})
     driver_command("init", 0, {})
     host._calls = {}

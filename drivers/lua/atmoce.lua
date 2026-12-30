@@ -35,7 +35,7 @@ local link_failed = false
 local function landed(err, addr, val)
     if err == nil or err == "" then return true end
     if not device_refused(err) then link_failed = true end
-    host.log("warn", string.format("ATMOCE: write %d=%d failed: %s", addr, val, tostring(err)))
+    host.log("warn", string.format("ATMOCE: write %d=%s failed: %s", addr, tostring(val), tostring(err)))
     return false
 end
 
@@ -71,8 +71,8 @@ end
 -- asking and picks the gateway up on the first poll it answers. Up to 1.1.1
 -- such a start used up every try and the driver sent zeros until restart.
 --
--- Poll reads only. The control path below writes and never reads, so a
--- register the poll gave up on cannot veto a later setpoint.
+-- Poll reads only. The control path below reads the protocol version on its
+-- own, so a register the poll gave up on cannot veto a later setpoint.
 local GIVE_UP_AFTER = 3
 local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
@@ -284,55 +284,149 @@ local STAND_DOWN_RETRY_MS = 60000
 local commanded = false
 local stand_down_try_ms = nil
 
--- Exit forced mode and return to local control. Both writes are tried: a
--- refused first one must not leave remote control on.
+local function claim()
+    commanded = true
+    stand_down_try_ms = nil
+end
+
+-- Remote control. Registers and values from evcc's atmoce templates and
+-- github.com/pacorola/Atmoce_battery_HA, which is used with an MC100.
+--   60301  1 = remote control on, 0 = the gateway runs the battery. The
+--          gateway drops other control writes while this is 0.
+--   60310  0 = charge, 1 = discharge, 2 = no order, the gateway runs the
+--          battery, 99 = standby: neither charge nor discharge
+--   60314  power for 0 and 1, U32, W
+--   60322  most solar power, U32, W. From protocol 1.6. Taken only under
+--          remote control, and the gateway keeps it after a hand-back.
+--   60026  protocol version, 0x0106 = 1.6
+local REMOTE_CONTROL, ORDER, ORDER_POWER = 60301, 60310, 60314
+local SOLAR_LIMIT, PROTOCOL_VERSION = 60322, 60026
+local ORDER_CHARGE, ORDER_DISCHARGE, ORDER_NONE, ORDER_STANDBY = 0, 1, 2, 99
+-- No solar limit, 0xFFFFFFFF, as its two words: a host with 32-bit numbers
+-- cannot hold it as one.
+local NO_SOLAR_LIMIT = { 65535, 65535 }
+local SOLAR_LIMIT_PROTOCOL = 0x0106
+
+-- True from the write that turns remote control on until the next hand-back.
+local remote_on = false
+local solar_limited = false
+local protocol_version
+local told_no_solar_limit = false
+
+-- End the order and return to local control. Both writes are tried: a refused
+-- first one must not leave remote control on.
 local function hand_back()
-    local forced_off = write(60310, 2)
-    local remote_off = write(60301, 0)
-    return forced_off and remote_off
+    remote_on = false
+    local order_ended = write(ORDER, ORDER_NONE)
+    local remote_off = write(REMOTE_CONTROL, 0)
+    if order_ended and remote_off then commanded = false end
+    return order_ended and remote_off
+end
+
+-- Turn remote control on, unless it is on already, and go straight to standby:
+-- an old charge or discharge order must not run until the new one lands. The
+-- gateway would drop the standby if it came first.
+local function take_control()
+    claim()
+    if not remote_on then
+        remote_on = write(REMOTE_CONTROL, 1) and write(ORDER, ORDER_STANDBY)
+    end
+    return remote_on
+end
+
+-- The power goes before the direction, so a new direction never runs at an old
+-- power.
+local function order_battery(power_w)
+    if not take_control() then return false end
+    if power_w > 0 then
+        return write_u32(ORDER_POWER, power_w) and write(ORDER, ORDER_CHARGE)
+    elseif power_w < 0 then
+        return write_u32(ORDER_POWER, power_w) and write(ORDER, ORDER_DISCHARGE)
+    end
+    return write(ORDER, ORDER_STANDBY)
+end
+
+-- True or false once the gateway has told its protocol version, nil before.
+local function has_solar_limit()
+    if protocol_version == nil then
+        local ok, regs = pcall(host.modbus_read, PROTOCOL_VERSION, 1, "holding")
+        if ok and complete(regs, 1) then protocol_version = regs[1] end
+    end
+    return protocol_version and protocol_version >= SOLAR_LIMIT_PROTOCOL
+end
+
+-- Set the solar limit in watts, or lift it with nil. While the gateway runs the
+-- battery, remote control is on only for the write.
+local function set_solar_limit(watts)
+    local borrowed = not remote_on
+    local ok = take_control()
+    if ok and watts then
+        ok = write_u32(SOLAR_LIMIT, watts)
+    elseif ok then
+        ok = landed(host.write_registers(SOLAR_LIMIT, NO_SOLAR_LIMIT), SOLAR_LIMIT, "no limit")
+        if ok then solar_limited = false end
+    end
+    if borrowed and not hand_back() then return false end
+    return ok
+end
+
+local function curtail(power_w)
+    if not has_solar_limit() then
+        if not told_no_solar_limit then
+            told_no_solar_limit = true
+            host.log("warn", "ATMOCE: solar limit refused, the gateway has not said " ..
+                "that it speaks protocol 1.6 or later")
+        end
+        return false
+    end
+    -- Also true for a write that gets lost: the gateway may have taken it.
+    solar_limited = true
+    return set_solar_limit(math.abs(power_w))
+end
+
+-- FTW Core remembers across a restart that it owes this, so the limit is
+-- lifted also when this run did not set it.
+local function curtail_disable()
+    local possible = has_solar_limit()
+    if possible == nil then return false end
+    return not possible or set_solar_limit(nil)
 end
 
 function driver_command(action, power_w, cmd)
-    commanded = true
-    stand_down_try_ms = nil
     if action == "init" then
-        -- Enable remote communication control
-        return write(60301, 1)
+        return take_control()
     elseif action == "battery" then
-        if power_w > 0 then
-            -- Forced charging
-            return write(60310, 0) and write_u32(60314, power_w)
-        elseif power_w < 0 then
-            -- Forced discharging
-            return write(60310, 1) and write_u32(60314, math.abs(power_w))
-        end
-        -- Exit forced mode
-        return write(60310, 2)
+        return order_battery(power_w)
     elseif action == "curtail" then
-        -- Force charge to absorb excess PV
-        return write(60310, 0) and write_u32(60314, math.abs(power_w))
+        return curtail(power_w)
     elseif action == "curtail_disable" then
-        return write(60310, 2)
+        return curtail_disable()
     elseif action == "deinit" then
-        return hand_back()
+        claim()
+        local lifted = not solar_limited or set_solar_limit(nil)
+        return hand_back() and lifted
     end
     return false
 end
 
+-- The solar limit stays: FTW Core lifts it with curtail_disable.
 function driver_default_mode()
     local now = host.millis()
     if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
         return not commanded
     end
     link_failed = false
-    local held = hand_back()
+    hand_back()
     if link_failed then return false end
     stand_down_try_ms = now
-    if held then commanded = false end
     return not commanded
 end
 
+-- FTW Core stands the driver down before this, so there is normally nothing
+-- left to write.
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    local lifted = not solar_limited or set_solar_limit(nil)
+    return (not commanded or hand_back()) and lifted
 end

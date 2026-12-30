@@ -25,8 +25,8 @@ PROTOCOL = "modbus"
 -- asking and picks the plant up on the first poll it answers. Up to 1.2.0
 -- such a start used up every try and the driver sent zeros until restart.
 --
--- Poll reads only. The control path below writes and never reads, so a
--- register the poll gave up on cannot veto a later setpoint.
+-- Poll reads only. The control path below reads the rated battery power on its
+-- own, so a register the poll gave up on cannot veto a later setpoint.
 local GIVE_UP_AFTER = 3
 local RETRY_EVERY_MS = 5 * 60 * 1000
 local read_failures = {}
@@ -139,8 +139,62 @@ local function write_u32(addr, val)
     return landed(host.write_registers(addr, {hi, lo}), addr, val)
 end
 
+-- Remote control. "Sigenergy Modbus Protocol" V2.9 (2026-05-13), plant
+-- parameters at slave 247. The plant follows 40031 only while 40029 is 1.
+-- 40032 and 40034 "take effect globally regardless of the EMS operating
+-- mode": they cap the battery after 40029 is back at 0 as well. An owner of a
+-- SigenStor EC 10.0 measured that: a discharge limit left behind held the
+-- battery at that power in the plant's own mode
+-- (github.com/maigner/Energiegemeinschaft, inverters/sigenergy/README.md).
+local REMOTE_EMS      = 40029   -- U16, 1 = on
+local REMOTE_MODE     = 40031   -- U16, appendix 6
+local CHARGE_LIMIT    = 40032   -- U32, W
+local DISCHARGE_LIMIT = 40034   -- U32, W
+local SOLAR_LIMIT     = 40036   -- U32, W
+
+local MODE_STANDBY   = 1        -- neither charges nor discharges
+local MODE_SELF_USE  = 2        -- the plant runs the battery itself
+local MODE_CHARGE    = 4        -- solar first, then the grid
+-- Discharge with solar first. 6 is battery first, and two owners measured that
+-- it cuts solar to zero while the sun shines, whatever the limit; 5 adds the
+-- battery to the solar (github.com/vanklompf/energy-optimizer, config.py;
+-- github.com/RobertHell82/EEGEnergyOptimizer2, inverter/sigenergy.py).
+local MODE_DISCHARGE = 5
+-- No solar limit, 4294967294, as its two words: a host with 32-bit numbers
+-- cannot hold it as one.
+local NO_SOLAR_LIMIT = { 65535, 65534 }
+
+-- True from the write that turns remote control on until the next hand-back.
+local remote_on = false
+-- FTW has written 40031, 40032 or 40034 and not yet put them back.
+local battery_taken = false
+local solar_limited = false
+local remote_ignored = false
+local rated_charge_w, rated_discharge_w
+
 function driver_init(config)
     host.set_make("Sigenergy")
+end
+
+-- The app has a switch of its own, "Remote EMS Scheduling Enable". With it
+-- off the plant takes the write to 40029 and the register still reads 0.
+-- Something else may also turn remote control off. The next order turns it on
+-- again.
+local function check_remote_on()
+    if not remote_on then return end
+    local regs = probe_read(REMOTE_EMS, 1, "holding")
+    if not regs then return end
+    if regs[1] ~= 0 then
+        remote_ignored = false
+        return
+    end
+    remote_on = false
+    if not remote_ignored then
+        host.log("warn", "Sigenergy: remote control is off in the plant, so battery " ..
+            "orders do nothing. Check that Remote EMS Scheduling Enable is on in the " ..
+            "mySigen app")
+    end
+    remote_ignored = true
 end
 
 -- A field whose register did not answer is left out, never sent as zero.
@@ -280,6 +334,7 @@ function driver_poll()
     -- Reads made by a command since the last poll do not count.
     poll_answered, poll_missed = false, {}
     local interval = poll_once()
+    check_remote_on()
     settle_poll()
     return interval
 end
@@ -296,49 +351,125 @@ local STAND_DOWN_RETRY_MS = 60000
 local commanded = false
 local stand_down_try_ms = nil
 
-function driver_command(action, power_w, cmd)
+local function claim()
     commanded = true
     stand_down_try_ms = nil
-    if action == "init" then
-        -- Enable Remote EMS
-        return write(40029, 1)
-    elseif action == "battery" then
-        if power_w > 0 then
-            -- Command charging (PV first)
-            return write(40031, 4) and write_u32(40032, power_w)
-        elseif power_w < 0 then
-            -- Command discharging (ESS first)
-            return write(40031, 6) and write_u32(40034, math.abs(power_w))
+end
+
+-- ESS rated charging and discharging power: input 30068 and 30070, U32, W.
+-- The top of the range 40032 and 40034 take, and what a hand-back sets them to.
+local function read_rated_power()
+    if rated_charge_w then return true end
+    local ok, regs = pcall(host.modbus_read, 30068, 4, "input")
+    if ok and complete(regs, 4) then
+        local charge = host.decode_u32_be(regs[1], regs[2])
+        local discharge = host.decode_u32_be(regs[3], regs[4])
+        -- All ones means "not known". It is far above the bound, or negative
+        -- on a host with 32-bit numbers.
+        if charge > 0 and charge < 1e9 and discharge > 0 and discharge < 1e9 then
+            rated_charge_w, rated_discharge_w = charge, discharge
+            return true
         end
-        -- Max self-consumption
-        return write(40031, 2)
+    end
+    host.log("warn", "Sigenergy: battery order refused, the plant did not report the " ..
+        "battery's rated power and FTW could not lift its limit again")
+    return false
+end
+
+-- Turn remote control on, unless it is on already. The plant keeps the last
+-- 40031 while remote control is off, so standby goes in first: an old charge
+-- or discharge order must not run until the new one lands.
+local function take_control()
+    if remote_on then
+        claim()
+        return true
+    end
+    if not read_rated_power() then return false end
+    claim()
+    battery_taken = true
+    remote_on = write(REMOTE_MODE, MODE_STANDBY) and write(REMOTE_EMS, 1)
+    return remote_on
+end
+
+-- The limit goes before the mode, so the new mode never runs at an old limit.
+local function order_battery(power_w)
+    if not take_control() then return false end
+    if power_w > 0 then
+        return write_u32(CHARGE_LIMIT, math.min(power_w, rated_charge_w))
+            and write(REMOTE_MODE, MODE_CHARGE)
+    elseif power_w < 0 then
+        return write_u32(DISCHARGE_LIMIT, math.min(-power_w, rated_discharge_w))
+            and write(REMOTE_MODE, MODE_DISCHARGE)
+    end
+    return write(REMOTE_MODE, MODE_STANDBY)
+end
+
+-- Remote control off first: the plant is then in its own mode, and what
+-- follows cannot start anything. If FTW has ordered the battery, 40031 goes to
+-- self-consumption, which is harmless should something else turn remote
+-- control on, and both limits go to rated power. A refused write does not stop
+-- the ones after it, with one exception: while the plant may still be charging
+-- or discharging on FTW's order, the limits stay where they are.
+local function hand_back()
+    remote_on = false
+    local ok = write(REMOTE_EMS, 0)
+    if battery_taken then
+        local idle = write(REMOTE_MODE, MODE_SELF_USE)
+        if not (ok or idle) then return false end
+        ok = idle and ok
+        ok = write_u32(CHARGE_LIMIT, rated_charge_w) and ok
+        ok = write_u32(DISCHARGE_LIMIT, rated_discharge_w) and ok
+    end
+    if ok then commanded, battery_taken = false, false end
+    return ok
+end
+
+local function lift_solar_limit()
+    local err = host.write_registers(SOLAR_LIMIT, NO_SOLAR_LIMIT)
+    if not landed(err, SOLAR_LIMIT, "no limit") then return false end
+    solar_limited = false
+    return true
+end
+
+function driver_command(action, power_w, cmd)
+    if action == "init" then
+        return take_control()
+    elseif action == "battery" then
+        return order_battery(power_w)
     elseif action == "curtail" then
-        -- Limit PV output
-        return write_u32(40036, math.abs(power_w))
+        claim()
+        solar_limited = true
+        return write_u32(SOLAR_LIMIT, power_w)
     elseif action == "curtail_disable" then
-        -- Remove PV limit (set to max)
-        return write_u32(40036, 4294967294)
+        claim()
+        return lift_solar_limit()
     elseif action == "deinit" then
-        -- Disable Remote EMS, return to local control
-        return write(40029, 0)
+        claim()
+        local back = hand_back()
+        return (not solar_limited or lift_solar_limit()) and back
     end
     return false
 end
 
+-- The solar limit stays: FTW Core lifts it with curtail_disable and remembers
+-- across a restart that it owes that.
 function driver_default_mode()
     local now = host.millis()
     if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
         return not commanded
     end
     link_failed = false
-    local held = write(40029, 0)
+    hand_back()
     if link_failed then return false end
     stand_down_try_ms = now
-    if held then commanded = false end
     return not commanded
 end
 
+-- FTW Core stands the driver down before this, so there is normally nothing
+-- left to write.
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    local back = not commanded or hand_back()
+    return (not solar_limited or lift_solar_limit()) and back
 end

@@ -382,26 +382,60 @@ local STAND_DOWN_RETRY_MS = 60000
 local commanded = false
 local stand_down_try_ms = nil
 
-function driver_command(action, power_w, cmd)
+local function claim()
     commanded = true
     stand_down_try_ms = nil
+end
+
+-- True from the write that turns EMS battery control on until the next
+-- hand-back.
+local remote_on = false
+local told_no_solar_limit = false
+
+local function hand_back()
+    remote_on = false
+    if not write(50000, MODE_GENERAL) then return false end
+    commanded = false
+    return true
+end
+
+-- Turn EMS battery control on, unless it is on already. The inverter follows
+-- 50207 only in that mode and keeps its last value, so it goes to 0 first: an
+-- old target must not run until the new one lands. The new target goes after
+-- the mode, because an owner saw one written before it be read back but not
+-- acted on (github.com/henrikekblad/spotnav-home-assistant, battery/commands.py).
+local function take_control()
+    claim()
+    if not remote_on then
+        remote_on = write(50207, 0) and write(50000, MODE_EMS_BATT)
+    end
+    return remote_on
+end
+
+function driver_command(action, power_w, cmd)
     if action == "init" then
-        return write(50000, MODE_EMS_BATT)
+        return take_control()
     elseif action == "battery" then
+        if not take_control() then return false end
         -- Solinteg 50207: negative=charge, positive=discharge
         -- Our power_w: positive=charge, negative=discharge
         -- Register unit: kW * 100 = W / 10
         local reg_val = to_u16(math.floor(-power_w / 10))
         return write(50207, reg_val) and write(50210, 0)  -- PV priority
     elseif action == "curtail" then
-        -- Absorb excess PV by force-charging battery
-        local charge_reg = to_u16(math.floor(-math.abs(power_w) / 10))
-        return write(50207, charge_reg) and write(50210, 0)
+        -- The public register maps have an export limit (25100, 25103) and no
+        -- limit on solar power. Up to 1.2.2 this charged the battery instead.
+        if not told_no_solar_limit then
+            told_no_solar_limit = true
+            host.log("warn", "Solinteg: solar limit refused, the driver knows no " ..
+                "register that limits solar power")
+        end
+        return false
     elseif action == "curtail_disable" then
-        -- Stop forced charging, idle battery
-        return write(50207, 0)
+        return true  -- FTW never limits solar here, so there is nothing to lift
     elseif action == "deinit" then
-        return write(50000, MODE_GENERAL)
+        claim()
+        return hand_back()
     end
     return false
 end
@@ -412,14 +446,16 @@ function driver_default_mode()
         return not commanded
     end
     link_failed = false
-    local held = write(50000, MODE_GENERAL)
+    hand_back()
     if link_failed then return false end
     stand_down_try_ms = now
-    if held then commanded = false end
     return not commanded
 end
 
+-- FTW Core stands the driver down before this, so there is normally nothing
+-- left to write.
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    return not commanded or hand_back()
 end

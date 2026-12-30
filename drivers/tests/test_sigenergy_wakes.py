@@ -170,17 +170,20 @@ report("late")
 
 
 def test_sigenergy_battery_command_after_a_silent_start() -> None:
-    # Control writes and never reads, so a silent start must not change it.
+    # Control reads the rated power on its own, so a silent start must not
+    # change it.
     out = run(f'''
 host._modbus_read_error = "{TRANSPORT}"
 poll(10)
 host._modbus_read_error = nil
+host._modbus_registers.input[30069] = 5800
+host._modbus_registers.input[30071] = 6400
 print("ok " .. tostring(driver_command("battery", -2500, {{}})))
 print("mode " .. tostring(host._modbus_registers.holding[40031]))
 print("hi " .. tostring(host._modbus_registers.holding[40034]))
 print("lo " .. tostring(host._modbus_registers.holding[40035]))
 ''')
     assert out["ok"] == "true"
-    assert out["mode"] == "6"
+    assert out["mode"] == "5"
     assert out["hi"] == "0"
     assert out["lo"] == "2500"

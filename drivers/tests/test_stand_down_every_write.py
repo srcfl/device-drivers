@@ -6,7 +6,7 @@ import pytest
 
 # Every driver here hands its device back with more than one write. konja writes
 # one setpoint and leaves external control on, on purpose.
-DRIVERS = ["atmoce", "50-125k-svk", "50-125k-svk-slew", "50-125k-svk-ac-slew", "deye-svk"]
+DRIVERS = ["atmoce", "sigenergy", "50-125k-svk", "50-125k-svk-slew", "50-125k-svk-ac-slew", "deye-svk"]
 
 
 @pytest.mark.parametrize("driver", DRIVERS)

@@ -14,8 +14,8 @@ local id = assert(arg[1], "usage: test_stand_down_link_loss.lua <driver id>")
 local BATTERY, CURTAIL = { "battery", -3000 }, { "curtail", 1000 }
 local CASES = {
     ["atmoce"]              = { BATTERY, 60310, 2 },
-    ["sigenergy"]           = { { "init", 0 }, 40029, 0 },
-    ["solinteg"]            = { { "init", 0 }, 50000, 257 },
+    ["sigenergy"]           = { BATTERY, 40029, 0 },
+    ["solinteg"]            = { BATTERY, 50000, 257 },
     ["solaredge"]           = { CURTAIL, 61440, 0 },
     ["solaredge_legacy"]    = { CURTAIL, 61440, 0 },
     ["solaredge_pv"]        = { CURTAIL, 61440, 0 },
@@ -45,6 +45,8 @@ local function boot()
     DRIVER = nil
     dofile("drivers/lua/" .. id .. ".lua")
     host._modbus_registers.holding[20] = { 50000, 0 }   -- deye-svk rated power
+    host._modbus_registers.input[30069] = 5800          -- sigenergy rated power
+    host._modbus_registers.input[30071] = 6400
     pcall(driver_init, { nominal_w = 10000 })
 end
 
