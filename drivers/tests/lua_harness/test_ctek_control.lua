@@ -171,5 +171,45 @@ case("a refused write returns false", function()
     assert(bare("ev_resume")); wrote(10, "resume")
 end)
 
+-- What Core sees of the cable after the last poll.
+local function connected()
+    local list = host._emitted.ev
+    return list[#list].connected
+end
+
+case("a pause does not read as an unplugged car", function()
+    -- Core sends no order to an unplugged car, so the pause would never end.
+    for _, stop in ipairs({ function() return order(0) end, function() return bare("ev_pause") end }) do
+        boot()
+        assert(order(6900, 12))
+        assert(stop()); wrote(0, "stop")
+        for _ = 1, 3 do later(5000); driver_poll() end
+        assert(connected() == true, "a paused car reads as unplugged")
+    end
+end)
+
+case("a 0 A left by an earlier run does not read as an unplugged car", function()
+    host.reset()
+    host._modbus_registers.holding[LIMIT] = 0
+    host._modbus_registers.holding[LIMIT + 1] = 16
+    dofile("drivers/lua/" .. id .. ".lua")
+    driver_init({ max_a = 32 })
+    driver_poll()
+    assert(connected() == true)
+    assert(#writes() == 0, "wrote at start")
+end)
+
+case("a removed driver gives the charger back at max_a", function()
+    boot({ max_a = 16 })
+    assert(driver_release() == true)
+    assert(#writes() == 0, "wrote to a charger FTW never set")
+    assert(order(6900, 12))
+    assert(order(0)); wrote(0, "stop")
+    host._modbus_write_error = "modbus exception function=0x06 code=0x04"
+    assert(driver_release() == false, "a refused handback was reported as done")
+    host._modbus_write_error = nil
+    assert(driver_release() == true); wrote(16, "handback")
+end)
+
 if failed > 0 then os.exit(1) end
 print(id .. " control: ok")

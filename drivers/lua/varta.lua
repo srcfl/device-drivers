@@ -14,8 +14,9 @@ DRIVER = {
   id           = "varta",
   name         = "VARTA storage",
   manufacturer = "VARTA",
-  version      = "1.1.4",
+  version      = "1.2.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "battery", "meter" },
   read_only    = true,
   description  = "VARTA pulse neo, element and link storage via Modbus TCP. Read-only: no control code has been written for it yet, so FTW reads it but cannot charge or discharge the battery.",
@@ -127,34 +128,11 @@ local function poll_once()
 
     -- ---- Meter ----
 
-    -- Grid power: 1078, I16, W (positive=import)
+    -- Grid power: 1078, I16, W. VARTA counts what goes out to the grid as
+    -- positive, so the sign turns here.
     local mw_regs = probe_read(1078, 1, "holding")
-    local meter_w
     if mw_regs then
-        meter_w = host.decode_i16(mw_regs[1])
-    end
-
-    -- Phase 1 voltage: 1080, U16 × 0.1V
-    local lv_regs = probe_read(1080, 1, "holding")
-    local l1_v
-    if lv_regs then
-        l1_v = lv_regs[1] * 0.1
-    end
-
-    -- Phase 1 current: 1081, U16 × 0.1A
-    local la_regs = probe_read(1081, 1, "holding")
-    local l1_a
-    if la_regs then
-        l1_a = la_regs[1] * 0.1
-    end
-
-    -- Emit Meter telemetry
-    if meter_w ~= nil then
-        host.emit("meter", {
-            W    = meter_w,
-            L1_V = l1_v,
-            L1_A = l1_a,
-        })
+        host.emit("meter", { W = 0 - host.decode_i16(mw_regs[1]) })
     end
 
     return 5000

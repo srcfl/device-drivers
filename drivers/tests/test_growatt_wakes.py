@@ -47,9 +47,10 @@ SITE: dict[int, list[int]] = {
     1011: [0, 15000],      # charge 1500 W
     1013: [520],           # 52.0 V
     1014: [64],            # 64 %
-    1015: [0, 4500],       # meter 450 W import
-    1021: [0, 51000],
-    1029: [0, 22000],
+    # Grid power, 1015-1030, import then export: L1, L2, L3, total.
+    1015: [0, 4500] + [0] * 4 + [0, 4500] + [0] * 8,     # 450 W import
+    1046: [0, 51000],
+    1050: [0, 22000],
     1040: [212],           # battery 21.2 C
     1114: [230, 198],
 }
@@ -184,13 +185,13 @@ report("p")
 
 def test_growatt_fields_that_do_not_answer_are_left_out() -> None:
     out = run(f'''
-{refuse(3, 7, 37, 38, 39, 91, 93, 1013, 1014, 1021, 1029, 1040)}
+{refuse(3, 7, 37, 38, 39, 91, 93, 1013, 1014, 1046, 1050, 1040)}
 poll(1)
 report("p")
 ''')
     for key in ("pv.mppt1_v", "pv.mppt2_a", "pv.lifetime_wh", "battery.v",
                 "battery.soc", "battery.temp_c", "meter.hz", "meter.l1_v",
-                "meter.l1_a", "meter.import_wh", "meter.export_wh",
+                "meter.import_wh", "meter.export_wh",
                 "metric.grid_hz", "metric.inverter_temp_c",
                 "metric.battery_dc_v", "metric.meter_l1_v"):
         assert f"p.{key}" not in out, key
