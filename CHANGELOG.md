@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### sofar 2.3.0: one register map per inverter
+
+Sofar has two register maps: one for HYD-3PH and HYD-EP, one for HYD-ES and
+ME3000SP. The driver took solar and battery from the first and the grid from
+the second, so no inverter gave it all three. It now finds out which map the
+inverter has and reads everything there.
+
+It also takes the grid power the right way round (Sofar counts export as
+positive), adds the second solar string and a second battery pack, reads the
+lifetime counters instead of the daily ones, and sends power per phase on the
+newer models. FTW starts learning over once. From two public sources, not yet
+tried on an inverter.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

@@ -716,14 +716,14 @@ drivers:
     size_bytes: 5830
     sha256: "7d53e64d45cf6b8a28dc0d5dfe81ac80457914d79b9ce7e604db7a7a5165e5c6"
   - name: "sofar"
-    version: "2.2.1"
+    version: "2.3.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 13123
-    sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
+    size_bytes: 14275
+    sha256: "2d6e8ad2dc492c9a7960c538c803428da44939f3da9e841280c5ed397f6a69e2"
   - name: "solaredge"
     version: "2.2.2"
     tier: core
