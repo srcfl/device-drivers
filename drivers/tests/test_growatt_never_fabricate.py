@@ -11,9 +11,10 @@ comes only from a read that answered, and the stream goes out when what
 answered shows a battery. Its power needs both 1009 (discharge) and 1011
 (charge).
 
-This is the never-fabricate half of srcfl/device-drivers#263. Which
-registers the meter should read is srcfl/device-drivers#271; the addresses
-here are the driver's current ones. The values are synthetic, not a capture.
+Up to 2.2.3 the meter read phase L1's import as the whole house's grid power,
+so export never showed, and took two powers for energy counters
+(srcfl/device-drivers#271). The registers here follow Growatt's protocol V1.39.
+The values are synthetic, not a capture.
 """
 
 import subprocess
@@ -43,9 +44,11 @@ REGISTERS = {
     1011: [0, 15000],     # Pcharge1 1500 W
     1013: [520],          # 52.0 V
     1014: [64],           # 64 %
-    1015: [0, 4500],      # meter 450 W import
-    1021: [0, 51000],     # import counter
-    1029: [0, 22000],     # export counter
+    # Grid power, 1015-1030, import then export: L1, L2, L3, total.
+    1015: [0, 4500, 0, 0, 0, 1000, 0, 5500,
+           0, 0, 0, 1000, 0, 0, 0, 1000],    # 550 W in, 100 W out: 450 W
+    1046: [0, 51000],     # import 5100 kWh
+    1050: [0, 22000],     # export 2200 kWh
     1040: [212],          # battery 21.2 C
     1114: [230, 198],     # cells 23.0 / 19.8 C
 }
@@ -53,11 +56,11 @@ REGISTERS = {
 STREAMS = {
     "pv": ["w", "mppt1_v", "mppt1_a", "mppt2_v", "mppt2_a", "lifetime_wh"],
     "battery": ["w", "v", "soc", "temp_c"],
-    "meter": ["w", "l1_v", "l2_v", "l3_v", "l1_a", "l2_a", "l3_a", "hz",
+    "meter": ["w", "l1_w", "l2_w", "l3_w", "l1_v", "l2_v", "l3_v", "l1_a", "hz",
               "import_wh", "export_wh"],
 }
 METRICS = ["pv_mppt1_v", "pv_mppt2_v", "pv_mppt2_a", "grid_hz", "battery_dc_v",
-           "meter_l1_v", "meter_l2_v", "meter_l2_a", "meter_l3_a"]
+           "meter_l1_v", "meter_l2_v", "meter_l2_w", "meter_l1_a"]
 
 
 def _lua_list(values) -> str:
@@ -119,6 +122,14 @@ def test_growatt_all_answer():
     assert num(out, "battery.w") == pytest.approx(1500)
     assert num(out, "battery.soc") == pytest.approx(0.64)
     assert num(out, "meter.w") == pytest.approx(450)
+    assert num(out, "meter.l1_w") == pytest.approx(450)
+    assert num(out, "meter.l2_w") == pytest.approx(-100)
+    assert num(out, "meter.l3_w") == pytest.approx(100)
+    assert num(out, "metric.meter_l2_w") == pytest.approx(-100)
+    assert num(out, "meter.import_wh") == pytest.approx(5_100_000)
+    assert num(out, "meter.export_wh") == pytest.approx(2_200_000)
+    # 39 is the inverter's output current, not the grid's.
+    assert out["meter.l1_a"] == out["metric.meter_l1_a"] == "nil"
     assert num(out, "meter.hz") == pytest.approx(50.01)
     assert num(out, "metric.meter_l2_v") == pytest.approx(229)
 
@@ -153,20 +164,47 @@ def test_growatt_no_meter_reading_without_meter_power():
 
 
 def test_growatt_failed_phase_and_frequency_reads_are_left_out():
-    out = poll(fail=(42, 43, 37))
+    out = poll(fail=(42, 37))
     assert num(out, "meter.w") == pytest.approx(450)
     assert num(out, "meter.l1_v") == pytest.approx(231)
     assert out["meter.l2_v"] == "nil"
-    assert out["meter.l2_a"] == "nil"
     assert out["meter.hz"] == "nil"
     assert out["metric.meter_l2_v"] == "nil"
-    assert out["metric.meter_l2_a"] == "nil"
     assert out["metric.grid_hz"] == "nil"
-    assert num(out, "metric.meter_l3_a") == pytest.approx(3.3)
+    assert num(out, "meter.l3_v") == pytest.approx(230)
+
+
+def grid(import_w: tuple, export_w: tuple) -> dict:
+    """1015-1030 for L1, L2, L3 and the total, import then export."""
+    words = [word for w in (*import_w, *export_w) for word in divmod(w * 10, 65536)]
+    return REGISTERS | {1015: words}
+
+
+def test_growatt_export_is_negative():
+    out = poll(regs=grid((0, 0, 0, 0), (4000, 0, 0, 4000)))
+    assert num(out, "meter.w") == pytest.approx(-4000)
+    assert num(out, "meter.l1_w") == pytest.approx(-4000)
+
+
+def test_growatt_import_above_a_16_bit_register():
+    out = poll(regs=grid((3000, 3000, 3000, 9000), (0, 0, 0, 0)))
+    assert num(out, "meter.w") == pytest.approx(9000)
+
+
+def test_growatt_phases_left_out_when_only_the_total_is_filled():
+    out = poll(regs=grid((0, 0, 0, 2500), (0, 0, 0, 0)))
+    assert num(out, "meter.w") == pytest.approx(2500)
+    assert out["meter.l1_w"] == out["meter.l2_w"] == out["meter.l3_w"] == "nil"
+
+
+def test_growatt_voltage_between_phases_is_not_a_phase_voltage():
+    out = poll(regs=REGISTERS | {38: [4010], 42: [3990], 46: [4000]})
+    assert num(out, "meter.w") == pytest.approx(450)
+    assert out["meter.l1_v"] == out["metric.meter_l1_v"] == "nil"
 
 
 def test_growatt_failed_energy_counters_are_left_out():
-    out = poll(fail=(1021, 1029))
+    out = poll(fail=(1046, 1050))
     assert out["meter.import_wh"] == "nil"
     assert out["meter.export_wh"] == "nil"
 

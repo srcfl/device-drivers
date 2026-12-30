@@ -1,5 +1,5 @@
 name: "deye"
-version: "2.2.1"
+version: "2.3.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -7,13 +7,6 @@ connectivity: local
 ders: [battery, meter, pv]
 control: true
 tested_devices:
-  - manufacturer: "Deye"
-    model_family: "SUN Single-Phase Hybrid (LV)"
-    variants: [SUN-5K-SG01LP1-EU, SUN-6K-SG01LP1-EU, SUN-8K-SG01LP1-EU]
-    regions: [EU]
-    firmware_versions: ""
-    notes: "Single-phase hybrid with LV battery"
-    min_driver_version: "1.2.0"
   - manufacturer: "Deye"
     model_family: "SUN Three-Phase Hybrid"
     variants: [SUN-5K-SG01HP3-EU-AM2, SUN-6K-SG01HP3-EU-AM2, SUN-8K-SG01HP3-EU-AM2, SUN-10K-SG01HP3-EU-AM2, SUN-12K-SG01HP3-EU-AM2, SUN-15K-SG01HP3-EU-AM2, SUN-20K-SG01HP3-EU-AM2, SUN-25K-SG01HP3-EU-AM2]
@@ -45,12 +38,12 @@ upstream_docs:
     kind: register_map
     url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 32995
+size_bytes: 36464
 dkb_id: "deye"
-sha256: "67b8215cb2a0887a597b78b9b1af1c44fffcac6b9f48b8155f80949c444919f5"
+sha256: "03d5522959be9a2749c9d2e36c48e3cfc8594441433c2bdebe0efce803920121"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter again after a silent start, waits for the device type before scaling PV and battery, and leaves out fields whose register did not answer."
+changelog: "Gives the inverter back with the settings the owner had, and leaves a single-phase hybrid alone."
