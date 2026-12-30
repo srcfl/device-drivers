@@ -105,4 +105,59 @@ boot(true)
 boot(nil)
 driver_default_mode()
 assert(#writes() == 0, "_loadpoint carried over a driver restart")
+
+-- 6. Core believes the return value. A stand-down that did not reach the
+-- charger is false, and the cloud is asked again only after a minute.
+local real_post = host.http_post
+local down = {}
+host.http_post = function(url, body, headers)
+    for _, part in ipairs(down) do
+        if url:find(part, 1, true) then
+            table.insert(host._calls, {func="refused_post", args={url}})
+            return nil, "HTTP 503"
+        end
+    end
+    return real_post(url, body, headers)
+end
+local function refused()
+    local n = 0
+    for _, call in ipairs(host._calls) do if call.func == "refused_post" then n = n + 1 end end
+    return n
+end
+
+for _, case in ipairs({
+    {name="login down", down={"/accounts/login"}, held=false},
+    {name="pause and limit refused", down={"/commands/pause_charging", "/settings"}, held=false},
+    {name="only the limit refused", down={"/settings"}, held=true},
+    {name="only the pause refused", down={"/commands/pause_charging"}, held=true},
+}) do
+    down = {}
+    boot(true)
+    host._millis_counter = host._millis_counter + 7200000    -- the login is old
+    down = case.down
+    assert(driver_default_mode() == case.held, case.name .. ": wrong answer to Core")
+    if not case.held then
+        local tries = refused()
+        later(30000)
+        assert(driver_default_mode() == false, case.name .. ": a wait read as stood down")
+        assert(refused() == tries, case.name .. ": asked again within a minute")
+        down = {}
+        later(31000)
+        assert(driver_default_mode() == true, case.name .. ": not stood down once the cloud answered")
+        local sent = table.concat(writes(), ", ")
+        assert(sent:find("pause_charging", 1, true) and sent:find('"dynamicChargerCurrent"%s*:%s*0%D'),
+            case.name .. ": " .. sent)
+    end
+end
+
+-- 7. An order after a failed stand-down: the next stand-down is due at once.
+down = {}
+boot(true)
+down = {"/commands/pause_charging", "/settings"}
+assert(driver_default_mode() == false)
+later(6000)
+down = {}
+driver_command("ev_set_current", 6900, TEN)
+assert(driver_default_mode() == true, "the stand-down after an order waited")
+
 print("Easee steered site: passed")
