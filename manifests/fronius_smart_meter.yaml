@@ -1,5 +1,5 @@
 name: "fronius_smart_meter"
-version: "2.1.4"
+version: "2.2.0"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -14,13 +14,18 @@ tested_devices:
     firmware_versions: ""
     notes: ""
     min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://raw.githubusercontent.com/evcc-io/evcc/master/templates/definition/meter/fronius-gen24.yaml"
+    title: "evcc Fronius GEN24 template, the meter's Unit ID and SunSpec models"
+    kind: register_map
+    url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 10459
+size_bytes: 12123
 dkb_id: "fronius_smart_meter"
-sha256: "a5d1137576b05823cabe3f0763240f5a1dc1785580414212fe3e7f7e15c3350d"
+sha256: "c47fa2638142dc94315d0920afefec4c82057dbe514567a0e10631e30af3b2af"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, leaves out NaN fields instead of sending 0, and decodes floats right where Lua integers are 32 bits."
+changelog: "Reads every value at the right address, and uses the meter's own Unit ID (200)."

@@ -148,26 +148,16 @@ drivers:
     size_bytes: 21107
     sha256: "0b3bd8f8a35cd6301c3e234bdf645024e2ef2867d415c9a6f38c7cfc37e6b996"
   - name: "ctek"
-    version: "0.3.6"
+    version: "0.3.7"
     tier: core
     protocol: modbus
     connectivity: local
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 18821
-    sha256: "a0b237c07fd11d6a0c267a3c897eee872bfbd755383ff8553186e3bb21848056"
+    size_bytes: 19214
+    sha256: "26ec6a7bb3ce957669e14448b3a4203b7e4151dd5e365cec6bf6bdaf5f3893eb"
   - name: "ctek_hybrid"
-    version: "0.3.5"
-    tier: core
-    protocol: modbus
-    connectivity: local
-    setup: [device_ui]
-    ders: [ev]
-    control: true
-    size_bytes: 31903
-    sha256: "70b31331e943a15fdee4474d2691f29aad3ca6d114e34a25bb91f07208475101"
-  - name: "ctek_v2"
     version: "0.3.6"
     tier: core
     protocol: modbus
@@ -175,8 +165,18 @@ drivers:
     setup: [device_ui]
     ders: [ev]
     control: true
-    size_bytes: 16410
-    sha256: "0e5fd03219e809fbac6ad67a6cc4fb5a40b3e7df5c1e1af8e8af2330b80375a6"
+    size_bytes: 32602
+    sha256: "3f2b7244cf32fe4786abd41d8f0fd5a1bbec852687c95da2416171b5b09b139f"
+  - name: "ctek_v2"
+    version: "0.3.7"
+    tier: core
+    protocol: modbus
+    connectivity: local
+    setup: [device_ui]
+    ders: [ev]
+    control: true
+    size_bytes: 17152
+    sha256: "35f332148cd52fec686e1ccdf4f2d0da6a813108833a6e2b90b3a14cd7ccc4f0"
   - name: "deye-svk"
     version: "0.2.6"
     tier: community
@@ -187,14 +187,14 @@ drivers:
     size_bytes: 24660
     sha256: "15d62fa831e091a425d9f2fcfda03543fc9ee47e687b434bd5a4e32597c442f4"
   - name: "deye"
-    version: "2.2.1"
+    version: "2.3.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 32995
-    sha256: "67b8215cb2a0887a597b78b9b1af1c44fffcac6b9f48b8155f80949c444919f5"
+    size_bytes: 36464
+    sha256: "03d5522959be9a2749c9d2e36c48e3cfc8594441433c2bdebe0efce803920121"
   - name: "deye_micro"
     version: "0.1.0"
     tier: community
@@ -300,14 +300,14 @@ drivers:
     size_bytes: 2080
     sha256: "3094603577fc51aa45bb4c757a471d24e8cb77ee4f0c596bb2fd4112b22a6578"
   - name: "fronius_smart_meter"
-    version: "2.1.4"
+    version: "2.2.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 10459
-    sha256: "a5d1137576b05823cabe3f0763240f5a1dc1785580414212fe3e7f7e15c3350d"
+    size_bytes: 12123
+    sha256: "c47fa2638142dc94315d0920afefec4c82057dbe514567a0e10631e30af3b2af"
   - name: "garo_glb"
     version: "0.1.0"
     tier: community
@@ -347,15 +347,25 @@ drivers:
     control: false
     size_bytes: 20433
     sha256: "905c49b1802352e4ef344440ac1051b08803411f4297ed506303022546b110d0"
+  - name: "goodwe_string"
+    version: "0.1.0"
+    tier: community
+    protocol: modbus
+    connectivity: local
+    setup: [bridge]
+    ders: [pv]
+    control: false
+    size_bytes: 8826
+    sha256: "4bac0292808c0b69473ef36862d51e172d5ff7d1e2f627bc0d030964e3769276"
   - name: "growatt"
-    version: "2.2.3"
+    version: "2.3.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 13972
-    sha256: "a8effb939eec3070f5a898664c6f999d2d5c75c7b56f2ee2b9f1ab1e80337d51"
+    size_bytes: 14657
+    sha256: "8a167e78b3b7696e08f1fa4cd36b00de7d6746b52d95be2e46293a59bb8ac04e"
   - name: "hardybarth"
     version: "1.1.1"
     tier: community
@@ -752,14 +762,14 @@ drivers:
     size_bytes: 19597
     sha256: "58253a7dda08cc600b7af296a958e6c49deddb89be6fe4b7316458cbff8455ca"
   - name: "solax"
-    version: "1.2.2"
+    version: "1.3.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [pv, battery, meter]
     control: false
-    size_bytes: 12236
-    sha256: "5bcd0ced0dc9eb2d810a8332b631bc27d2366af3079585163fa6012c6f5e33ba"
+    size_bytes: 11888
+    sha256: "e618ae3f214248be24538780d429dc0b6139b8883c41fd0909f949ec75da741a"
   - name: "solinteg"
     version: "1.2.2"
     tier: community
@@ -770,14 +780,14 @@ drivers:
     size_bytes: 15640
     sha256: "0a577462ff2e9a75beb040384516dd2472d8ef7480b216c0fa7fc317f2598f92"
   - name: "solis"
-    version: "2.3.0"
+    version: "2.3.1"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 26210
-    sha256: "3d5036690b75bd288b7bb33f04e841b068184a531d1243c7c0037ee0738d2128"
+    size_bytes: 27437
+    sha256: "71831918d990fe8b4578ada0ce39ae37e1e4e41b762d6ca37974538109fb6837"
   - name: "solis_string"
     version: "1.1.4"
     tier: core
@@ -876,14 +886,14 @@ drivers:
     size_bytes: 50958
     sha256: "699729824bcc3a434c476af37edad433d3a06d4e396d4479fb7988dfb1374647"
   - name: "varta"
-    version: "1.1.4"
+    version: "1.2.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter]
     control: false
-    size_bytes: 5808
-    sha256: "0cc696865265c52beb0614f29be900f666ea0bb998d7db1a4c20c4988ccea7b1"
+    size_bytes: 5385
+    sha256: "c859651d4f1e4191cf12f06a10d4d9b6766e9b5f271aad0b4e53fa7503a91f87"
   - name: "victron"
     version: "2.3.1"
     tier: community
