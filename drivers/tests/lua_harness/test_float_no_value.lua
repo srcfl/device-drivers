@@ -24,27 +24,21 @@ local ftw_host = setmetatable({}, { __index = function(_, name)
 end })
 
 -- Where each driver reads its floats, high word first: the power that the
--- reading stands on, and the counters it scales from kWh to Wh.
+-- reading stands on, and what it scales to W, V, A and Wh. `words` and
+-- `floats` are what a meter must hold before the driver knows it.
 local KWH = { total_import_Wh = 1000, total_export_Wh = 1000 }
 local DEVICES = {
     acuvim = {
         kind = "holding", stream = "meter", power = 0x4022,
         others = { [0x4000] = "Hz", [0x4002] = "L1_V", [0x4012] = "L1_A", [0x401C] = "L1_W" },
     },
-    carlo_gavazzi = {
-        kind = "holding", stream = "meter", power = 40, scale = KWH,
-        others = { [0] = "L1_V", [6] = "L1_A", [46] = "Hz",
-                   [52] = "total_import_Wh", [78] = "total_export_Wh" },
-    },
     chint = {
-        kind = "holding", stream = "meter", power = 8196, scale = KWH,
-        others = { [8192] = "L1_V", [8198] = "L1_A", [8206] = "Hz",
-                   [16384] = "total_import_Wh", [16394] = "total_export_Wh" },
-    },
-    circutor = {
-        kind = "holding", stream = "meter", power = 18, scale = KWH,
-        others = { [0] = "L1_V", [6] = "L1_A", [36] = "Hz",
-                   [40] = "total_import_Wh", [42] = "total_export_Wh" },
+        kind = "holding", stream = "meter", power = 0x2012,
+        words = { [0x0006] = 1, [0x0007] = 10 }, floats = { [0x2044] = 5000 },
+        scale = { W = 0.1, L1_W = 0.1, L1_V = 0.1, L1_A = 0.001,
+                  total_import_Wh = 1000, total_export_Wh = 1000 },
+        others = { [0x2006] = "L1_V", [0x200C] = "L1_A", [0x2014] = "L1_W",
+                   [0x101E] = "total_import_Wh", [0x1028] = "total_export_Wh" },
     },
     etrel = {
         kind = "input", stream = "ev", power = 26, power_field = "w",
@@ -52,10 +46,24 @@ local DEVICES = {
         scale = { w = 1000, session_wh = 1000 },
         others = { [4] = "max_a", [8] = "l1_v", [14] = "l1_a", [30] = "session_wh" },
     },
+    janitza = {
+        kind = "holding", stream = "meter", power = 19026,
+        others = { [19000] = "L1_V", [19012] = "L1_A", [19020] = "L1_W", [19050] = "Hz",
+                   [19068] = "total_import_Wh", [19076] = "total_export_Wh" },
+    },
+    schneider_meter = {
+        kind = "holding", stream = "meter", power = 3059,
+        scale = { W = 1000, L1_W = 1000 },
+        others = { [2999] = "L1_A", [3027] = "L1_V", [3053] = "L1_W", [3109] = "Hz" },
+    },
     sdm630 = {
         kind = "input", stream = "meter", power = 0x34, scale = KWH,
         others = { [0x00] = "L1_V", [0x06] = "L1_A", [0x0C] = "L1_W", [0x46] = "Hz",
                    [0x48] = "total_import_Wh", [0x4A] = "total_export_Wh" },
+    },
+    siemens_pac = {
+        kind = "holding", stream = "meter", power = 65, floats = { [55] = 50 },
+        others = { [1] = "L1_V", [13] = "L1_A", [25] = "L1_W" },
     },
 }
 
@@ -82,6 +90,8 @@ local function poll(address, hi, lo)
     registers = host._modbus_registers[device.kind]
     set(device.power, 5)
     for other in pairs(device.others) do set(other, 5) end
+    for fixed, value in pairs(device.floats or {}) do set(fixed, value) end
+    for fixed, word in pairs(device.words or {}) do registers[fixed] = word end
     if address then registers[address], registers[address + 1] = hi, lo end
     local driver = setmetatable({ host = ftw_host }, { __index = _G })
     assert(loadfile("drivers/lua/" .. id .. ".lua", "t", driver))()

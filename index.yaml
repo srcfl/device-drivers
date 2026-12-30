@@ -47,14 +47,14 @@ drivers:
     size_bytes: 16734
     sha256: "53d7447b873806fb259b2261776cf2820bb45e452191a8e57bc7362d30c58964"
   - name: "acrel"
-    version: "1.0.5"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 5625
-    sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
+    size_bytes: 7483
+    sha256: "23b61c459780e1f69fa999628b4c0dba3f078da9be3701c06bee5efe039b77c2"
   - name: "acuvim"
     version: "0.4.6"
     tier: community
@@ -111,32 +111,32 @@ drivers:
     size_bytes: 11853
     sha256: "deda0812463b39996b313ff4364218b4c955f312db40cb21f734a353dac754b8"
   - name: "carlo_gavazzi"
-    version: "1.0.7"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6713
-    sha256: "cccf03006df4a5592c5b6f8b140d56580876764c0d23ac0fe2bc85f62a708f81"
+    size_bytes: 8859
+    sha256: "8f595bc59b6acebb934f63fa70d493bdf5aa1dbf3f8d64442730ef6fb860c108"
   - name: "chint"
-    version: "1.0.7"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6353
-    sha256: "417b02cff9b559b6bd2a1beb1e330acc64fa19f53efa83e14e886d9e9a2f5e5f"
+    size_bytes: 9839
+    sha256: "280522b29bf4e22319a76e852026f0576d7d9c954d3656715bef9dab1badf5ac"
   - name: "circutor"
-    version: "1.0.7"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6681
-    sha256: "9fec923d897c3e2a0e6864b546d55f24849ae114706a6b5c46b489a8eab4965b"
+    size_bytes: 8109
+    sha256: "e804a38a839695614cf180d2e3f8ec6ee3c19b07d699bbc9211837af3dfe2f14"
   - name: "ctc_ecozenith"
     version: "0.2.1"
     tier: community
@@ -425,14 +425,14 @@ drivers:
     size_bytes: 21096
     sha256: "c5b91efa0235a812c3e7eafe1590c9c63fd5ce34f04a5aba841607b3627d92eb"
   - name: "janitza"
-    version: "1.0.6"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6563
-    sha256: "c5af1aa4b940b5f8dec17f2f2f03fbd46bd3e15e769e3588b81634d674311d5b"
+    size_bytes: 7557
+    sha256: "9d7c90224192e5dad1a4a93f8a8b7f9e3de2064e04916d5de869b88d1e042530"
   - name: "keba"
     version: "1.1.2"
     tier: community
@@ -643,14 +643,14 @@ drivers:
     size_bytes: 24137
     sha256: "2f71f41c47591d58465b9c8d5c0a86b6697844c1d10df82ddb62866a1aa155c9"
   - name: "schneider_meter"
-    version: "1.0.6"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6675
-    sha256: "7a3008f8db9e60b218b601874e640296e06f6f931ebd0757d5239a1997158f49"
+    size_bytes: 8416
+    sha256: "3329a2b5d646c2d1072df3ad83989bfa240ef46b34232a1caa4185c8348b0d23"
   - name: "schrack_ev"
     version: "1.1.2"
     tier: community
@@ -680,14 +680,14 @@ drivers:
     size_bytes: 8839
     sha256: "feb42f21bc023f0b192f01527971c56f5f39aa37e1bb4e1311ff2243a79d985e"
   - name: "siemens_pac"
-    version: "1.0.6"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 6468
-    sha256: "a30777764a96c0afd1fc308963881ce17b38a708736ba69f1f25894bbcb8af76"
+    size_bytes: 8762
+    sha256: "e3852c975edfb8557e8969c59e5df44aeb42abaf1ff8ff89627394d15af98cbf"
   - name: "sigenergy"
     version: "1.2.2"
     tier: community
@@ -717,14 +717,14 @@ drivers:
     size_bytes: 22710
     sha256: "4acdc5443fd8f9904f4d5ecdb382083c6ffa2b3f21f7a0fe7ec58486cc6255d6"
   - name: "socomec"
-    version: "1.0.5"
+    version: "1.1.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 5830
-    sha256: "7d53e64d45cf6b8a28dc0d5dfe81ac80457914d79b9ce7e604db7a7a5165e5c6"
+    size_bytes: 7603
+    sha256: "c8c40ee969787bd99c89a9a387c389458328575ba16b8750bf1b47eb9c10c393"
   - name: "sofar"
     version: "2.3.0"
     tier: community

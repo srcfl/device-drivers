@@ -80,7 +80,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "acrel"
-            version: "1.0.5"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -231,7 +231,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "carlo_gavazzi"
-            version: "1.0.7"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -244,20 +244,20 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "chint"
-            version: "1.0.7"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""
         notes: "Community driver, untested"
   - name: "Circutor"
     model_families:
-      - name: "CEM / CVM"
-        variants: [CEM M-ETH, CEM-C21, CVM-C10]
+      - name: "CVM"
+        variants: [CVM-C10]
         regions: []
         protocols:
           - protocol: modbus
             driver: "circutor"
-            version: "1.0.7"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -806,12 +806,12 @@ manufacturers:
   - name: "Janitza"
     model_families:
       - name: "UMG Series"
-        variants: [UMG 511, UMG 512, UMG 604 Pro, UMG 806, UMG 96, UMG 96RM]
+        variants: [UMG 511, UMG 512, UMG 604 Pro, UMG 96, UMG 96RM]
         regions: []
         protocols:
           - protocol: modbus
             driver: "janitza"
-            version: "1.0.6"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1354,13 +1354,13 @@ manufacturers:
             control: false
         firmware_versions: "4.50.4"
         notes: "Read-only over the hub's local HTTPS API (SECRET header, self-signed certificate pinned via tls_pin_sha256). Tested with smoke alarms and three Renova CFMT 16 A floor thermostats; radiator valves (iTRV) and room stats are not seen on hardware. Schneider publishes no document for this local API, so there is no upstream_docs entry to watch; the driver names the community library it follows. Ran in FTW through POST /api/drivers/test, and in the owner's FTW heat shadow run from 2026-11-21 (srcfl/ftw#2041)."
-      - name: "iEM3xxx/PM5xxx"
-        variants: [PM5100, PM5110, PM5300, PM5310, PM5330, PM5340, PM710, iEM3150, iEM3155, iEM3250, iEM3255, iEM3350, iEM3355]
+      - name: "iEM3000"
+        variants: [iEM3150, iEM3155, iEM3250, iEM3255, iEM3350, iEM3355]
         regions: []
         protocols:
           - protocol: modbus
             driver: "schneider_meter"
-            version: "1.0.6"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1515,12 +1515,12 @@ manufacturers:
   - name: "Siemens"
     model_families:
       - name: "PAC Series"
-        variants: [PAC1020, PAC2200, PAC3200]
+        variants: [PAC2200, PAC3200]
         regions: []
         protocols:
           - protocol: modbus
             driver: "siemens_pac"
-            version: "1.0.6"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1573,13 +1573,13 @@ manufacturers:
         notes: "Three-phase hybrid inverter with ESS, includes TPLV series. From 1.2.0 the driver reports plant registers 30047/30049 (ESS available max charging/discharging power) as available power; how they follow the BMS is unconfirmed on hardware."
   - name: "Socomec"
     model_families:
-      - name: "Diris / countis"
-        variants: [Diris A-10, Diris A-20, Diris A-40, countis P44]
+      - name: "Diris / Countis"
+        variants: [Countis E23, Countis E24, Countis E34, Countis E44, Countis E47, Diris A-10, Diris A14]
         regions: []
         protocols:
           - protocol: modbus
             driver: "socomec"
-            version: "1.0.5"
+            version: "1.1.0"
             ders: [meter]
             control: false
         firmware_versions: ""

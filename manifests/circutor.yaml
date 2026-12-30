@@ -1,5 +1,5 @@
 name: "circutor"
-version: "1.0.7"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -8,19 +8,24 @@ ders: [meter]
 control: false
 tested_devices:
   - manufacturer: "Circutor"
-    model_family: "CEM / CVM"
-    variants: [CEM M-ETH, CEM-C21, CVM-C10]
+    model_family: "CVM"
+    variants: [CVM-C10]
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://docs.circutor.com/docs/M001B01-03.pdf"
+    title: "Circutor CVM-C10 instruction manual, Modbus tables 19 to 25"
+    kind: register_map
+    url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 6681
+size_bytes: 8109
 dkb_id: ""
-sha256: "9fec923d897c3e2a0e6864b546d55f24849ae114706a6b5c46b489a8eab4965b"
+sha256: "e804a38a839695614cf180d2e3f8ec6ee3c19b07d699bbc9211837af3dfe2f14"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Leaves out a float that holds no value, also when it is the largest float and not NaN or infinity."
+changelog: "Reads the CVM-C10 by its own register map: before, voltage, current and power came from the wrong registers and as the wrong type. The CEM M-ETH and CEM-C21 have another map and are no longer listed. FTW starts learning the home over once. Not yet run on a meter."
