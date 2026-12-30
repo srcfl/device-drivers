@@ -1592,7 +1592,18 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sofar"
-            version: "2.2.1"
+            version: "2.3.0"
+            ders: [pv, battery, meter]
+            control: false
+        firmware_versions: ""
+        notes: "Community driver, untested"
+      - name: "HYD-EP (Single-Phase Hybrid)"
+        variants: [HYD3.6K-EP, HYD3K-EP, HYD4.6K-EP, HYD4K-EP, HYD5.5K-EP, HYD5K-EP, HYD6K-EP]
+        regions: []
+        protocols:
+          - protocol: modbus
+            driver: "sofar"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1603,7 +1614,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sofar"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1614,7 +1625,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sofar"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
