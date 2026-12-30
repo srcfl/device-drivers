@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### deye 2.3.0: the inverter comes back as it was
+
+To steer the battery, FTW changes 15 settings in a Deye, and the inverter keeps
+them. When FTW stood down, the driver set five of them to fixed values and left
+the rest. After a hold at 0 W the battery's charge current stayed at 0 A, so it
+could not charge from the sun until somebody changed it on the inverter.
+
+- The driver now reads the owner's settings before its first order and puts them
+  all back when it lets go. A refused write is reported, so Core tries again.
+- It leaves an inverter FTW does not hold alone. Before, every start wrote five
+  settings.
+- It stays within the owner's own charge and discharge current. Before, it set
+  discharge to 31 A, about 1.6 kW on a 48 V battery, whatever the order was.
+- A single-phase hybrid (SG0xLP1) keeps its values at other registers. The
+  driver read and wrote the three-phase ones there. It now does neither and says
+  so, and those models are out of the catalogue until their map is in place.
+
+Tested against a simulated inverter, not on a Deye.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

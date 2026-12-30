@@ -422,7 +422,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "2.2.1",
+      "catalog_version": "2.3.0",
       "driver_id": "deye",
       "targets": {
         "blixt-l1": {

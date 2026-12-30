@@ -10,13 +10,13 @@ DRIVER = {
   id           = "deye",
   name         = "Deye hybrid inverter",
   manufacturer = "Deye",
-  version      = "2.2.1",
+  version      = "2.3.0",
   protocols    = { "modbus" },
   capabilities = { "meter", "pv", "battery" },
-  description  = "Deye SUN-SG series hybrid inverters via Modbus. Detects LV vs HV battery from register 0.",
+  description  = "Deye SUN three-phase hybrid inverters via Modbus. Detects LV vs HV battery from register 0. A single-phase hybrid keeps its values elsewhere and is not supported yet.",
   homepage     = "https://www.deyeinverter.com",
   authors      = { "FTW contributors" },
-  tested_models = { "SUN-SG03LP1", "SUN-SG04LP3" },
+  tested_models = { "SUN-SG04LP3" },
   verification_status = "experimental",
   verification_notes = "Ported from a reference implementation. Not yet verified against live hardware on a FTW site.",
   connection_defaults = {
@@ -61,6 +61,7 @@ local is_hv = false
 local device_type = nil
 -- Logged once when register 0 is given up and LV is assumed.
 local lv_assumed = false
+local single_phase_logged = false
 local sn_read = false
 local control_initialized = false
 local rated_power_w = 0
@@ -234,6 +235,13 @@ local function set_device_type(val)
         val, is_hv and "HV" or "LV"))
 end
 
+-- A single-phase hybrid (SG0xLP1) has battery, solar and settings at other
+-- registers (ha-solarman deye_hybrid.yaml). What sits at the ones below means
+-- something else there, so it is neither read nor written.
+local function single_phase()
+    return device_type == 0x0003 or device_type == 0x0300
+end
+
 -- Whether the scale is known. A unit that never answers register 0 is taken
 -- as LV once that register has missed three times on an inverter that
 -- answers otherwise, as releases before 2.2.1 did straight away.
@@ -339,6 +347,15 @@ local function poll_once()
     if device_type == nil then
         local regs = probe_read(0, 1, "holding")
         if regs then set_device_type(regs[1]) end
+    end
+    if single_phase() then
+        if not single_phase_logged then
+            single_phase_logged = true
+            host.log("warn", "Deye: a single-phase hybrid keeps its values at " ..
+                "registers this driver does not know; sending nothing")
+        end
+        probe_read(0, 1, "holding")    -- the inverter still answers
+        return 60000
     end
     local scaled = scale_known()
     if scaled and device_type == nil and not lv_assumed then
@@ -682,6 +699,49 @@ local function scale_power(watts)
     return clamp_u16(abs_w)
 end
 
+-- What the owner had before FTW took over, by register, and nil while FTW has
+-- not. FTW changes all of these, and the inverter keeps what it is told.
+local OWNER_BLOCKS = {
+    { REG_EMS_MODE, 9 }, { REG_MAX_CHARGE_A, 2 }, { REG_CHARGE_CURRENT, 3 },
+    { REG_DISCHARGE_POWER, 1 }, { REG_SOC_TARGET, 1 }, { REG_CHARGE_ENABLE, 1 },
+}
+-- Work mode first: that ends a forced order.
+local OWNER_WRITES = {
+    REG_LIMIT_CONTROL, REG_EMS_MODE, REG_DISCHARGE_POWER,
+    REG_CHARGE_ENABLE, REG_GRID_CHARGE_ENABLE, REG_SOC_TARGET,
+    REG_MAX_CHARGE_A, REG_MAX_DISCHARGE_A, REG_CHARGE_CURRENT,
+    REG_GEN_CHARGE_ENABLE, REG_MAX_SELL_POWER, REG_PV_SELL_ENABLE,
+    REG_PEAK_SHAVING, REG_TOU_TS1, REG_TOU_TS2,
+}
+local owner = nil
+
+local function read_holding(addr, count)
+    local ok, regs = pcall(host.modbus_read, addr, count, "holding")
+    if ok and complete(regs, count) then return regs end
+    return nil
+end
+
+-- False when a setting did not answer: FTW takes nothing it cannot give back.
+-- EMS_EXTERNAL is FTW's own, left by an earlier run, so what surrounds it is
+-- not the owner's.
+local function remember_owner()
+    if owner then return true end
+    local values = {}
+    for _, block in ipairs(OWNER_BLOCKS) do
+        local regs = read_holding(block[1], block[2])
+        if not regs then return false end
+        for i = 1, block[2] do values[block[1] + i - 1] = regs[i] end
+    end
+    if values[REG_EMS_MODE] ~= EMS_EXTERNAL then owner = values end
+    return true
+end
+
+-- The owner's own current limit protects the battery, so FTW stays within it.
+local function owner_limit_a(reg)
+    if owner then return owner[reg] end
+    return CHARGE_CURRENT_DEFAULT_A
+end
+
 local function read_battery_voltage()
     local ok, regs = pcall(host.modbus_read, REG_BATTERY_VOLTAGE, 1, "holding")
     if not (ok and regs) then return nil end
@@ -699,11 +759,15 @@ local function initialize_control()
         control_initialized = false
         return false
     end
+    if not remember_owner() then
+        host.log("warn", "Deye: control waits until the owner's settings have been read")
+        return false
+    end
     local max_sell = scale_power(rated_power_w)
     local ok = write_sequence({
         { REG_SPECIAL_FUNC,       11816 },
-        { REG_MAX_CHARGE_A,       CHARGE_CURRENT_DEFAULT_A },
-        { REG_MAX_DISCHARGE_A,    CHARGE_CURRENT_DEFAULT_A },
+        { REG_MAX_CHARGE_A,       owner_limit_a(REG_MAX_CHARGE_A) },
+        { REG_MAX_DISCHARGE_A,    owner_limit_a(REG_MAX_DISCHARGE_A) },
         { REG_CHARGE_CURRENT,     grid_charge_current_a },
         { REG_GEN_CHARGE_ENABLE,  1 },
         { REG_GRID_CHARGE_ENABLE, 1 },
@@ -747,6 +811,9 @@ local function set_battery_power(power_w)
         local current = math.floor(power_w / voltage + 0.5)
         if current < 1 then current = 1 end
         current = clamp_u16(current)
+        if owner and current > owner[REG_MAX_CHARGE_A] then
+            current = owner[REG_MAX_CHARGE_A]
+        end
 
         host.log("debug", string.format("Deye: charge %dW @ %.2fV → %dA",
             power_w, voltage, current))
@@ -800,22 +867,40 @@ local function disable_curtailment()
     })
 end
 
--- Drop the inverter back to native self-consumption. Mirrors Zap's
--- applyDefaultSelfConsumptionMode(): Load First + PV sell + TOU on,
--- grid-charging off, CT-clamp extraposition left enabled.
-local function set_self_consumption()
+-- Give the inverter back as it was. When FTW took over in an earlier run the
+-- owner's settings are not known: then load first, no grid charging, and the
+-- current limits FTW starts from, so that a 0 A hold does not stay. An
+-- inverter FTW does not hold is left as it is: Core asks for this at every
+-- start.
+local function hand_back()
+    if single_phase() then return true end
+    if owner then
+        for _, reg in ipairs(OWNER_WRITES) do
+            if not write_reg(reg, owner[reg]) then return false end
+        end
+        owner = nil
+        control_initialized = false
+        return true
+    end
+    local mode = read_holding(REG_EMS_MODE, 1)
+    if mode and mode[1] ~= EMS_EXTERNAL then return true end
     local ok = write_sequence({
         { REG_LIMIT_CONTROL,      2 },
         { REG_EMS_MODE,           EMS_LOAD_FIRST },
         { REG_PV_SELL_ENABLE,     1 },
         { REG_PEAK_SHAVING,       1 },
         { REG_GRID_CHARGE_ENABLE, 0 },
+        { REG_CHARGE_ENABLE,      0 },
+        { REG_SOC_TARGET,         soc_min },
+        { REG_MAX_CHARGE_A,       CHARGE_CURRENT_DEFAULT_A },
+        { REG_MAX_DISCHARGE_A,    CHARGE_CURRENT_DEFAULT_A },
     })
     if ok then control_initialized = false end
     return ok
 end
 
 function driver_command(action, power_w, cmd)
+    if single_phase() then return false end
     if action == "init" then
         return initialize_control()
     elseif action == "battery" then
@@ -825,24 +910,26 @@ function driver_command(action, power_w, cmd)
     elseif action == "curtail_disable" then
         return disable_curtailment()
     elseif action == "deinit" then
-        return set_self_consumption()
+        return hand_back()
     end
     host.log("debug", "Deye: unsupported action: " .. tostring(action))
     return false
 end
 
--- Watchdog fallback: always revert to autonomous self-consumption so the
--- device doesn't get stuck in a forced mode when the EMS goes offline.
+-- Core lets go: the inverter runs itself again. False when a write failed, so
+-- that Core tries again.
 function driver_default_mode()
-    host.log("info", "Deye: watchdog → reverting to self-consumption")
-    set_self_consumption()
+    host.log("info", "Deye: handing the inverter back")
+    return hand_back()
 end
 
 function driver_cleanup()
-    pcall(set_self_consumption)
+    pcall(hand_back)
+    owner = nil
     is_hv = false
     device_type = nil
     lv_assumed = false
+    single_phase_logged = false
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
     battery_uses_bms = nil

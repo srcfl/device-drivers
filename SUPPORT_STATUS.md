@@ -44,8 +44,8 @@ Catalog source is not proof that a target can install or run a driver.
 | ctek_v2 | 0.3.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | deye-svk | 0.2.6 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | deye-svk | 0.2.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| deye | 2.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| deye | 2.2.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| deye | 2.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| deye | 2.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | deye_micro | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | deye_micro | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | easee_cloud | 1.5.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
