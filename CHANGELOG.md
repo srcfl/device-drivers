@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### solax 1.3.0: solar and grid power from the right registers
+
+The driver read the inverter's AC output as solar power, so a battery
+discharging at night showed as sun. It read the grid meter and every energy
+counter with the two words of a 32-bit value the wrong way round, and took
+export for import: 1,200 W of export became 78,643,200 W of import.
+
+It now reads solar power from 10 and 11, the strings from 3 to 6, the grid
+meter from 70 with its sign turned, and lifetime production from 148. evcc and
+homeassistant-solax-modbus read the same map. FTW starts learning the home over
+once, because the old readings meant something else. Not yet run on a SolaX.
+
 ### goodwe_string 0.1.0: GoodWe inverters without a battery
 
 `goodwe` reads GoodWe's hybrids only. The new driver reads the solar
