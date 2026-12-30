@@ -1,5 +1,5 @@
 name: "growatt"
-version: "2.2.3"
+version: "2.3.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -59,12 +59,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 13972
+size_bytes: 14657
 dkb_id: ""
-sha256: "a8effb939eec3070f5a898664c6f999d2d5c75c7b56f2ee2b9f1ab1e80337d51"
+sha256: "8a167e78b3b7696e08f1fa4cd36b00de7d6746b52d95be2e46293a59bb8ac04e"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter and its battery again after a silent start."
+changelog: "Grid power counts all phases and shows export; import and export energy come from the counters."
