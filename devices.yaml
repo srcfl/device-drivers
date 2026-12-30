@@ -196,7 +196,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek"
-            version: "0.3.6"
+            version: "0.3.7"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -207,7 +207,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek_v2"
-            version: "0.3.6"
+            version: "0.3.7"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -218,7 +218,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "ctek_hybrid"
-            version: "0.3.5"
+            version: "0.3.6"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -275,24 +275,13 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "Needs an FTW Core that knows solarman_serial. Read on two 600 W inverters with two inputs."
-      - name: "SUN Single-Phase Hybrid (LV)"
-        variants: [SUN-5K-SG01LP1-EU, SUN-6K-SG01LP1-EU, SUN-8K-SG01LP1-EU]
-        regions: [EU]
-        protocols:
-          - protocol: modbus
-            driver: "deye"
-            version: "2.2.1"
-            ders: [battery, meter, pv]
-            control: true
-        firmware_versions: ""
-        notes: "Single-phase hybrid with LV battery"
       - name: "SUN String (Grid-Tie)"
         variants: [SUN-10K-G, SUN-12K-G, SUN-8K-G]
         regions: [EU, INT]
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -303,7 +292,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -314,7 +303,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "deye"
-            version: "2.2.1"
+            version: "2.3.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -351,7 +340,7 @@ manufacturers:
         protocols:
           - protocol: http
             driver: "easee_cloud"
-            version: "1.5.4"
+            version: "1.5.5"
             ders: [ev]
             control: true
         firmware_versions: ""
@@ -511,7 +500,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "fronius_smart_meter"
-            version: "2.1.4"
+            version: "2.2.0"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -564,6 +553,19 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "Solis non-hybrid PV inverters via Modbus TCP."
+  - name: "GoodWe"
+    model_families:
+      - name: "GoodWe string inverter"
+        variants: [DNS, DT, MS, MT, NS, SDT, SMT, XS]
+        regions: []
+        protocols:
+          - protocol: modbus
+            driver: "goodwe_string"
+            version: "0.1.0"
+            ders: [pv]
+            control: false
+        firmware_versions: ""
+        notes: "Read-only solar production from GoodWe's grid-tied inverters over Modbus TCP, port 502, Unit ID 127. Needs GoodWe's WiFi/LAN Kit 2.0 or LAN module; the older Wi-Fi module speaks UDP 8899 only. Tested against recordings from nine models in the open goodwe library (GW6000-DT, GW8K-DT, GW17K-DT, GW20KAU-DT, GW20K-SDT-20, GW50KS-MT, GW5000-MS, GW10K-MS, GW5000D-NS), the GW10K-MS over Modbus TCP. Not yet run on a FTW site."
   - name: "Growatt"
     model_families:
       - name: "MAX Series (Three-Phase Commercial)"
@@ -572,7 +574,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -583,7 +585,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -594,7 +596,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -605,7 +607,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -616,7 +618,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -627,7 +629,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1625,7 +1627,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.2"
+            version: "1.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1636,7 +1638,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.2"
+            version: "1.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1647,7 +1649,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.2"
+            version: "1.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1658,7 +1660,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solax"
-            version: "1.2.2"
+            version: "1.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -1796,7 +1798,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1807,7 +1809,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1818,7 +1820,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1850,7 +1852,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1861,7 +1863,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "solis"
-            version: "2.3.0"
+            version: "2.3.1"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -2014,7 +2016,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.4"
+            version: "1.2.0"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
@@ -2025,7 +2027,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.4"
+            version: "1.2.0"
             ders: [battery, meter]
             control: false
         firmware_versions: ""
@@ -2036,7 +2038,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "varta"
-            version: "1.1.4"
+            version: "1.2.0"
             ders: [battery, meter]
             control: false
         firmware_versions: ""

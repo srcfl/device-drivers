@@ -16,6 +16,123 @@ tries. A message without power is no longer sent as 0 W.
 The Tibber driver now states what it measures, so FTW starts its learning of the home
 over with this update and keeps it through later ones.
 
+### easee_cloud 1.5.5: a stand-down that failed says so
+
+When FTW can no longer steer the charger, the driver pauses it and sets 0 A. If
+the Easee cloud did not answer, it still reported that as done. FTW stopped
+trying, and the car went on at the last current FTW had set. The driver now
+reports the failure, so FTW keeps its control blocked and tries again; the
+cloud is asked at most once a minute. The pause or the 0 A alone is enough, as
+either holds the car (#138).
+
+### deye 2.3.0: the inverter comes back as it was
+
+To steer the battery, FTW changes 15 settings in a Deye, and the inverter keeps
+them. When FTW stood down, the driver set five of them to fixed values and left
+the rest. After a hold at 0 W the battery's charge current stayed at 0 A, so it
+could not charge from the sun until somebody changed it on the inverter.
+
+- The driver now reads the owner's settings before its first order and puts them
+  all back when it lets go. A refused write is reported, so Core tries again.
+- It leaves an inverter FTW does not hold alone. Before, every start wrote five
+  settings.
+- It stays within the owner's own charge and discharge current. Before, it set
+  discharge to 31 A, about 1.6 kW on a 48 V battery, whatever the order was.
+- A single-phase hybrid (SG0xLP1) keeps its values at other registers. The
+  driver read and wrote the three-phase ones there. It now does neither and says
+  so, and those models are out of the catalogue until their map is in place.
+
+Tested against a simulated inverter, not on a Deye.
+
+The driver now states what it measures, so FTW starts its learning of the home
+over with this update and keeps it through later ones.
+
+### solis 2.3.1: letting go of the battery lets go
+
+Forced charge and discharge sit in a register of their own (43135). When FTW
+stood down, the driver changed only the operating mode (43110), so a battery
+told to discharge could go on after FTW had stopped. It now switches the forced
+order off first, and reports a refused write so that Core tries again.
+
+The driver also wrote self-consumption at every start, over a backup or
+off-grid mode the owner had chosen. It now leaves an inverter FTW does not hold
+alone, and puts the owner's own mode back afterwards.
+
+On an S6-EH3P, which signs its battery power, discharge showed as charging. The
+direction now always comes from 33135. Not yet run on a Solis.
+
+### ctek 0.3.7, ctek_v2 0.3.7, ctek_hybrid 0.3.6: a pause can end
+
+A CTEK does not say over Modbus whether a cable is in. The drivers guessed from
+the charging limit: below 6 A meant no car. FTW pauses a charge by writing 0 A,
+so its own pause read as an unplugged car. Core sends no orders to an
+unplugged car, so the car stayed paused and a "Charge now" was dropped after a
+while. The drivers now never report the cable as out from Modbus alone.
+`ctek_hybrid` still reports the real state while the charger sends it over MQTT.
+
+FTW's last limit also stayed in the charger when the owner removed the driver,
+until the charger restarted. Removing it now sets the limit to the owner's
+`max_a`. Tested against a simulated charger, not on a CTEK.
+
+### fronius_smart_meter 2.2.0: every value one register earlier
+
+The driver used the register numbers in Fronius's table as Modbus addresses.
+The table counts from 1 and addresses count from 0, so each number was made
+from half of one value and half of the next: with 5,000 W of import FTW saw a
+few watts. All addresses are now one lower, as in the SunSpec meter model and
+in evcc.
+
+The default Unit ID was 1, which is the inverter. It is now 200, as on a GEN24;
+an older inverter with a Datamanager uses 240. If the Unit ID is the inverter's,
+or the inverter sends whole numbers instead of float, the driver sends nothing
+and the log says what to change. FTW starts learning the home over once. Not
+yet confirmed on a Smart Meter.
+
+### varta 1.2.0: import and export the right way round
+
+VARTA counts export as positive and the driver passed that on, so FTW took
+import for export. The sign now turns, as in evcc. The voltage and current of
+phase L1 are gone: no source describes 1080 and 1081 as that, and a pulse neo
+answered values that would mean 1,187 A. FTW starts learning the home over
+once. Not yet run on a VARTA.
+
+### growatt 2.3.0: export shows, and the phases are the grid's
+
+The driver took phase L1's import (1015) for the whole house's grid power.
+Import on the other phases was missing and export never showed: a home sending
+out 4,000 W looked like one in balance. It also read two powers (1021, 1029)
+as the import and export counters.
+
+It now takes grid power as import minus export (1021 and 1029, with the phases
+from the same read) and the counters from 1046 and 1050, as Growatt's protocol
+V1.39 and evcc have them (#271). The phase currents are gone: 39, 43 and 47 are
+the inverter's own output current, and FTW guards the main fuse with the
+grid's. FTW starts learning the home over once. Not yet run on a Growatt.
+
+### solax 1.3.0: solar and grid power from the right registers
+
+The driver read the inverter's AC output as solar power, so a battery
+discharging at night showed as sun. It read the grid meter and every energy
+counter with the two words of a 32-bit value the wrong way round, and took
+export for import: 1,200 W of export became 78,643,200 W of import.
+
+It now reads solar power from 10 and 11, the strings from 3 to 6, the grid
+meter from 70 with its sign turned, and lifetime production from 148. evcc and
+homeassistant-solax-modbus read the same map. FTW starts learning the home over
+once, because the old readings meant something else. Not yet run on a SolaX.
+
+### goodwe_string 0.1.0: GoodWe inverters without a battery
+
+`goodwe` reads GoodWe's hybrids only. The new driver reads the solar
+production of the grid-tied ones (DT, SDT, SMT, MT, MS, DNS, NS and XS) over
+Modbus TCP, port 502 and Unit ID 127, and FTW recognises them when it looks for
+devices. The inverter needs GoodWe's WiFi/LAN Kit 2.0 or LAN module. The older
+Wi-Fi module answers only on UDP 8899, which FTW does not speak.
+
+The map follows the open goodwe library, and the driver decodes its recordings
+of nine models as that library does, one of them taken over Modbus TCP. It has
+not yet run on a FTW site. Read-only.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

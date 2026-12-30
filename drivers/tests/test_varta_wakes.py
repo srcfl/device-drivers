@@ -32,9 +32,7 @@ TRANSPORT = "modbus transport failure: i/o timeout"
 SITE = {
     1066: 0xFC18,  # battery -1000 W (discharge)
     1068: 55,      # SoC 55 %
-    1078: 1500,    # grid 1500 W import
-    1080: 2304,    # L1 230.4 V
-    1081: 65,      # L1 6.5 A
+    1078: 0xFA24,  # grid -1500 W: import, VARTA counts export as positive
 }
 
 
@@ -106,8 +104,6 @@ report("awake")
     assert float(out["awake.battery.W"]) == pytest.approx(-1000)
     assert float(out["awake.battery.SoC_nom_fract"]) == pytest.approx(0.55)
     assert float(out["awake.meter.W"]) == pytest.approx(1500)
-    assert float(out["awake.meter.L1_V"]) == pytest.approx(230.4)
-    assert float(out["awake.meter.L1_A"]) == pytest.approx(6.5)
 
 
 @pytest.mark.parametrize("failed, kind", [(1066, "battery"), (1078, "meter")])
@@ -125,13 +121,13 @@ report("p")
 
 def test_varta_fields_that_do_not_answer_are_left_out() -> None:
     out = run(f'''
-{refuse([1068, 1080, 1081])}
+{refuse([1068])}
 poll(1)
 report("p")
 ''')
     assert float(out["p.battery.W"]) == pytest.approx(-1000)
     assert float(out["p.meter.W"]) == pytest.approx(1500)
-    for key in ("battery.SoC_nom_fract", "meter.L1_V", "meter.L1_A"):
+    for key in ("battery.SoC_nom_fract",):
         assert f"p.{key}" not in out, key
 
 
@@ -149,3 +145,13 @@ report("back")
 ''')
     assert "refused.battery.SoC_nom_fract" not in out
     assert float(out["back.battery.SoC_nom_fract"]) == pytest.approx(0.55)
+
+
+def test_varta_export_is_negative() -> None:
+    out = run('''
+host._modbus_registers.holding[1078] = 2200
+driver_init({})
+poll(1)
+report("p")
+''')
+    assert float(out["p.meter.W"]) == pytest.approx(-2200)

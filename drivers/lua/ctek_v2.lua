@@ -71,7 +71,7 @@ DRIVER = {
   id           = "ctek_v2",
   name         = "CTEK Chargestorm (API v2)",
   manufacturer = "CTEK",
-  version      = "0.3.6",
+  version      = "0.3.7",
   protocols    = { "modbus" },
   capabilities = { "ev" },
   description  = "CTEK Chargestorm Connected 2/3 via Modbus/TCP Automation API v2 (CSOS ≥ 4.9.3). Full telemetry + current-limit control.",
@@ -121,6 +121,9 @@ local ORDER_FRESH_MS = 30000
 local order_a, order_ms = nil, nil
 local last_cap_a = nil
 local resume_wait_logged = false
+
+-- FTW has set the limit in this run, so it owes the owner a handback.
+local ftw_wrote = false
 
 ----------------------------------------------------------------------------
 -- Helpers
@@ -265,6 +268,7 @@ local function write_setpoint(amps)
         return false
     end
     last_set_a = amps
+    ftw_wrote = true
     return true
 end
 
@@ -339,7 +343,11 @@ function driver_poll()
 
     local max_phase_a = math.max(i_l1, i_l2, i_l3)
     local charging = (ev_w > 100) or (max_phase_a > 1.0)
-    local connected = charging or (limit >= min_a and max_assign > 0)
+    -- Modbus does not say whether a cable is in, so the driver never says it is
+    -- out. Up to 0.3.6 it took a limit below min_a for an unplugged car. FTW
+    -- writes 0 A itself to pause, and Core sends no order to an unplugged car,
+    -- so nothing lifted the pause again.
+    local connected = true
 
     host.emit("ev", {
         w           = ev_w,
@@ -427,6 +435,16 @@ function driver_command(action, power_w, cmd)
 end
 
 function driver_default_mode()
+end
+
+function driver_release()
+    -- Core calls this when the owner removes or disables the driver. The
+    -- charger keeps the last limit until it restarts, so a pause would stop
+    -- every charge after FTW is gone. Give it the owner's own max_a.
+    if not ftw_wrote then return true end
+    if not write_setpoint(max_a) then return false end
+    ftw_wrote = false
+    return true
 end
 
 function driver_cleanup()

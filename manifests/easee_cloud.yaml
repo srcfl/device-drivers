@@ -1,5 +1,5 @@
 name: "easee_cloud"
-version: "1.5.4"
+version: "1.5.5"
 tier: core
 author: "Sourceful Labs AB"
 protocol: http
@@ -16,9 +16,9 @@ tested_devices:
     notes: "Easee Home/Charge via Cloud REST API. No local protocol needed."
     min_driver_version: "1.0.1"
 min_host_version: "2.0.0"
-size_bytes: 89851
+size_bytes: 90575
 dkb_id: "easee_cloud"
-sha256: "28ad189092ea526667c45c31ad4cbd20819b3630140176a520da5125334d0002"
+sha256: "9cef82351e501db2ee08a988b0aff7e3663934c69e2b1d0f540ae2c774567b33"
 signature: ""
 
 bytecode_sha256: ""
