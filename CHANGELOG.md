@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### ferroamp_dc2_v2x 2.1.2, ambibox_v2x 1.1.2: a car that has left
+
+The Ferroamp DC2 driver took a charger in the state "Disconnected" as one with a
+car connected, because the word holds "connected". The Ambibox driver now tells
+FTW when its 0 W could not be sent, so that FTW tries again instead of taking
+the charger as stood down.
+
 ### sofar 2.3.0: one register map per inverter
 
 Sofar has two register maps: one for HYD-3PH and HYD-EP, one for HYD-ES and
