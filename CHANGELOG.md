@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### sungrow 1.8.0: battery orders above 5 kW
+
+The driver sent at most 5000 W and reported success, so an SH10RT gave half of
+what FTW ordered. The number came from a register description, not from a
+measured limit. An order may now go up to the inverter's rated AC power, which
+the driver already reads. Owners' notes in mkaiser's Sungrow project show that
+as the hard limit: an SH8.0RT takes 8000 W and refuses 8100 W.
+
+The limit stays 5000 W until the rated power is read, and on smaller models. An
+SH10T can also refuse more than its battery takes at the moment. If the inverter
+refuses a power above 5000 W, the driver sends 5000 W instead, and tries higher
+again after five minutes.
+
+FTW Core has a limit of its own, 5000 W per battery, until the owner sets
+`max_charge_w` and `max_discharge_w`. The inverter's own charge and discharge
+limits also apply, and the driver does not raise them above 5 kW. Everything
+else is unchanged. Covered by the Lua harness; **orders above 5 kW have not been
+run on hardware.**
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
