@@ -193,8 +193,8 @@ drivers:
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 36437
-    sha256: "d1241a8f836aa7a7f47bf29d3447266052729d8a79a8f0e6582ba08b39cc73ef"
+    size_bytes: 36464
+    sha256: "03d5522959be9a2749c9d2e36c48e3cfc8594441433c2bdebe0efce803920121"
   - name: "deye_micro"
     version: "0.1.0"
     tier: community

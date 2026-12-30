@@ -12,6 +12,7 @@ DRIVER = {
   manufacturer = "Deye",
   version      = "2.3.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "meter", "pv", "battery" },
   description  = "Deye SUN three-phase hybrid inverters via Modbus. Detects LV vs HV battery from register 0. A single-phase hybrid keeps its values elsewhere and is not supported yet.",
   homepage     = "https://www.deyeinverter.com",
