@@ -1,0 +1,32 @@
+name: "goodwe_string"
+version: "0.1.0"
+tier: community
+author: "Sourceful Labs AB"
+protocol: modbus
+connectivity: local
+setup: [bridge]
+ders: [pv]
+control: false
+tested_devices:
+  - manufacturer: "GoodWe"
+    model_family: "GoodWe string inverter"
+    variants: [DT, SDT, SMT, MT, MS, DNS, NS, XS]
+    regions: []
+    firmware_versions: ""
+    notes: "Read-only solar production from GoodWe's grid-tied inverters over Modbus TCP, port 502, Unit ID 127. Needs GoodWe's WiFi/LAN Kit 2.0 or LAN module; the older Wi-Fi module speaks UDP 8899 only. Tested against recordings from nine models in the open goodwe library (GW6000-DT, GW8K-DT, GW17K-DT, GW20KAU-DT, GW20K-SDT-20, GW50KS-MT, GW5000-MS, GW10K-MS, GW5000D-NS), the GW10K-MS over Modbus TCP. Not yet run on a FTW site."
+    min_driver_version: "0.1.0"
+upstream_docs:
+  - url: "https://raw.githubusercontent.com/marcelblijleven/goodwe/master/goodwe/dt.py"
+    title: "goodwe library DT/MS/D-NS/XS register map"
+    kind: register_map
+    url_stability: volatile
+min_host_version: "2.0.0"
+size_bytes: 8799
+dkb_id: ""
+sha256: "cdc699e326992c0e3cfa9030cc7c4d61c636223d0319d7e1cbfa1cc316c1582b"
+signature: ""
+
+bytecode_sha256: ""
+bytecode_signature: ""
+bytecode_size: 0
+changelog: "First version: solar production from GoodWe inverters without a battery, over Modbus TCP."

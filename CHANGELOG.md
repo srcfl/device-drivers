@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### goodwe_string 0.1.0: GoodWe inverters without a battery
+
+`goodwe` reads GoodWe's hybrids only. The new driver reads the solar
+production of the grid-tied ones (DT, SDT, SMT, MT, MS, DNS, NS and XS) over
+Modbus TCP, port 502 and Unit ID 127, and FTW recognises them when it looks for
+devices. The inverter needs GoodWe's WiFi/LAN Kit 2.0 or LAN module. The older
+Wi-Fi module answers only on UDP 8899, which FTW does not speak.
+
+The map follows the open goodwe library, and the driver decodes its recordings
+of nine models as that library does, one of them taken over Modbus TCP. It has
+not yet run on a FTW site. Read-only.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

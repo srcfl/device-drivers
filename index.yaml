@@ -347,6 +347,16 @@ drivers:
     control: false
     size_bytes: 20433
     sha256: "905c49b1802352e4ef344440ac1051b08803411f4297ed506303022546b110d0"
+  - name: "goodwe_string"
+    version: "0.1.0"
+    tier: community
+    protocol: modbus
+    connectivity: local
+    setup: [bridge]
+    ders: [pv]
+    control: false
+    size_bytes: 8799
+    sha256: "cdc699e326992c0e3cfa9030cc7c4d61c636223d0319d7e1cbfa1cc316c1582b"
   - name: "growatt"
     version: "2.2.3"
     tier: community
