@@ -68,8 +68,8 @@ Catalog source is not proof that a target can install or run a driver.
 | fronius | 2.4.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | fronius_api | 1.0.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | fronius_api | 1.0.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| fronius_smart_meter | 2.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| fronius_smart_meter | 2.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| fronius_smart_meter | 2.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| fronius_smart_meter | 2.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | garo_glb | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | garo_glb | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | goe | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -190,8 +190,8 @@ Catalog source is not proof that a target can install or run a driver.
 | tibber | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | vag_vehicle | 0.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | vag_vehicle | 0.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| varta | 1.1.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| varta | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| varta | 1.2.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| varta | 1.2.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | victron | 2.3.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | victron | 2.3.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | victron_mqtt | 1.2.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |

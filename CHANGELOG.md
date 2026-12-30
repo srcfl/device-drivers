@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### fronius_smart_meter 2.2.0: every value one register earlier
+
+The driver used the register numbers in Fronius's table as Modbus addresses.
+The table counts from 1 and addresses count from 0, so each number was made
+from half of one value and half of the next: with 5,000 W of import FTW saw a
+few watts. All addresses are now one lower, as in the SunSpec meter model and
+in evcc.
+
+The default Unit ID was 1, which is the inverter. It is now 200, as on a GEN24;
+an older inverter with a Datamanager uses 240. If the Unit ID is the inverter's,
+or the inverter sends whole numbers instead of float, the driver sends nothing
+and the log says what to change. FTW starts learning the home over once. Not
+yet confirmed on a Smart Meter.
+
+### varta 1.2.0: import and export the right way round
+
+VARTA counts export as positive and the driver passed that on, so FTW took
+import for export. The sign now turns, as in evcc. The voltage and current of
+phase L1 are gone: no source describes 1080 and 1081 as that, and a pulse neo
+answered values that would mean 1,187 A. FTW starts learning the home over
+once. Not yet run on a VARTA.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

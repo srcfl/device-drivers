@@ -300,14 +300,14 @@ drivers:
     size_bytes: 2080
     sha256: "3094603577fc51aa45bb4c757a471d24e8cb77ee4f0c596bb2fd4112b22a6578"
   - name: "fronius_smart_meter"
-    version: "2.1.4"
+    version: "2.2.0"
     tier: core
     protocol: modbus
     connectivity: local
     ders: [meter]
     control: false
-    size_bytes: 10459
-    sha256: "a5d1137576b05823cabe3f0763240f5a1dc1785580414212fe3e7f7e15c3350d"
+    size_bytes: 12123
+    sha256: "c47fa2638142dc94315d0920afefec4c82057dbe514567a0e10631e30af3b2af"
   - name: "garo_glb"
     version: "0.1.0"
     tier: community
@@ -876,14 +876,14 @@ drivers:
     size_bytes: 50958
     sha256: "699729824bcc3a434c476af37edad433d3a06d4e396d4479fb7988dfb1374647"
   - name: "varta"
-    version: "1.1.4"
+    version: "1.2.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter]
     control: false
-    size_bytes: 5808
-    sha256: "0cc696865265c52beb0614f29be900f666ea0bb998d7db1a4c20c4988ccea7b1"
+    size_bytes: 5385
+    sha256: "c859651d4f1e4191cf12f06a10d4d9b6766e9b5f271aad0b4e53fa7503a91f87"
   - name: "victron"
     version: "2.3.1"
     tier: community
