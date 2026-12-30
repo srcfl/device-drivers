@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### ctek 0.3.7, ctek_v2 0.3.7, ctek_hybrid 0.3.6: a pause can end
+
+A CTEK does not say over Modbus whether a cable is in. The drivers guessed from
+the charging limit: below 6 A meant no car. FTW pauses a charge by writing 0 A,
+so its own pause read as an unplugged car. Core sends no orders to an
+unplugged car, so the car stayed paused and a "Charge now" was dropped after a
+while. The drivers now never report the cable as out from Modbus alone.
+`ctek_hybrid` still reports the real state while the charger sends it over MQTT.
+
+FTW's last limit also stayed in the charger when the owner removed the driver,
+until the charger restarted. Removing it now sets the limit to the owner's
+`max_a`. Tested against a simulated charger, not on a CTEK.
+
 ### fronius_smart_meter 2.2.0: every value one register earlier
 
 The driver used the register numbers in Fronius's table as Modbus addresses.
