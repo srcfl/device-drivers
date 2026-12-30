@@ -15,6 +15,30 @@ V1.39 and evcc have them (#271). The phase currents are gone: 39, 43 and 47 are
 the inverter's own output current, and FTW guards the main fuse with the
 grid's. FTW starts learning the home over once. Not yet run on a Growatt.
 
+### solax 1.3.0: solar and grid power from the right registers
+
+The driver read the inverter's AC output as solar power, so a battery
+discharging at night showed as sun. It read the grid meter and every energy
+counter with the two words of a 32-bit value the wrong way round, and took
+export for import: 1,200 W of export became 78,643,200 W of import.
+
+It now reads solar power from 10 and 11, the strings from 3 to 6, the grid
+meter from 70 with its sign turned, and lifetime production from 148. evcc and
+homeassistant-solax-modbus read the same map. FTW starts learning the home over
+once, because the old readings meant something else. Not yet run on a SolaX.
+
+### goodwe_string 0.1.0: GoodWe inverters without a battery
+
+`goodwe` reads GoodWe's hybrids only. The new driver reads the solar
+production of the grid-tied ones (DT, SDT, SMT, MT, MS, DNS, NS and XS) over
+Modbus TCP, port 502 and Unit ID 127, and FTW recognises them when it looks for
+devices. The inverter needs GoodWe's WiFi/LAN Kit 2.0 or LAN module. The older
+Wi-Fi module answers only on UDP 8899, which FTW does not speak.
+
+The map follows the open goodwe library, and the driver decodes its recordings
+of nine models as that library does, one of them taken over Modbus TCP. It has
+not yet run on a FTW site. Read-only.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
