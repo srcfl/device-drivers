@@ -572,7 +572,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -583,7 +583,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -594,7 +594,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -605,7 +605,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -616,7 +616,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""
@@ -627,7 +627,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "growatt"
-            version: "2.2.3"
+            version: "2.3.0"
             ders: [pv, battery, meter]
             control: false
         firmware_versions: ""

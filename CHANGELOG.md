@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### growatt 2.3.0: export shows, and the phases are the grid's
+
+The driver took phase L1's import (1015) for the whole house's grid power.
+Import on the other phases was missing and export never showed: a home sending
+out 4,000 W looked like one in balance. It also read two powers (1021, 1029)
+as the import and export counters.
+
+It now takes grid power as import minus export (1021 and 1029, with the phases
+from the same read) and the counters from 1046 and 1050, as Growatt's protocol
+V1.39 and evcc have them (#271). The phase currents are gone: 39, 43 and 47 are
+the inverter's own output current, and FTW guards the main fuse with the
+grid's. FTW starts learning the home over once. Not yet run on a Growatt.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
