@@ -2,6 +2,50 @@
 
 ## [Unreleased]
 
+### Eight energy meters read the right registers
+
+acrel, carlo_gavazzi, chint, circutor, janitza, schneider_meter, siemens_pac
+and socomec go to 1.1.0. FTW guards the main fuse with the home's meter, and
+each of these read some of it from the wrong registers or at the wrong scale.
+Every address, type, scale and sign now comes from the maker's own document,
+listed in the driver's manifest.
+
+- **acrel** (DTSD1352): total power was the current on phase 3 and an unused
+  register, read as one number. Power per phase is now measured, not worked out
+  from voltage and current, and the transformer ratios set on the meter count.
+- **carlo_gavazzi**: whole numbers were read as floats, and current and
+  frequency from other registers. The driver now asks the meter which model it
+  is, because the EM24 with RS-485 keeps frequency and energy elsewhere. It
+  sends nothing from a model it does not know.
+- **chint**: the DTSU666 was read with the DDSU666 map, kilowatts went out as
+  watts, and current was reactive power. The driver now tells the two apart and
+  counts the transformer ratios set on a DTSU666.
+- **circutor** (CVM-C10): all values came from another map. The driver now also
+  checks the sign of power against the meter's own flag for bought and sold,
+  and sends nothing when they disagree.
+- **janitza**: current was the voltage between phases, bought energy was bought
+  minus sold, and sold energy was what phase 1 bought.
+- **schneider_meter**: kilowatts went out as watts, a thousand times too low.
+  Only the upper half of each energy counter was read, which is 0.
+- **siemens_pac**: energy is a 64-bit float and was read as a 32-bit one. Both
+  tariffs now count.
+- **socomec**: total power was apparent power, and voltage, power and energy
+  had the wrong scale.
+
+Taken out of the lists, because their maps are other ones or could not be
+confirmed: Circutor CEM M-ETH and CEM-C21, Janitza UMG 806, Schneider PM710,
+PM5100, PM5110, PM5300, PM5310, PM5330 and PM5340, Siemens PAC1020, and Socomec
+Diris A-20, Diris A-40 and Countis P44. The Socomec list now names the models
+its tables cover: Diris A-10 and A14, Countis E23, E24, E34, E44 and E47.
+
+A home that sells power must have a Carlo Gavazzi in its bidirectional mode and
+a CVM-C10 set to four quadrants. Otherwise the meter itself counts sold power
+as bought, or not at all, and no driver can see it.
+
+FTW starts learning the home over once, because the old readings meant
+something else. Covered by tests with registers worked out from the documents;
+none of the eight has run on a meter.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

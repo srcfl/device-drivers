@@ -107,7 +107,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.5",
+      "catalog_version": "1.1.0",
       "driver_id": "acrel",
       "targets": {
         "blixt-l1": {
@@ -254,7 +254,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.7",
+      "catalog_version": "1.1.0",
       "driver_id": "carlo_gavazzi",
       "targets": {
         "blixt-l1": {
@@ -275,7 +275,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.7",
+      "catalog_version": "1.1.0",
       "driver_id": "chint",
       "targets": {
         "blixt-l1": {
@@ -296,7 +296,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.7",
+      "catalog_version": "1.1.0",
       "driver_id": "circutor",
       "targets": {
         "blixt-l1": {
@@ -926,7 +926,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.6",
+      "catalog_version": "1.1.0",
       "driver_id": "janitza",
       "targets": {
         "blixt-l1": {
@@ -1409,7 +1409,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.6",
+      "catalog_version": "1.1.0",
       "driver_id": "schneider_meter",
       "targets": {
         "blixt-l1": {
@@ -1493,7 +1493,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.6",
+      "catalog_version": "1.1.0",
       "driver_id": "siemens_pac",
       "targets": {
         "blixt-l1": {
@@ -1577,7 +1577,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.0.5",
+      "catalog_version": "1.1.0",
       "driver_id": "socomec",
       "targets": {
         "blixt-l1": {
