@@ -78,8 +78,10 @@ Catalog source is not proof that a target can install or run a driver.
 | goe_http | 1.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | goodwe | 2.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | goodwe | 2.3.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| growatt | 2.2.3 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| growatt | 2.2.3 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| goodwe_string | 0.1.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| goodwe_string | 0.1.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| growatt | 2.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| growatt | 2.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | hardybarth | 1.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | hardybarth | 1.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | heishamon | 0.9.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
@@ -164,8 +166,8 @@ Catalog source is not proof that a target can install or run a driver.
 | solaredge_legacy | 0.3.6 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solaredge_pv | 1.3.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solaredge_pv | 1.3.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| solax | 1.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| solax | 1.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| solax | 1.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| solax | 1.3.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solinteg | 1.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | solinteg | 1.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | solis | 2.3.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
