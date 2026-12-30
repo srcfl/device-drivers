@@ -1,0 +1,28 @@
+name: "tesla_ble_esp32"
+version: "0.1.1"
+tier: community
+author: "FTW-Tesla-BLE-ESP32 contributors"
+protocol: http
+connectivity: local
+setup: [bridge]
+ders: [vehicle]
+control: false
+tested_devices:
+  - manufacturer: "Tesla"
+    model_family: "Tesla via tesla-key-esp32"
+    variants: [Model Y]
+    regions: []
+    firmware_versions: "Gateway 1.6.16"
+    notes: "Experimental. FTW read local status and recovered after two vehicle absences. Use a fixed, paired gateway on a trusted LAN. HTTP is unencrypted. Verify the configured VIN after pairing because the response is redacted."
+    min_driver_version: "0.1.1"
+upstream_docs:
+  - url: "https://github.com/0Bu/tesla-key-esp32/blob/v1.6.16/docs/API.md"
+    title: "tesla-key-esp32 v1.6.16 status API"
+    kind: api_docs
+    url_stability: stable
+min_host_version: "2.0.0"
+size_bytes: 7083
+dkb_id: "tesla_ble_esp32"
+sha256: "bae7639ddf2505b1223c996b7398e4e49031756863019dfceb8cde53b6c20b4f"
+signature: ""
+bytecode_sha256: ""

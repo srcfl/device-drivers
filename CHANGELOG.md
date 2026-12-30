@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### tesla_ble_esp32 0.1.1: local Tesla charge data
+
+Read battery level and charge limit from a fixed, paired tesla-key-esp32
+gateway. The driver preserves the observation time while the car sleeps.
+It never wakes the car or sends commands.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's
