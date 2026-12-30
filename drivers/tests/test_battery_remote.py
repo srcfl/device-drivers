@@ -10,6 +10,7 @@ import pytest
 
 CASES = [
     "start_writes_no_more_than_the_stand_down",
+    "an_earlier_run_is_handed_back_at_start",
     "first_order_turns_remote_control_on",
     "later_orders_leave_remote_control_alone",
     "an_old_order_does_not_run_when_remote_control_comes_on",

@@ -10,12 +10,13 @@ dofile("drivers/tests/lua_harness/host_mock.lua")
 local id = assert(arg[1], "usage: test_stand_down_link_loss.lua <driver id>")
 
 -- The command that leaves the device forced, and a register that shows it,
--- with the value that means handed back.
+-- with the value that means handed back. `forced` is what an earlier FTW left,
+-- for a driver that leaves any other value alone.
 local BATTERY, CURTAIL = { "battery", -3000 }, { "curtail", 1000 }
 local CASES = {
     ["atmoce"]              = { BATTERY, 60310, 2 },
     ["sigenergy"]           = { BATTERY, 40029, 0 },
-    ["solinteg"]            = { BATTERY, 50000, 257 },
+    ["solinteg"]            = { BATTERY, 50000, 257, forced = 771 },
     ["solaredge"]           = { CURTAIL, 61440, 0 },
     ["solaredge_legacy"]    = { CURTAIL, 61440, 0 },
     ["solaredge_pv"]        = { CURTAIL, 61440, 0 },
@@ -66,7 +67,7 @@ for _, lost in ipairs(LOST) do
             if commanded then
                 assert(driver_command(command[1], command[2], {}) == true, label .. "the command did not land")
             end
-            if register then host._modbus_registers.holding[register] = 9 end
+            if register then host._modbus_registers.holding[register] = case.forced or 9 end
 
             host._modbus_write_error = lost
             assert(driver_default_mode() == false, label .. "a lost stand-down reported held")

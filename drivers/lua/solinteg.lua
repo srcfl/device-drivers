@@ -391,10 +391,27 @@ end
 -- hand-back.
 local remote_on = false
 local told_no_solar_limit = false
+-- The working mode the owner had before FTW's first order.
+local owner_mode
 
+local function working_mode()
+    local ok, regs, err = pcall(host.modbus_read, 50000, 1, "holding")
+    if ok and complete(regs, 1) then return regs[1] end
+    if not device_refused(err) then link_failed = true end
+    return nil
+end
+
+-- Back to the owner's mode, or to general mode when FTW never saw it. In an
+-- inverter FTW has not ordered in this run, the mode is only changed if an
+-- earlier run left it under EMS battery control.
 local function hand_back()
     remote_on = false
-    if not write(50000, MODE_GENERAL) then return false end
+    if not commanded then
+        local mode = working_mode()
+        if link_failed then return false end
+        if mode and mode ~= MODE_EMS_BATT then return true end
+    end
+    if not write(50000, owner_mode or MODE_GENERAL) then return false end
     commanded = false
     return true
 end
@@ -407,6 +424,9 @@ end
 local function take_control()
     claim()
     if not remote_on then
+        -- 0x01xx and 0x02xx are the owner's modes, 0x03xx the remote ones.
+        local mode = working_mode()
+        if mode and mode >= 0x0100 and mode < 0x0300 then owner_mode = mode end
         remote_on = write(50207, 0) and write(50000, MODE_EMS_BATT)
     end
     return remote_on

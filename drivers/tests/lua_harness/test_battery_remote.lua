@@ -18,18 +18,21 @@ local DRIVERS = {
         start = "40029=0", release = "40029=0 40031=2 40032=5800 40034=6400",
         -- What a stopped FTW or another controller may have left behind, and
         -- what the device must hold when remote control comes on.
+        left = "40029=0 40031=2 40032=5800 40034=6400",
         remote = { 40029, 1 }, old = { [40031] = 6, [40034] = 0, [40035] = 5000 }, quiet = { 40031, 1 },
     },
     atmoce = {
         take = "60301=1 60310=99",
         charge = "60314=3000 60310=0", discharge = "60314=2000 60310=1", hold = "60310=99",
-        start = "60310=2 60301=0", release = "60310=2 60301=0",
+        start = "60310=2 60301=0", release = "60310=2 60301=0", left = "60310=2 60301=0",
         remote = { 60301, 1 },
     },
     solinteg = {
         take = "50207=0 50000=771",
         charge = "50207=65236 50210=0", discharge = "50207=200 50210=0", hold = "50207=0 50210=0",
-        start = "50000=257", release = "50000=257",
+        -- The owner runs it in economic mode, 258.
+        start = "", release = "50000=258", own = { [50000] = 258 },
+        left = "50000=257",
         remote = { 50000, 771 }, old = { [50207] = 500 }, quiet = { 50207, 0 },
     },
 }
@@ -45,6 +48,7 @@ local function boot()
     -- Sigenergy: rated charging power 5800 W, discharging 6400 W.
     host._modbus_registers.input[30069] = 5800
     host._modbus_registers.input[30071] = 6400
+    for addr, value in pairs(d.own or {}) do host._modbus_registers.holding[addr] = value end
     driver_init({})
     seen = #host._calls
 end
@@ -94,6 +98,16 @@ function CASES.start_writes_no_more_than_the_stand_down()
     expect("", "a poll")
     assert(driver_default_mode() == true)
     expect(d.start, "the stand-down at start")
+end
+
+-- A power cut stopped the last FTW while it held the battery.
+function CASES.an_earlier_run_is_handed_back_at_start()
+    boot()
+    host._modbus_registers.holding[d.remote[1]] = d.remote[2]
+    assert(driver_default_mode() == true)
+    expect(d.left, "the stand-down at start")
+    host._millis_counter = host._millis_counter + 61000
+    assert(driver_default_mode() == true)
 end
 
 function CASES.first_order_turns_remote_control_on()

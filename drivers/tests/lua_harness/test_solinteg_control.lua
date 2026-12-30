@@ -105,9 +105,29 @@ assert(driver_default_mode() == true and host._modbus_registers.holding[50000] =
 -- An inverter FTW never commanded in this run: the stand-down is tried, a
 -- refusal reports held, and the write is not repeated on every call.
 boot()
+host._modbus_registers.holding[50000] = 771   -- left so by an earlier run
 host._modbus_write_error = REFUSED
 for _ = 1, 8 do assert(driver_default_mode() == true, "a never-commanded inverter reported false") end
 assert(writes() == 1, "a refused stand-down was rewritten on every call")
+
+-- The mode cannot be read on a lost link: nothing is written over it, and the
+-- stand-down goes out again.
+boot()
+host._modbus_registers.holding[50000] = 0x0103   -- UPS
+host._modbus_read_error = "modbus transport failure: i/o timeout"
+assert(driver_default_mode() == false, "an unread mode reported held")
+expect("", "the stand-down on a lost link")
+host._modbus_read_error = nil
+assert(driver_default_mode() == true)
+
+-- A mode the owner chose is left alone at start and comes back after an order.
+boot()
+host._modbus_registers.holding[50000] = 0x0103   -- UPS
+assert(driver_default_mode() == true)
+expect("", "the stand-down at start")
+assert(driver_command("battery", 2000, {}) == true)
+assert(driver_default_mode() == true)
+assert(host._modbus_registers.holding[50000] == 0x0103, "the owner's mode did not come back")
 
 -- No public register limits solar power. Up to 1.2.2 the driver charged the
 -- battery at the limit instead. It refuses, says why once, and touches nothing.

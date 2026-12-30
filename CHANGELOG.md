@@ -25,6 +25,11 @@ stop the device gets its own mode back, and a refused write there is false.
 - **sigenergy keeps solar running while the battery discharges.** The old mode,
   battery first, cut solar to zero in two owners' measurements. The driver now
   uses solar first.
+- **A power cut leaves nothing behind.** If FTW stopped while it held the
+  battery, sigenergy also gets its limits back at the next start.
+- **solinteg keeps the owner's working mode.** Every start of FTW set it to
+  general mode. The mode is now left alone at start, and the owner's own mode
+  comes back after an order.
 - **sigenergy says when the app blocks FTW.** Remote EMS Scheduling Enable must
   be on in the mySigen app. If remote control goes off again by itself, the log
   says so.

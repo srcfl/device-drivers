@@ -41,9 +41,9 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 19164
+size_bytes: 19647
 dkb_id: "sigenergy"
-sha256: "b7f8461acfb537294baa6373ec1a09374d60a0d754ea1cccc26ce4652b154cdb"
+sha256: "68b0009e0bd9e339b55290e5a71a5315757dd519aaff45239e13c495eff6fa24"
 signature: ""
 
 bytecode_sha256: ""

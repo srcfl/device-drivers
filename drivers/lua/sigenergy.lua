@@ -371,8 +371,6 @@ local function read_rated_power()
             return true
         end
     end
-    host.log("warn", "Sigenergy: battery order refused, the plant did not report the " ..
-        "battery's rated power and FTW could not lift its limit again")
     return false
 end
 
@@ -384,7 +382,11 @@ local function take_control()
         claim()
         return true
     end
-    if not read_rated_power() then return false end
+    if not read_rated_power() then
+        host.log("warn", "Sigenergy: battery order refused, the plant did not report " ..
+            "the battery's rated power and FTW could not lift its limit again")
+        return false
+    end
     claim()
     battery_taken = true
     remote_on = write(REMOTE_MODE, MODE_STANDBY) and write(REMOTE_EMS, 1)
@@ -451,6 +453,13 @@ function driver_command(action, power_w, cmd)
     return false
 end
 
+-- An FTW that stopped without a hand-back, for example in a power cut, leaves
+-- remote control on, and its last limit would cap the battery from then on.
+local function left_under_remote_control()
+    local ok, regs = pcall(host.modbus_read, REMOTE_EMS, 1, "holding")
+    return ok and complete(regs, 1) and regs[1] == 1 and read_rated_power()
+end
+
 -- The solar limit stays: FTW Core lifts it with curtail_disable and remembers
 -- across a restart that it owes that.
 function driver_default_mode()
@@ -459,6 +468,9 @@ function driver_default_mode()
         return not commanded
     end
     link_failed = false
+    if not commanded and left_under_remote_control() then
+        commanded, battery_taken = true, true
+    end
     hand_back()
     if link_failed then return false end
     stand_down_try_ms = now

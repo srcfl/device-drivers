@@ -685,8 +685,8 @@ drivers:
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 19164
-    sha256: "b7f8461acfb537294baa6373ec1a09374d60a0d754ea1cccc26ce4652b154cdb"
+    size_bytes: 19647
+    sha256: "68b0009e0bd9e339b55290e5a71a5315757dd519aaff45239e13c495eff6fa24"
   - name: "sma"
     version: "2.3.1"
     tier: core
@@ -767,8 +767,8 @@ drivers:
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 16865
-    sha256: "5203a9c1973b1de69514db8692adbc5f4326e627b762c46b8884e5e5205e3851"
+    size_bytes: 17765
+    sha256: "d9ef81c0340584f9e34b707dbb5582fa136c3c8b3889b8a9b6c05ad71d36ac93"
   - name: "solis"
     version: "2.3.0"
     tier: core
