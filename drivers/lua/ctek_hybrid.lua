@@ -8,9 +8,8 @@
 --   clean connector state code — "CHRG" (charging), "PAUS" (paused), "EVRD"
 --   (EV ready / connected, awaiting authorisation or schedule), "IDLE", etc.
 --   — is published ONLY over the CCU's Local MQTT publisher. With Modbus
---   alone we have to *guess* "connected" from "limit > 0 and max_assign > 0",
---   which mis-reports connected when the cable is unplugged but a charging
---   window is queued.
+--   alone nothing says whether a cable is in, so the driver reports the car
+--   as connected and cannot tell when it leaves.
 --
 --   The CCU's Local MQTT publisher also produces a higher-quality telemetry
 --   stream (decimal voltages, grid frequency, real timestamps) on the `em`
@@ -70,7 +69,7 @@ DRIVER = {
   id           = "ctek_hybrid",
   name         = "CTEK Chargestorm (Modbus + MQTT)",
   manufacturer = "CTEK",
-  version      = "0.3.5",
+  version      = "0.3.6",
   protocols    = { "modbus", "mqtt" },
   capabilities = { "ev" },
   description  = "CTEK Chargestorm Connected 2/3 — MQTT for state + live telemetry (preferred), Modbus/TCP for control + telemetry fallback.",
@@ -127,6 +126,9 @@ local ORDER_FRESH_MS = 30000
 local order_a, order_ms = nil, nil
 local last_cap_a = nil
 local resume_wait_logged = false
+
+-- FTW has set the limit in this run, so it owes the owner a handback.
+local ftw_wrote = false
 
 -- MQTT-derived state. `mqtt_state_str` is the raw text we received last
 -- (uppercased); `mqtt_state_ts` is host.millis() at receipt. We compute
@@ -262,6 +264,7 @@ local function write_setpoint(amps)
         return false
     end
     last_set_a = amps
+    ftw_wrote = true
     return true
 end
 
@@ -657,7 +660,11 @@ function driver_poll()
         -- current-based plug detection.
         local max_phase_a = math.max(i_l1, i_l2, i_l3)
         charging  = (ev_w > 100) or (max_phase_a > 1.0)
-        connected = charging or (limit >= min_a and max_assign > 0)
+        -- Modbus does not say whether a cable is in, so the driver never says
+        -- it is out. Up to 0.3.5 a limit below min_a counted as unplugged.
+        -- FTW writes 0 A itself to pause, and Core sends no order to an
+        -- unplugged car, so nothing lifted the pause again.
+        connected = true
         -- Modbus can't distinguish "throttled to 0" from "car refusing";
         -- leave request_active unset so the Go side defaults to true and
         -- keeps the legacy behaviour for non-NCRQ-aware code paths.
@@ -761,6 +768,16 @@ end
 function driver_default_mode()
     -- Same stance as drivers/ctek.lua: leave the current limit alone so a
     -- watchdog trip doesn't interrupt a charging session.
+end
+
+function driver_release()
+    -- Core calls this when the owner removes or disables the driver. The
+    -- charger keeps the last limit until it restarts, so a pause would stop
+    -- every charge after FTW is gone. Give it the owner's own max_a.
+    if not ftw_wrote then return true end
+    if not write_setpoint(max_a) then return false end
+    ftw_wrote = false
+    return true
 end
 
 function driver_cleanup()
