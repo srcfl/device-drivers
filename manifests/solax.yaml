@@ -1,5 +1,5 @@
 name: "solax"
-version: "1.2.2"
+version: "1.3.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -45,12 +45,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 12236
+size_bytes: 11888
 dkb_id: ""
-sha256: "5bcd0ced0dc9eb2d810a8332b631bc27d2366af3079585163fa6012c6f5e33ba"
+sha256: "e618ae3f214248be24538780d429dc0b6139b8883c41fd0909f949ec75da741a"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter again after a silent start and leaves out fields whose register did not answer."
+changelog: "Reads solar power, grid power and the energy counters from the right registers, in the right word order."

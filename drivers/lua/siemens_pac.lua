@@ -1,10 +1,37 @@
--- Siemens PAC2200/PAC3200 Three-Phase Meter Driver
+-- Siemens SENTRON PAC2200/PAC3200 Three-Phase Meter Driver
 -- Emits: Meter only
 -- Register type: HOLDING (FC 0x03)
--- All values are F32 Big-Endian
+-- F32 and, for energy, F64, high word first. Siemens calls its addresses
+-- offsets; mbmd and OpenEMS put the same numbers in the frame, 0-based.
 -- Default port 502
+--
+-- Sign: positive power and the import counters go together, as in FTW, when
+-- the current transformers face the way Siemens draws them. "With inverse
+-- connection the measured values are inverted and receive a negative sign."
+--
+-- The PAC1020 has another map: it has maximum values at these addresses.
 
 PROTOCOL = "modbus"
+
+DRIVER = {
+    host_api_min = 1,
+    host_api_max = 1,
+    id = "siemens_pac",
+    name = "Siemens SENTRON PAC2200/PAC3200 meter",
+    manufacturer = "Siemens",
+    version = "1.1.0",
+    protocols = { "modbus" },
+    measurement_version = 1,
+    capabilities = { "meter" },
+    read_only = true,
+    description = "Siemens SENTRON PAC2200 and PAC3200 three-phase meters via Modbus TCP. Read-only. The PAC1020 has another register map and is not supported.",
+    verification_status = "experimental",
+    verification_notes = "Written from Siemens' PAC2200 and PAC3200 manuals; not yet run on a meter.",
+    connection_defaults = {
+        port = 502,
+        unit_id = 1,
+    },
+}
 
 -- IEEE-754 float32 from two big-endian registers. Kept in Lua so the driver
 -- does not depend on a host helper: this is arithmetic, not I/O.
@@ -20,9 +47,23 @@ local function decode_f32_be(hi, lo)
         if mantissa == 0 then return 0 end
         return sign * mantissa * 2^-149
     end
-    -- Infinity and NaN would poison every downstream sum; report nothing.
-    if exponent == 0xFF then return nil end
+    -- 2^40 is past any reading in W, Wh or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN.
+    if exponent >= 127 + 40 then return nil end
     return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
+end
+
+-- IEEE-754 float64 from the four big-endian registers at regs[i]. As above:
+-- 16-bit halves, and nothing from 2^40 up.
+local function decode_f64_be(regs, i)
+    local head = regs[i]
+    if head >= 0x8000 then return nil end      -- a counter is never negative
+    local exponent = math.floor(head / 16)
+    if exponent == 0 then return 0 end
+    if exponent >= 1023 + 40 then return nil end
+    local fraction = ((regs[i + 3] / 65536 + regs[i + 2]) / 65536
+        + regs[i + 1]) / 65536 + head % 16
+    return (1 + fraction / 16) * 2.0^(exponent - 1023)
 end
 
 -- The host counts every failed modbus_read against the poll whether or not
@@ -100,8 +141,29 @@ function driver_init(config)
     host.set_make("Siemens")
 end
 
+-- Tariff 1 and tariff 2 lie side by side; the meter counts into one of them.
+local function both_tariffs(regs)
+    local first, second = decode_f64_be(regs, 1), decode_f64_be(regs, 5)
+    if first == nil or second == nil then return nil end
+    return first + second
+end
+
+-- Set once the meter has shown a mains frequency where a PAC2200 or PAC3200
+-- has it. A PAC1020 has a voltage there.
+local is_known = false
+
 local function poll_once()
-    -- Per-phase voltage L-N: 1-2, 3-4, 5-6 (F32, V)
+    -- Frequency: 55 (F32, Hz)
+    local hz_regs = probe_read(55, 2, "holding")
+    local hz
+    if hz_regs then
+        hz = decode_f32_be(hz_regs[1], hz_regs[2])
+        if hz and (hz < 45 or hz > 65) then hz = nil end
+    end
+    if hz then is_known = true end
+    if not is_known then return 5000 end
+
+    -- Per-phase voltage L-N: 1, 3, 5 (F32, V)
     local v_regs = probe_read(1, 6, "holding")
     local l1_v, l2_v, l3_v
     if v_regs then
@@ -110,7 +172,7 @@ local function poll_once()
         l3_v = decode_f32_be(v_regs[5], v_regs[6])
     end
 
-    -- Per-phase current: 13-14, 15-16, 17-18 (F32, A)
+    -- Per-phase current: 13, 15, 17 (F32, A)
     local a_regs = probe_read(13, 6, "holding")
     local l1_a, l2_a, l3_a
     if a_regs then
@@ -119,7 +181,7 @@ local function poll_once()
         l3_a = decode_f32_be(a_regs[5], a_regs[6])
     end
 
-    -- Per-phase power: 25-26, 27-28, 29-30 (F32, W)
+    -- Per-phase active power: 25, 27, 29 (F32, W)
     local w_regs = probe_read(25, 6, "holding")
     local l1_w, l2_w, l3_w
     if w_regs then
@@ -128,33 +190,22 @@ local function poll_once()
         l3_w = decode_f32_be(w_regs[5], w_regs[6])
     end
 
-    -- Frequency: 55-56 (F32, Hz)
-    local hz_regs = probe_read(55, 2, "holding")
-    local hz
-    if hz_regs then
-        hz = decode_f32_be(hz_regs[1], hz_regs[2])
-    end
-
-    -- Total power: 65-66 (F32, W)
+    -- Total active power: 65 (F32, W)
     local tw_regs = probe_read(65, 2, "holding")
     local total_w
     if tw_regs then
         total_w = decode_f32_be(tw_regs[1], tw_regs[2])
     end
 
-    -- Import energy: 801-802 (F32, Wh)
-    local imp_regs = probe_read(801, 2, "holding")
+    -- Active energy import: 801 tariff 1, 805 tariff 2 (F64, Wh)
+    local imp_regs = probe_read(801, 8, "holding")
     local import_wh
-    if imp_regs then
-        import_wh = decode_f32_be(imp_regs[1], imp_regs[2])
-    end
+    if imp_regs then import_wh = both_tariffs(imp_regs) end
 
-    -- Export energy: 809-810 (F32, Wh)
-    local exp_regs = probe_read(809, 2, "holding")
+    -- Active energy export: 809 tariff 1, 813 tariff 2 (F64, Wh)
+    local exp_regs = probe_read(809, 8, "holding")
     local export_wh
-    if exp_regs then
-        export_wh = decode_f32_be(exp_regs[1], exp_regs[2])
-    end
+    if exp_regs then export_wh = both_tariffs(exp_regs) end
 
     -- Total power is the meter's defining reading: without it, say nothing.
     if total_w ~= nil then
@@ -187,4 +238,5 @@ end
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    is_known = false
 end

@@ -1,10 +1,39 @@
 -- Acrel DTSD1352 Three-Phase Meter Driver
 -- Emits: Meter only
 -- Register type: HOLDING (FC 0x03)
--- U16 for voltage/current/frequency, I32 for power, U32 for energy
+-- U16/I32 values, high word first. The manual's own frames send the address as
+-- printed, so its hexadecimal addresses are the ones on the wire.
 -- Default port 502
+--
+-- The meter sends what it measures after its transformers. The manual has the
+-- reader multiply by the voltage ratio PT and the current ratio CT, which the
+-- meter also sends.
+--
+-- Sign: active power is signed, and its energies are named forward and
+-- reverse. The manual does not say in words that forward is import. Wired in
+-- the direction the manual draws, positive is import, as in FTW.
 
 PROTOCOL = "modbus"
+
+DRIVER = {
+    host_api_min = 1,
+    host_api_max = 1,
+    id = "acrel",
+    name = "Acrel DTSD1352 meter",
+    manufacturer = "Acrel",
+    version = "1.1.0",
+    protocols = { "modbus" },
+    measurement_version = 1,
+    capabilities = { "meter" },
+    read_only = true,
+    description = "Acrel DTSD1352 three-phase meter via Modbus. Read-only.",
+    verification_status = "experimental",
+    verification_notes = "Written from Acrel's DTSD1352 manual; not yet run on a meter.",
+    connection_defaults = {
+        port = 502,
+        unit_id = 1,
+    },
+}
 
 -- The host counts every failed modbus_read against the poll whether or not
 -- Lua caught it, and a driver that keeps failing one read while it reports is
@@ -77,67 +106,78 @@ local function settle_poll()
     poll_answered, poll_missed = false, {}
 end
 
--- a * b, or nil when either did not answer.
-local function product(a, b)
-    if a == nil or b == nil then return nil end
-    return a * b
-end
-
 function driver_init(config)
     host.set_make("Acrel")
 end
 
+-- Voltage and current ratios. The last answer is kept: they are settings, not
+-- measurements.
+local ratio_v, ratio_a
+
 local function poll_once()
-    -- Per-phase voltage: 96(0x60), 97, 98 (U16, 0.1V)
-    local v_regs = probe_read(96, 3, "holding")
+    -- PT 0x8D, CT 0x8E (U16, 1-9999). A meter wired straight through has 1 and
+    -- 1. Until both are known no value has a scale.
+    local ratio_regs = probe_read(0x8D, 2, "holding")
+    if ratio_regs and ratio_regs[1] >= 1 and ratio_regs[1] <= 9999
+        and ratio_regs[2] >= 1 and ratio_regs[2] <= 9999 then
+        ratio_v, ratio_a = ratio_regs[1], ratio_regs[2]
+    end
+    if not ratio_v then return 5000 end
+    -- 1.0 keeps the products out of 32-bit integers.
+    local ratio_w = 1.0 * ratio_v * ratio_a
+
+    -- Per-phase voltage: 0x61, 0x62, 0x63 (U16, 0.1 V)
+    local v_regs = probe_read(0x61, 3, "holding")
     local l1_v, l2_v, l3_v
     if v_regs then
-        l1_v = v_regs[1] * 0.1
-        l2_v = v_regs[2] * 0.1
-        l3_v = v_regs[3] * 0.1
+        l1_v = v_regs[1] * 0.1 * ratio_v
+        l2_v = v_regs[2] * 0.1 * ratio_v
+        l3_v = v_regs[3] * 0.1 * ratio_v
     end
 
-    -- Per-phase current: 99(0x63), 100, 101 (U16, 0.001A)
-    local a_regs = probe_read(99, 3, "holding")
+    -- Per-phase current: 0x64, 0x65, 0x66 (U16, 0.01 A)
+    local a_regs = probe_read(0x64, 3, "holding")
     local l1_a, l2_a, l3_a
     if a_regs then
-        l1_a = a_regs[1] * 0.001
-        l2_a = a_regs[2] * 0.001
-        l3_a = a_regs[3] * 0.001
+        l1_a = a_regs[1] * 0.01 * ratio_a
+        l2_a = a_regs[2] * 0.01 * ratio_a
+        l3_a = a_regs[3] * 0.01 * ratio_a
     end
 
-    -- Total active power: 102(0x66) (I32, W)
-    local tw_regs = probe_read(102, 2, "holding")
+    -- Frequency: 0x77 (U16, 0.01 Hz)
+    local hz_regs = probe_read(0x77, 1, "holding")
+    local hz
+    if hz_regs then hz = hz_regs[1] * 0.01 end
+
+    -- Active power: 0x164, 0x166, 0x168 per phase (I32, 0.001 kW)
+    local w_regs = probe_read(0x164, 6, "holding")
+    local l1_w, l2_w, l3_w
+    if w_regs then
+        l1_w = host.decode_i32_be(w_regs[1], w_regs[2]) * ratio_w
+        l2_w = host.decode_i32_be(w_regs[3], w_regs[4]) * ratio_w
+        l3_w = host.decode_i32_be(w_regs[5], w_regs[6]) * ratio_w
+    end
+
+    -- Total active power: 0x16A (I32, 0.001 kW)
+    local tw_regs = probe_read(0x16A, 2, "holding")
     local total_w
     if tw_regs then
-        total_w = host.decode_i32_be(tw_regs[1], tw_regs[2])
+        total_w = host.decode_i32_be(tw_regs[1], tw_regs[2]) * ratio_w
     end
 
-    -- Frequency: 110(0x6E) (U16, 0.01Hz)
-    local hz_regs = probe_read(110, 1, "holding")
-    local hz
-    if hz_regs then
-        hz = hz_regs[1] * 0.01
-    end
-
-    -- Import energy: 0(0x00) (U32, 0.01kWh -> Wh)
-    local imp_regs = probe_read(0, 2, "holding")
+    -- Forward active energy: 0x0A (U32, 0.01 kWh). 0x00 counts both directions.
+    local imp_regs = probe_read(0x0A, 2, "holding")
     local import_wh
     if imp_regs then
-        import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 10
+        import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 10 * ratio_w
     end
 
-    -- Export energy: 8(0x08) (U32, 0.01kWh -> Wh)
-    local exp_regs = probe_read(8, 2, "holding")
+    -- Reverse active energy: 0x14 (U32, 0.01 kWh)
+    local exp_regs = probe_read(0x14, 2, "holding")
     local export_wh
     if exp_regs then
-        export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 10
+        export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 10 * ratio_w
     end
-
-    -- Derive per-phase power from voltage * current (no per-phase power registers)
-    local l1_w = product(l1_v, l1_a)
-    local l2_w = product(l2_v, l2_a)
-    local l3_w = product(l3_v, l3_a)
 
     -- Total power is the meter's defining reading: without it, say nothing.
     if total_w ~= nil then
@@ -170,4 +210,5 @@ end
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    ratio_v, ratio_a = nil, nil
 end

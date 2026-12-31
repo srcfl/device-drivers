@@ -1,5 +1,5 @@
 name: "varta"
-version: "1.1.4"
+version: "1.2.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -28,13 +28,22 @@ tested_devices:
     firmware_versions: ""
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
+upstream_docs:
+  - url: "https://raw.githubusercontent.com/evcc-io/evcc/master/templates/definition/meter/varta.yaml"
+    title: "evcc VARTA template"
+    kind: register_map
+    url_stability: volatile
+  - url: "https://github.com/tobiasvoll/varta_pulse_neo"
+    title: "VARTA pulse neo register probe"
+    kind: register_map
+    url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 5808
+size_bytes: 5385
 dkb_id: ""
-sha256: "0cc696865265c52beb0614f29be900f666ea0bb998d7db1a4c20c4988ccea7b1"
+sha256: "c859651d4f1e4191cf12f06a10d4d9b6766e9b5f271aad0b4e53fa7503a91f87"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the storage again after a silent start and leaves out fields whose register did not answer."
+changelog: "Import and export the right way round; the unsourced L1 voltage and current are gone."

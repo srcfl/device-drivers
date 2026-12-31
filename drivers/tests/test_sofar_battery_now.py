@@ -28,6 +28,7 @@ METRICS = ["battery_temp_c", "inverter_temp_c",
 
 def registers(*, volts_raw=512, bat_temp_raw=19, sink_raw=47) -> dict[int, int]:
     return {
+        1156: 5000,           # 0x0484 grid frequency: a G3 inverter
         1540: volts_raw,      # 0x0604 battery voltage, 0.1 V
         1543: bat_temp_raw,   # 0x0607 battery temperature, 1 C
         1050: sink_raw,       # 0x041A heat sink 1, 1 C
@@ -96,8 +97,9 @@ def test_sofar_sends_no_limits_it_cannot_read():
 
 
 def test_sofar_failed_reads_leave_temperatures_out_not_zero():
-    out = poll(registers(), fail=(1543, 1050))
-    assert out["BATTERY"] == "true"
+    # The pack is one read, so a battery that does not answer is left out.
+    out = poll(registers(), fail=(1540, 1050))
+    assert out["BATTERY"] == "false"
     assert out["F_temp_c"] == "nil"
     assert out["M_battery_temp_c"] == "nil"
     assert out["M_inverter_temp_c"] == "nil"

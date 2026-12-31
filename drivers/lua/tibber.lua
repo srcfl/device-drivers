@@ -36,8 +36,9 @@ DRIVER = {
   id           = "tibber",
   name         = "Tibber Pulse",
   manufacturer = "Tibber",
-  version      = "1.1.4",
+  version      = "1.1.5",
   protocols    = { "websocket", "http" },
+  measurement_version = 1,
   capabilities = { "meter" },
   read_only    = true,
   http_hosts   = { "api.tibber.com" },
@@ -144,6 +145,20 @@ local function resolve_home_id()
   return true
 end
 
+-- A Pulse sends every few seconds. An open stream that has carried nothing this
+-- long is dead at the other end, for example after the router restarted, and
+-- nothing else would ever say so.
+local STREAM_SILENT_MS = 90000
+
+local function ws_drop(why)
+  host.log("warn", "Tibber WS: " .. why .. ", will reconnect")
+  host.ws_close()
+  S.ws_active  = false
+  S.subscribed = false
+  S.consec_fail = S.consec_fail + 1
+  S.reconnect_at = host.millis() + backoff_ms()
+end
+
 local function ws_connect()
   if host.millis() < S.reconnect_at then return false end
   local ok, err = host.ws_open(TIBBER_WS_URL, {
@@ -160,6 +175,7 @@ local function ws_connect()
   S.subscribed  = false
   S.init_sent   = false
   S.last_ping_ms = host.millis()
+  S.last_emit_ms = host.millis()  -- the silence is counted from here
   -- Send connection_init with the bearer token in the payload — Tibber
   -- expects auth here, not in the HTTP upgrade headers.
   local init = host.json_encode({
@@ -214,7 +230,10 @@ end
 -- via the telemetry store, so we don't need to dedupe here.
 local function emit_live(lm)
   if type(lm) ~= "table" then return end
-  local p_import = tonumber(lm.power) or 0
+  -- Without power there is no reading: 0 W would look like a home in balance.
+  -- powerProduction is null on a meter that only imports.
+  local p_import = tonumber(lm.power)
+  if p_import == nil then return end
   local p_export = tonumber(lm.powerProduction) or 0
   local meter = {
     w = p_import - p_export,
@@ -290,12 +309,7 @@ function driver_poll()
   for _, raw in ipairs(msgs) do
     if raw == "" then
       -- EOF sentinel: read pump exited. Close + schedule reconnect.
-      host.log("warn", "Tibber WS: stream closed, will reconnect")
-      host.ws_close()
-      S.ws_active  = false
-      S.subscribed = false
-      S.consec_fail = S.consec_fail + 1
-      S.reconnect_at = host.millis() + backoff_ms()
+      ws_drop("stream closed")
       break
     end
     local ok, msg = pcall(host.json_decode, raw)
@@ -323,6 +337,11 @@ function driver_poll()
         host.log("debug", "Tibber WS unknown type: " .. tostring(t))
       end
     end
+  end
+
+  if host.ws_is_open() and host.millis() - S.last_emit_ms > STREAM_SILENT_MS then
+    ws_drop("no reading for " .. STREAM_SILENT_MS / 1000 .. " s")
+    return
   end
 
   -- Step 4: keepalive ping every ~30 s once the connection is acked.

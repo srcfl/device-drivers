@@ -12,8 +12,8 @@
 --
 -- Growatt reports separate charge / discharge power registers; we
 -- combine them into a signed site-convention value at the boundary.
--- The native meter register is already positive=import, so it maps
--- to site convention without a flip.
+-- Grid power is two registers as well, import and export, and neither is
+-- negative: import minus export is the signed value.
 
 DRIVER = {
   host_api_min = 1,
@@ -21,8 +21,9 @@ DRIVER = {
   id           = "growatt",
   name         = "Growatt hybrid inverter",
   manufacturer = "Growatt",
-  version      = "2.2.3",
+  version      = "2.3.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
   description  = "Growatt SPH / MOD hybrid inverters via Modbus TCP.",
@@ -296,42 +297,55 @@ local function poll_once()
     end
 
     -- ---- Meter ----
-    -- Which registers these should be is srcfl/device-drivers#271; this
-    -- release only stops a failed read from becoming 0.
 
     local meter = { hz = hz }
 
-    -- Meter total power: 1015-1016, I32 BE × 0.1 W
-    -- Growatt sign: positive = import (matches site convention).
-    local mw_regs = read_input(1015, 2)
-    if mw_regs then
-        meter.w = host.decode_i32_be(mw_regs[1], mw_regs[2]) * 0.1
+    -- Grid power, 1015-1030, U32 BE x 0.1 W, none of them signed:
+    --   1015 / 1017 / 1019 / 1021  "Pac to user", import: L1, L2, L3, total
+    --   1023 / 1025 / 1027 / 1029  "Pac to grid", export: L1, L2, L3, total
+    -- One read, so that import and export are from the same moment.
+    local grid_regs = read_input(1015, 16)
+    if grid_regs then
+        local function net_w(at)
+            return (host.decode_u32_be(grid_regs[at], grid_regs[at + 1])
+                - host.decode_u32_be(grid_regs[at + 8], grid_regs[at + 9])) * 0.1
+        end
+        meter.w = net_w(7)
+        -- A single-phase inverter leaves the phases at 0, and some three-phase
+        -- ones fill only the total. Then the phases say nothing.
+        local l1_w, l2_w, l3_w = net_w(1), net_w(3), net_w(5)
+        if math.abs(l1_w + l2_w + l3_w - meter.w) <= 50
+            and (l1_w ~= 0 or l2_w ~= 0 or l3_w ~= 0) then
+            meter.l1_w, meter.l2_w, meter.l3_w = l1_w, l2_w, l3_w
+        end
     end
 
-    -- Per-phase voltages: L1=38, L2=42, L3=46, U16 × 0.1 V
-    -- Per-phase currents: L1=39, L2=43, L3=47, U16 × 0.1 A
+    -- Per-phase voltages: L1=38, L2=42, L3=46, U16 x 0.1 V. An SPH-TL3 answers
+    -- the voltage between two phases here, about 400 V; that is left out.
+    -- 39, 43 and 47 are the inverter's own output current, not the grid's, and
+    -- FTW guards the main fuse with the grid's.
     for phase, addr in ipairs({ 38, 42, 46 }) do
         local v_regs = read_input(addr, 1)
-        if v_regs then meter["l" .. phase .. "_v"] = v_regs[1] * 0.1 end
-        local a_regs = read_input(addr + 1, 1)
-        if a_regs then meter["l" .. phase .. "_a"] = a_regs[1] * 0.1 end
+        if v_regs and v_regs[1] < 3000 then
+            meter["l" .. phase .. "_v"] = v_regs[1] * 0.1
+        end
     end
 
-    -- Total import energy: 1021-1022, U32 BE × 0.1 kWh → × 1000 for Wh
-    local imp_regs = read_input(1021, 2)
+    -- Total import energy: 1046-1047, U32 BE x 0.1 kWh
+    local imp_regs = read_input(1046, 2)
     if imp_regs then
-        meter.import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 0.1 * 1000
+        meter.import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 100
     end
 
-    -- Total export energy: 1029-1030, U32 BE × 0.1 kWh → × 1000 for Wh
-    local exp_regs = read_input(1029, 2)
+    -- Total export energy: 1050-1051, U32 BE x 0.1 kWh
+    local exp_regs = read_input(1050, 2)
     if exp_regs then
-        meter.export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 0.1 * 1000
+        meter.export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 100
     end
 
     if meter.w ~= nil then host.emit("meter", meter) end
     for phase = 1, 3 do
-        for _, unit in ipairs({ "v", "a" }) do
+        for _, unit in ipairs({ "v", "w" }) do
             local name = "l" .. phase .. "_" .. unit
             if meter[name] ~= nil then host.emit_metric("meter_" .. name, meter[name]) end
         end

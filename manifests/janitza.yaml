@@ -1,5 +1,5 @@
 name: "janitza"
-version: "1.0.6"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -9,18 +9,27 @@ control: false
 tested_devices:
   - manufacturer: "Janitza"
     model_family: "UMG Series"
-    variants: [UMG 96, UMG 604 Pro, UMG 806, UMG 96RM, UMG 511, UMG 512]
+    variants: [UMG 96, UMG 604 Pro, UMG 96RM, UMG 511, UMG 512]
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://shop.fortop.co.uk/files/umg511fortopjanitzamodbusaddressliste1295013212757.pdf"
+    title: "Janitza UMG 511 Modbus address list"
+    kind: register_map
+    url_stability: unknown
+  - url: "https://memodo.de/mwdownloads/627e16168c745249b9f80c66fb7bc31a"
+    title: "Janitza UMG 604-PRO Modbus address list"
+    kind: register_map
+    url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 6563
+size_bytes: 7557
 dkb_id: ""
-sha256: "c5af1aa4b940b5f8dec17f2f2f03fbd46bd3e15e769e3588b81634d674311d5b"
+sha256: "9d7c90224192e5dad1a4a93f8a8b7f9e3de2064e04916d5de869b88d1e042530"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Reads current and energy from the right registers: current was the voltage between phases, and energy was one phase or a balance. The UMG 806 is no longer listed, as its energy counters lie elsewhere. FTW starts learning the home over once. Not yet run on a meter."
