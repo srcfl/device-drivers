@@ -176,8 +176,8 @@ Catalog source is not proof that a target can install or run a driver.
 | solis_string | 1.1.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | sonnen | 2.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | sonnen | 2.1.1 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
-| sungrow | 1.7.4 | ftw-core | not_assessed | — | not_recorded | not_assessed |
-| sungrow | 1.7.4 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
+| sungrow | 1.8.0 | ftw-core | not_assessed | — | not_recorded | not_assessed |
+| sungrow | 1.8.0 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | tesla_cloud | 0.2.2 | ftw-core | not_assessed | — | not_recorded | not_assessed |
 | tesla_cloud | 0.2.2 | blixt-l1 | not_assessed | — | not_recorded | not_assessed |
 | tesla_fleet | 0.1.1 | ftw-core | not_assessed | — | not_recorded | not_assessed |

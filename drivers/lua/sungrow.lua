@@ -9,8 +9,9 @@ DRIVER = {
   id           = "sungrow",
   name         = "Sungrow SH Hybrid Inverter",
   manufacturer = "Sungrow",
-  version      = "1.7.4",
+  version      = "1.8.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "meter", "pv", "battery", "pv-curtail" },
   description  = "Sungrow SH-series hybrid inverters with LFP battery, via Modbus TCP.",
   setup_hint   = "Turn on Modbus TCP port 502 on the WiNet-S dongle; Sungrow ships it closed.",
@@ -1181,13 +1182,40 @@ end
 -- sits idle despite a non-zero target. Reference implementations
 -- (mkaiser/Sungrow-SHx Home Assistant, openWB) write mode → cmd →
 -- power for exactly this reason. Issue #164.
+--
+-- How much 13051 takes: the inverter's rated AC power, which the driver reads
+-- from input 5000. Notes from owners' inverters say so: an SH8.0RT stores
+-- 8000 W and refuses 8100 W with exception 0x04, an SH10RT refuses 10100 W
+-- (github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant, wiki, its
+-- register 13052). Up to 1.7.4 the driver held every model to 5000 W. That
+-- stays the limit until the rated power is read, and for smaller models, which
+-- have always been sent up to 5000 W.
+--
+-- An SH10T on firmware P041 also refuses more than its battery takes right
+-- now. So a refused power above 5000 W is sent once more at 5000 W, and the
+-- higher limit is tried again after five minutes. No home gets less than
+-- before 1.8.0. setpoint_w reports what the inverter holds.
+local FORCE_BASE_W = 5000
+local FORCE_RETRY_MS = 5 * 60 * 1000
+local force_refused_ms = nil
+
+local function force_limit_w()
+    -- 13051 is one U16 in watts, so a larger rating cannot be written, and
+    -- 0xFFFF in 5000 is no rating at all.
+    if rated_ac_w <= FORCE_BASE_W or rated_ac_w > 65535 then return FORCE_BASE_W end
+    if force_refused_ms and host.millis() - force_refused_ms < FORCE_RETRY_MS then
+        return FORCE_BASE_W
+    end
+    return math.floor(rated_ac_w + 0.5)
+end
+
 function set_battery_power(power_w)
     local want_cmd, watts
     if power_w > 0 then
-        watts    = math.floor(math.min(power_w, 5000))
+        watts    = math.floor(math.min(power_w, force_limit_w()))
         want_cmd = 0xAA -- force charge
     elseif power_w < 0 then
-        watts    = math.floor(math.min(math.abs(power_w), 5000))
+        watts    = math.floor(math.min(math.abs(power_w), force_limit_w()))
         want_cmd = 0xBB -- force discharge
     else
         return set_battery_idle()
@@ -1198,6 +1226,13 @@ function set_battery_power(power_w)
     local mode_err = host.modbus_write(13049, 2)         -- 1. forced mode
     local cmd_err = host.modbus_write(13050, want_cmd)   -- 2. charge/discharge cmd
     local power_err = host.modbus_write(13051, watts)    -- 3. power setpoint
+    if watts > FORCE_BASE_W and device_refused(power_err) then
+        host.log("warn", string.format("Sungrow: the inverter refused %dW; sending %dW",
+            watts, FORCE_BASE_W))
+        force_refused_ms = host.millis()
+        watts = FORCE_BASE_W
+        power_err = host.modbus_write(13051, watts)
+    end
     if mode_err == nil then forced_mode_written = true end
     local write_err = first_write_error(mode_err, cmd_err, power_err)
     -- A command always attempts, however many times the block has refused

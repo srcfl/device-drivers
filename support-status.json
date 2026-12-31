@@ -1808,7 +1808,7 @@
     },
     {
       "catalog_source": true,
-      "catalog_version": "1.7.4",
+      "catalog_version": "1.8.0",
       "driver_id": "sungrow",
       "targets": {
         "blixt-l1": {

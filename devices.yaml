@@ -1900,7 +1900,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.4"
+            version: "1.8.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1911,7 +1911,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.4"
+            version: "1.8.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1922,7 +1922,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.4"
+            version: "1.8.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1933,7 +1933,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.4"
+            version: "1.8.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
@@ -1944,7 +1944,7 @@ manufacturers:
         protocols:
           - protocol: modbus
             driver: "sungrow"
-            version: "1.7.4"
+            version: "1.8.0"
             ders: [battery, meter, pv]
             control: true
         firmware_versions: ""
