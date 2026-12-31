@@ -16,7 +16,7 @@ DRIVER = {
   id = "ferroamp_dc2_v2x",
   name = "Ferroamp DC2 V2X",
   manufacturer = "Ferroamp",
-  version = "2.1.1",
+  version = "2.1.2",
   protocols = { "mqtt" },
   capabilities = { "v2x_charger" },
   description = "Ferroamp DC2 V2X 20 kW bidirectional CCS2 charger via local MQTT.",
@@ -183,10 +183,12 @@ end
 local function connected_from_state(s)
   if s == nil or s == "" then return nil end
   local lower = string.lower(s)
+  -- First: "disconnected" holds the word "connected" as well.
+  if lower:find("disconnected", 1, true) then return false end
   if lower:find("discharging", 1, true) or lower:find("charging", 1, true) or lower:find("connected", 1, true) then
     return true
   end
-  if lower:find("idle", 1, true) or lower:find("available", 1, true) or lower:find("disconnected", 1, true) then
+  if lower:find("idle", 1, true) or lower:find("available", 1, true) then
     return false
   end
   return nil

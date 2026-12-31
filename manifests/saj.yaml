@@ -1,5 +1,5 @@
 name: "saj"
-version: "1.4.1"
+version: "1.4.2"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -39,12 +39,12 @@ upstream_docs:
     kind: register_map
     url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 23825
+size_bytes: 24137
 dkb_id: ""
-sha256: "5f4410698f1d9808baa9815619e72013cd63c15f13d9c83bcd49cae2a0ff3384"
+sha256: "2f71f41c47591d58465b9c8d5c0a86b6697844c1d10df82ddb62866a1aa155c9"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Report the BMS charge and discharge current limits as watts and the inverter heat sink temperature."
+changelog: "Leave out a solar input, grid phase or frequency the inverter reports as not present (0xFFFF)."

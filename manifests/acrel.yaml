@@ -1,5 +1,5 @@
 name: "acrel"
-version: "1.0.5"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -13,14 +13,19 @@ tested_devices:
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://portal.segen.co.uk/reseller/docs/acrel-dtsd1352-manual%20V3.1.pdf"
+    title: "Acrel DTSD1352 manual V3.1, register table 9.1"
+    kind: register_map
+    url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 5625
+size_bytes: 7483
 dkb_id: ""
-sha256: "c43eaa324a83164ff5866b43e1ea1eebd5e181ec0c1a0a663eb919fcee21f950"
+sha256: "23b61c459780e1f69fa999628b4c0dba3f078da9be3701c06bee5efe039b77c2"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Reads the DTSD1352 by its manual: total power was the current on phase 3 and an unused register, read as one number. Per-phase power is now measured, not worked out, and the transformer ratios set on the meter are used. FTW starts learning the home over once. Not yet run on a meter."

@@ -1,5 +1,5 @@
 name: "ferroamp_dc2_v2x"
-version: "2.1.1"
+version: "2.1.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -18,12 +18,12 @@ connection_defaults:
   mqtt_username: "dc2"
   mqtt_password: "dc2mqtt"
 min_host_version: "2.0.0"
-size_bytes: 13358
+size_bytes: 13445
 dkb_id: "ferroamp_dc2_v2x"
-sha256: "997fc712c5ef0336620fd5d628175c4df831e26b7826b9fdc36f56b5ca3f69d7"
+sha256: "1c0d7eff1bab2cfcb10d3e1d1d8ad82d3121d243a72492cfd37efa4b000ce407"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Map EV power limits and stop emitting cached power when MQTT is idle."
+changelog: "A charger in the state Disconnected no longer reads as one with a car."

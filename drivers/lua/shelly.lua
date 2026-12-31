@@ -19,6 +19,7 @@ PROTOCOL = "http"
 local base_url = nil
 local device_type = nil    -- "em", "em1", "pm1", "switch"
 local channel_count = 0
+local silence_logged = false
 
 ----------------------------------------------------------------------------
 -- Helpers
@@ -189,12 +190,9 @@ end
 -- Driver interface
 ----------------------------------------------------------------------------
 
-function driver_init(config)
-    local port = config.port or 80
-    base_url = "http://" .. config.host .. ":" .. port
-    host.set_make("Shelly")
-
-    -- Detect device type via GetDeviceInfo
+-- Find out what the device measures with. Until it answers this runs on every
+-- poll: after a power cut FTW can be up before the Shelly is.
+local function detect()
     local info = http_get_json("/rpc/Shelly.GetDeviceInfo")
     if info and info.app then
         local mapping = app_map[info.app]
@@ -207,16 +205,24 @@ function driver_init(config)
     end
 
     -- Fallback: probe endpoints
-    host.log("info", "Shelly app name not recognized, probing endpoints")
     device_type, channel_count = detect_by_probing()
     if device_type then
         host.log("info", "Shelly probed: " .. device_type .. " (" .. channel_count .. " ch)")
-    else
-        host.log("error", "Shelly: no supported device detected")
+    elseif not silence_logged then
+        silence_logged = true
+        host.log("warn", "Shelly: no meter answers yet; asking on every poll")
     end
 end
 
+function driver_init(config)
+    local port = config.port or 80
+    base_url = "http://" .. config.host .. ":" .. port
+    host.set_make("Shelly")
+    detect()
+end
+
 function driver_poll()
+    if not device_type then detect() end
     if not device_type then return 5000 end
 
     local meter = nil
@@ -241,4 +247,5 @@ function driver_cleanup()
     base_url = nil
     device_type = nil
     channel_count = 0
+    silence_logged = false
 end
