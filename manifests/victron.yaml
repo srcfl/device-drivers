@@ -1,5 +1,5 @@
 name: "victron"
-version: "2.3.1"
+version: "2.4.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -43,15 +43,15 @@ tested_devices:
     notes: "Requires Venus OS with Modbus TCP enabled on GX device"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 12749
+size_bytes: 12898
 dkb_id: ""
-sha256: "6ffe7b90c095c1abe3cd37b6085b611297600324d84d26eb96b9c9ffd4b42d9c"
+sha256: "7b3531bdf9f03e410f726e4aa2f2870dd4d5c9a75ae59893a2cca721cb169eb3"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the GX again after a silent start instead of waiting for a restart."
+changelog: "Counts solar inverters wired in on the grid side and the genset side as well."
 
 upstream_docs:
   - url: "https://raw.githubusercontent.com/victronenergy/dbus_modbustcp/master/attributes.csv"

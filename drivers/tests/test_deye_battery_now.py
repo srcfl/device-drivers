@@ -173,13 +173,12 @@ def test_deye_battery_without_bms_reads_no_bms_registers():
     assert "metric.battery_temp_c" not in out
 
 
-def test_deye_single_phase_never_reads_the_three_phase_bms_block():
+def test_deye_single_phase_never_reads_the_three_phase_registers():
+    # It keeps its values elsewhere, so nothing is read and nothing is sent.
     out = run(lv_site() | {0: SINGLE_PHASE})
-    assert "reads.111" not in out
-    assert "reads.212" not in out
-    assert "battery.available_charge_W" not in out
-    # 217 is read as before.
-    assert num(out, "battery.temp_c") == pytest.approx(25.0, abs=1e-3)
+    for addr in (111, 212, 217, 587, 590, 619, 672):
+        assert f"reads.{addr}" not in out, addr
+    assert not [key for key in out if key.startswith(("battery.", "pv.", "meter."))]
 
 
 def test_deye_failed_temperature_reads_are_left_out():

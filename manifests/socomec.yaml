@@ -1,5 +1,5 @@
 name: "socomec"
-version: "1.0.5"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -8,19 +8,44 @@ ders: [meter]
 control: false
 tested_devices:
   - manufacturer: "Socomec"
-    model_family: "Diris / countis"
-    variants: [Diris A-10, Diris A-20, Diris A-40, countis P44]
+    model_family: "Diris / Countis"
+    variants: [Diris A-10, Diris A14, Countis E23, Countis E24, Countis E34, Countis E44, Countis E47]
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://raw.githubusercontent.com/OpenEMS/openems/develop/io.openems.edge.meter.socomec/doc/MODBUS%20tables%20of%20Diris%20A-10.html"
+    title: "Socomec Modbus tables of Diris A-10, copy kept by OpenEMS"
+    kind: register_map
+    url_stability: stable
+  - url: "https://raw.githubusercontent.com/OpenEMS/openems/develop/io.openems.edge.meter.socomec/doc/MODBUS%20tables%20of%20Diris_A14.html"
+    title: "Socomec Modbus tables of Diris A14, copy kept by OpenEMS"
+    kind: register_map
+    url_stability: stable
+  - url: "https://raw.githubusercontent.com/OpenEMS/openems/develop/io.openems.edge.meter.socomec/doc/MODBUS%20tables%20of%20Countis_E23.html"
+    title: "Socomec Modbus tables of Countis E23, copy kept by OpenEMS"
+    kind: register_map
+    url_stability: stable
+  - url: "https://raw.githubusercontent.com/OpenEMS/openems/develop/io.openems.edge.meter.socomec/doc/MODBUS%20tables%20of%20Countis_E24.html"
+    title: "Socomec Modbus tables of Countis E24, copy kept by OpenEMS"
+    kind: register_map
+    url_stability: stable
+  - url: "https://raw.githubusercontent.com/OpenEMS/openems/develop/io.openems.edge.meter.socomec/doc/MODBUS%20tables%20of%20Countis_E34_E44.html"
+    title: "Socomec Modbus tables of Countis E34 and E44, copy kept by OpenEMS"
+    kind: register_map
+    url_stability: stable
+  - url: "https://raw.githubusercontent.com/OpenEMS/openems/develop/io.openems.edge.meter.socomec/doc/MODBUS%20tables%20of%20Countis_E47.html"
+    title: "Socomec Modbus tables of Countis E47, copy kept by OpenEMS"
+    kind: register_map
+    url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 5830
+size_bytes: 7603
 dkb_id: ""
-sha256: "7d53e64d45cf6b8a28dc0d5dfe81ac80457914d79b9ce7e604db7a7a5165e5c6"
+sha256: "c8c40ee969787bd99c89a9a387c389458328575ba16b8750bf1b47eb9c10c393"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Reads active power and not apparent power, and scales voltage, frequency, power and energy as Socomec's tables say. The Diris A-20 and A-40 and the Countis P44 are no longer listed: the first two have other maps, and the third could not be confirmed. FTW starts learning the home over once. Not yet run on a meter."

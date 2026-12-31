@@ -20,6 +20,10 @@ from pathlib import Path
 
 import pytest
 
+from meter_maps import (
+    COUNTIS_E34, CVM_C10, DTSD1352, DTSU666, EM340, IEM3155, PAC3200, UMG,
+    lua_registers)
+
 ROOT = Path(__file__).resolve().parents[2]
 LUA = ROOT / "lua55"
 HARNESS = ROOT / "drivers" / "tests" / "lua_harness"
@@ -31,20 +35,22 @@ REFUSAL = "modbus exception function=0x03 code=0x02"
 TRANSPORT = "modbus transport failure: i/o timeout"
 
 # driver: (total power, the other registers it reads, frequency if F32)
-METERS = {
-    "abb_meter": (23316, (23296, 23308, 23318, 23340, 20480, 20484), None),
-    "acrel": (102, (96, 99, 110, 0, 8), None),
-    "carlo_gavazzi": (40, (0, 6, 12, 46, 52, 78), 46),
-    "chint": (8196, (8192, 8198, 8206, 16384, 16394), 8206),
-    "circutor": (18, (0, 6, 12, 36, 40, 42), 36),
-    "janitza": (19026, (19000, 19006, 19020, 19050, 19060, 19062), 19050),
-    "schneider_meter": (3059, (2999, 3027, 3053, 3109, 3203, 3207), 3109),
-    "siemens_pac": (65, (1, 13, 25, 55, 801, 809), 55),
-    "socomec": (50540, (50520, 50528, 50542, 50552, 50770, 50782), None),
-}
+METERS = {"abb_meter": (23316, (23296, 23308, 23318, 23340, 20480, 20484), None)}
+# Every register reads 0x4000 on the ABB. The others tell their meter by what it
+# holds, so they get the registers their makers document.
+REGISTERS = {"abb_meter": """
+local regs = {}
+for addr = 0, 65535 do regs[addr] = 0x4000 end
+host._modbus_registers.holding = regs
+host._modbus_registers.input = regs
+"""}
+for _meter, _hz in ((DTSD1352, None), (EM340, None), (DTSU666, 0x2044),
+                    (CVM_C10, None), (UMG, 19050), (IEM3155, 3109),
+                    (PAC3200, 55), (COUNTIS_E34, None)):
+    METERS[_meter.driver] = (_meter.total, _meter.others, _hz)
+    REGISTERS[_meter.driver] = lua_registers(_meter.registers())
 
-# Fields that come from a register other than total power. chint sends its
-# total as L1_W, so L1_W is left out of the check for it.
+# Fields that come from a register other than total power.
 FIELDS = ("Hz", "L1_V", "L1_A", "total_import_Wh", "total_export_Wh")
 
 
@@ -55,10 +61,7 @@ require("host_mock")
 host.reset()
 host._millis_step = 0
 host._millis_counter = 1000000
-local regs = {{}}
-for addr = 0, 65535 do regs[addr] = 0x4000 end
-host._modbus_registers.holding = regs
-host._modbus_registers.input = regs
+{REGISTERS[driver]}
 dofile("{ROOT}/drivers/lua/{driver}.lua")
 local function poll(n)
   for i = 1, n do
@@ -92,10 +95,12 @@ def refuse(addrs) -> str:
 
 
 @pytest.mark.parametrize("driver", sorted(METERS))
-def test_meter_picks_the_meter_up_again(driver: str) -> None:
+def test_meter_picks_the_meter_up_again(driver: str, tmp_path: Path) -> None:
+    fixture = tmp_path / "registers.lua"
+    fixture.write_text(REGISTERS[driver])
     result = subprocess.run(
         [str(LUA), "drivers/tests/lua_harness/test_wakes_after_silence.lua",
-         f"drivers/lua/{driver}.lua"],
+         f"drivers/lua/{driver}.lua", str(fixture)],
         capture_output=True, text=True, cwd=ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "ok" in result.stdout
@@ -131,12 +136,14 @@ report("p")
 @pytest.mark.parametrize("driver", sorted(METERS))
 def test_meter_fields_that_do_not_answer_are_left_out(driver: str) -> None:
     _, others, _ = METERS[driver]
+    # Some tell which meter it is by one of these, so the first poll has them.
     out = run(driver, f'''
+poll(1)
 {refuse(others)}
 poll(1)
 report("p")
 ''')
-    assert out["p.count"] == "1"
+    assert out["p.count"] == "2"
     assert "p.W" in out
     for field in FIELDS + ("L2_V", "L3_V", "L2_A", "L3_A", "L2_W", "L3_W"):
         assert f"p.{field}" not in out, field
@@ -147,10 +154,11 @@ report("p")
 def test_meter_float_nan_is_left_out(driver: str) -> None:
     _, _, hz = METERS[driver]
     out = run(driver, f'''
+poll(1)
 host._modbus_registers.holding[{hz}] = 0x7FC0
 host._modbus_registers.holding[{hz + 1}] = 0x0000
 poll(1)
 report("p")
 ''')
-    assert out["p.count"] == "1"
+    assert out["p.count"] == "2"
     assert "p.Hz" not in out
