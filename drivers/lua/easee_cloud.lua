@@ -29,7 +29,7 @@ DRIVER = {
   id           = "easee_cloud",
   name         = "Easee Cloud",
   manufacturer = "Easee",
-  version      = "1.5.4",
+  version      = "1.5.5",
   protocols    = { "http" },
   capabilities = { "ev" },
   description  = "Easee Home/Charge via Cloud REST API. No local protocol needed.",
@@ -75,6 +75,9 @@ local last_amps_set = nil
 -- must not pause it. A Core that predates _loadpoint sends nothing, so there
 -- only an order counts. See driver_default_mode.
 local core_steers = false
+-- When the last failed stand-down was tried; nil when none is owed.
+local STAND_DOWN_RETRY_MS = 60000
+local stand_down_try_ms = nil
 
 -- paused_state tracks whether the LAST command we successfully sent was
 -- ev_pause. Easee's REST API has no way to query "are you currently
@@ -1624,6 +1627,8 @@ function driver_command(action, power_w, cmd)
         action == "ev_set_current" then
         -- Set before the write: one that times out may still have landed.
         core_steers = true
+        -- An order after a stand-down makes the next one due at once.
+        stand_down_try_ms = nil
     end
     if not charger_serial or not ensure_auth(email, password) then return false end
 
@@ -1832,10 +1837,18 @@ function driver_default_mode()
     if not charger_serial or not email or not password then
         return
     end
-    if not ensure_auth(email, password) then
-        return
+    -- The return value is what Core believes: false keeps its control blocked
+    -- and trying again. A cloud that is down is asked at most once a minute.
+    local now = host.millis()
+    if stand_down_try_ms and now - stand_down_try_ms < STAND_DOWN_RETRY_MS then
+        return false
     end
-    if post_command("/commands/pause_charging") then
+    stand_down_try_ms = now
+    if not ensure_auth(email, password) then
+        return false
+    end
+    local paused = post_command("/commands/pause_charging")
+    if paused then
         paused_state = true
         -- The stand-down's own pause replaces a phase flip's; when Core
         -- steers again, its order resumes as after any pause.
@@ -1849,6 +1862,10 @@ function driver_default_mode()
         host.log("warn", "Easee: default_mode current clamp failed: " ..
             redact_http_err(err))
     end
+    -- Either one holds the car.
+    if not paused and err ~= nil then return false end
+    stand_down_try_ms = nil
+    return true
 end
 
 function driver_cleanup()

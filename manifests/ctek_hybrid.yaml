@@ -1,5 +1,5 @@
 name: "ctek_hybrid"
-version: "0.3.5"
+version: "0.3.6"
 tier: core
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -16,10 +16,10 @@ tested_devices:
     notes: "CTEK Chargestorm Connected 2/3 — MQTT for state + live telemetry (preferred), Modbus/TCP for control + telemetry fallback."
     min_driver_version: "0.2.0"
 min_host_version: "2.0.0"
-size_bytes: 31903
+size_bytes: 32602
 dkb_id: "ctek_hybrid"
-sha256: "70b31331e943a15fdee4474d2691f29aad3ca6d114e34a25bb91f07208475101"
+sha256: "3f2b7244cf32fe4786abd41d8f0fd5a1bbec852687c95da2416171b5b09b139f"
 signature: ""
 
 bytecode_sha256: ""
-changelog: "A resume no longer writes max_a: it writes back an order at most 30 s old, else only min_a when the last limit FTW named allows it. An order stays within the per-phase limit FTW names with it, to 0.1 A."
+changelog: "A pause no longer reads as an unplugged car, and removing the driver gives the charger back."

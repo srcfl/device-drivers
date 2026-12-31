@@ -12,7 +12,7 @@ DRIVER = {
   id           = "ambibox_v2x",
   name         = "Ambibox V2X",
   manufacturer = "Ambibox",
-  version      = "1.1.1",
+  version      = "1.1.2",
   protocols    = { "mqtt" },
   capabilities = { "v2x_charger" },
   description  = "Ambibox bidirectional V2X charger via MQTT.",
@@ -201,7 +201,9 @@ function driver_command(action, power_w, cmd)
 end
 
 function driver_default_mode()
-    host.mqtt_publish("device/ess/0/targetPower", "0")
+    -- The error text, if there is one, tells Core that the 0 W was not sent,
+    -- and it tries again.
+    return host.mqtt_publish("device/ess/0/targetPower", "0")
 end
 
 function driver_cleanup()

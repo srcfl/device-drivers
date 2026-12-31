@@ -1,7 +1,7 @@
 -- SolaX X1/X3 Hybrid Series Inverter Driver
 -- Emits: PV, Battery, Meter
 -- Register type: INPUT (FC 0x04)
--- Byte order: Big-Endian for multi-register values
+-- 32-bit values: low word first
 -- Port: 502
 -- Community tier (untested)
 
@@ -14,8 +14,9 @@ DRIVER = {
   id           = "solax",
   name         = "SolaX X1/X3 inverter",
   manufacturer = "SolaX",
-  version      = "1.2.2",
+  version      = "1.3.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "pv", "battery", "meter" },
   read_only    = true,
   description  = "SolaX X1 and X3 hybrid and string inverters via Modbus TCP. Read-only: no control code has been written for it yet, so FTW reads it but cannot charge or discharge the battery.",
@@ -140,55 +141,38 @@ function driver_init(config)
     host.set_make("SolaX")
 end
 
--- One string's power for the PV total. A string that missed only in this
--- poll gives nil, so the total is left out rather than sent low. A string
--- the inverter has refused three times in polls where other reads answered
--- is one it does not have, and adds nothing.
-local function string_w(addr, regs)
-    if regs then return regs[3] end
-    if (read_failures[addr] or 0) >= GIVE_UP_AFTER then return 0 end
-    return nil
-end
-
 -- A field whose register did not answer is left out, never sent as zero.
 -- PV, battery and meter go out only when their power answered.
 local function poll_once()
     -- ---- PV ----
 
-    -- PV1: voltage=0 (U16 × 0.1V), current=1 (U16 × 0.1A), power=2 (U16, W)
-    local pv1_regs = probe_read(0, 3, "input")
-    local mppt1_v, mppt1_a
-    if pv1_regs then
-        mppt1_v = pv1_regs[1] * 0.1
-        mppt1_a = pv1_regs[2] * 0.1
-    end
-
-    -- PV2: voltage=3 (U16 × 0.1V), current=4 (U16 × 0.1A), power=5 (U16, W)
-    local pv2_regs = probe_read(3, 3, "input")
-    local mppt2_v, mppt2_a
-    if pv2_regs then
-        mppt2_v = pv2_regs[1] * 0.1
-        mppt2_a = pv2_regs[2] * 0.1
-    end
-
-    local pv1_w, pv2_w = string_w(0, pv1_regs), string_w(3, pv2_regs)
+    -- PV power: 10 and 11 (0x000A-0x000B), U16, W, string 1 and 2. A hybrid
+    -- with one string answers 0 for the other.
+    local pvw_regs = probe_read(10, 2, "input")
     local pv_w
-    if (pv1_regs or pv2_regs) and pv1_w ~= nil and pv2_w ~= nil then
-        pv_w = pv1_w + pv2_w
+    if pvw_regs then pv_w = pvw_regs[1] + pvw_regs[2] end
+
+    -- PV voltage: 3 and 4, U16 x 0.1 V. PV current: 5 and 6, U16 x 0.1 A.
+    -- Registers 0-2 are the inverter's own AC voltage, current and power.
+    local str_regs = probe_read(3, 4, "input")
+    local mppt1_v, mppt2_v, mppt1_a, mppt2_a
+    if str_regs then
+        mppt1_v, mppt2_v = str_regs[1] * 0.1, str_regs[2] * 0.1
+        mppt1_a, mppt2_a = str_regs[3] * 0.1, str_regs[4] * 0.1
     end
 
-    -- Grid frequency: 7, U16 × 0.01Hz
+    -- Grid frequency: 7, U16 x 0.01 Hz
     local hz_regs = probe_read(7, 1, "input")
     local hz
     if hz_regs then
         hz = hz_regs[1] * 0.01
     end
 
-    -- Total PV energy: 68-69, U32 BE × 0.1 kWh
-    local pvgen_regs = probe_read(68, 2, "input")
+    -- Total PV energy: 148-149 (0x0094), U32 low word first x 0.1 kWh
+    local pvgen_regs = probe_read(148, 2, "input")
     local pv_gen_wh
     if pvgen_regs then
-        pv_gen_wh = host.decode_u32_be(pvgen_regs[1], pvgen_regs[2]) * 0.1 * 1000
+        pv_gen_wh = host.decode_u32_le(pvgen_regs[1], pvgen_regs[2]) * 0.1 * 1000
     end
 
     -- Emit PV telemetry (W always negative for generation)
@@ -293,25 +277,26 @@ local function poll_once()
 
     -- ---- Meter ----
 
-    -- Grid power (meter): 70-71, I32 BE, W (positive=import)
+    -- Grid power (meter): 70-71 (0x0046), I32 low word first, W. SolaX calls
+    -- it feed-in power: positive is export, so the sign turns here.
     local mw_regs = probe_read(70, 2, "input")
     local meter_w
     if mw_regs then
-        meter_w = host.decode_i32_be(mw_regs[1], mw_regs[2])
+        meter_w = -host.decode_i32_le(mw_regs[1], mw_regs[2])
     end
 
-    -- Feed-in (export) energy: 72-73, U32 BE × 0.01 kWh
+    -- Feed-in (export) energy: 72-73, U32 low word first x 0.01 kWh
     local exp_regs = probe_read(72, 2, "input")
     local export_wh
     if exp_regs then
-        export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 0.01 * 1000
+        export_wh = host.decode_u32_le(exp_regs[1], exp_regs[2]) * 0.01 * 1000
     end
 
-    -- Consumed (import) energy: 74-75, U32 BE × 0.01 kWh
+    -- Consumed (import) energy: 74-75, U32 low word first x 0.01 kWh
     local imp_regs = probe_read(74, 2, "input")
     local import_wh
     if imp_regs then
-        import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 0.01 * 1000
+        import_wh = host.decode_u32_le(imp_regs[1], imp_regs[2]) * 0.01 * 1000
     end
 
     -- Emit Meter telemetry

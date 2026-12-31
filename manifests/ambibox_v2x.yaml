@@ -1,5 +1,5 @@
 name: "ambibox_v2x"
-version: "1.1.1"
+version: "1.1.2"
 tier: core
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -15,9 +15,10 @@ tested_devices:
     notes: "Ambibox bidirectional V2X charger via MQTT."
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 7506
+size_bytes: 7618
 dkb_id: "ambibox_v2x"
-sha256: "9ad0e7989fb17b82531b47885baa94fa3c130ef25d23d647fad472cea9b8bbcb"
+sha256: "91b1b91f716845193eb88344914acd5d1c42798992fabfdd56dabc4d1f476ca4"
 signature: ""
 
 bytecode_sha256: ""
+changelog: "Reports a stand-down that could not be sent, so that FTW tries again."

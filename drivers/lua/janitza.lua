@@ -1,10 +1,36 @@
--- Janitza UMG 96/604/806 Three-Phase Meter Driver
+-- Janitza UMG Three-Phase Meter Driver
 -- Emits: Meter only
 -- Register type: HOLDING (FC 0x03)
--- All values are F32 Big-Endian
+-- All values are F32 Big-Endian, from the 19000 list the UMG meters share.
+-- Janitza's addresses are the ones sent on the wire: mbmd puts the same number
+-- in the frame.
 -- Default port 502
+--
+-- Sign: positive power is import, as in FTW. Janitza signs cos phi "- for the
+-- supply of real power, + for obtaining real power", and calls import consumed
+-- and export delivered.
 
 PROTOCOL = "modbus"
+
+DRIVER = {
+    host_api_min = 1,
+    host_api_max = 1,
+    id = "janitza",
+    name = "Janitza UMG meter",
+    manufacturer = "Janitza",
+    version = "1.1.0",
+    protocols = { "modbus" },
+    measurement_version = 1,
+    capabilities = { "meter" },
+    read_only = true,
+    description = "Janitza UMG 96, UMG 96RM, UMG 511, UMG 512 and UMG 604-PRO meters via Modbus. Read-only.",
+    verification_status = "experimental",
+    verification_notes = "Written from Janitza's Modbus address lists; not yet run on a meter.",
+    connection_defaults = {
+        port = 502,
+        unit_id = 1,
+    },
+}
 
 -- IEEE-754 float32 from two big-endian registers. Kept in Lua so the driver
 -- does not depend on a host helper: this is arithmetic, not I/O.
@@ -20,8 +46,9 @@ local function decode_f32_be(hi, lo)
         if mantissa == 0 then return 0 end
         return sign * mantissa * 2^-149
     end
-    -- Infinity and NaN would poison every downstream sum; report nothing.
-    if exponent == 0xFF then return nil end
+    -- 2^40 is past any reading in W, Wh or kWh. Beyond it are the fillers for
+    -- "no value": float32's largest value, infinity and NaN.
+    if exponent >= 127 + 40 then return nil end
     return sign * (1 + mantissa / 0x800000) * 2^(exponent - 127)
 end
 
@@ -101,7 +128,7 @@ function driver_init(config)
 end
 
 local function poll_once()
-    -- Per-phase voltage: 19000-19001, 19002-19003, 19004-19005 (F32, V)
+    -- Per-phase voltage L-N: 19000, 19002, 19004 (F32, V)
     local v_regs = probe_read(19000, 6, "holding")
     local l1_v, l2_v, l3_v
     if v_regs then
@@ -110,8 +137,9 @@ local function poll_once()
         l3_v = decode_f32_be(v_regs[5], v_regs[6])
     end
 
-    -- Per-phase current: 19006-19007, 19008-19009, 19010-19011 (F32, A)
-    local a_regs = probe_read(19006, 6, "holding")
+    -- Per-phase current: 19012, 19014, 19016 (F32, A). 19006 to 19010 are the
+    -- voltages between phases.
+    local a_regs = probe_read(19012, 6, "holding")
     local l1_a, l2_a, l3_a
     if a_regs then
         l1_a = decode_f32_be(a_regs[1], a_regs[2])
@@ -119,7 +147,7 @@ local function poll_once()
         l3_a = decode_f32_be(a_regs[5], a_regs[6])
     end
 
-    -- Per-phase power: 19020-19021, 19022-19023, 19024-19025 (F32, W)
+    -- Per-phase power: 19020, 19022, 19024 (F32, W)
     local w_regs = probe_read(19020, 6, "holding")
     local l1_w, l2_w, l3_w
     if w_regs then
@@ -128,29 +156,29 @@ local function poll_once()
         l3_w = decode_f32_be(w_regs[5], w_regs[6])
     end
 
-    -- Total power: 19026-19027 (F32, W)
+    -- Total power: 19026 (F32, W)
     local tw_regs = probe_read(19026, 2, "holding")
     local total_w
     if tw_regs then
         total_w = decode_f32_be(tw_regs[1], tw_regs[2])
     end
 
-    -- Frequency: 19050-19051 (F32, Hz)
+    -- Frequency: 19050 (F32, Hz)
     local hz_regs = probe_read(19050, 2, "holding")
     local hz
     if hz_regs then
         hz = decode_f32_be(hz_regs[1], hz_regs[2])
     end
 
-    -- Import energy: 19060-19061 (F32, Wh)
-    local imp_regs = probe_read(19060, 2, "holding")
+    -- Energy consumed, L1 to L3: 19068 (F32, Wh)
+    local imp_regs = probe_read(19068, 2, "holding")
     local import_wh
     if imp_regs then
         import_wh = decode_f32_be(imp_regs[1], imp_regs[2])
     end
 
-    -- Export energy: 19062-19063 (F32, Wh)
-    local exp_regs = probe_read(19062, 2, "holding")
+    -- Energy delivered, L1 to L3: 19076 (F32, Wh)
+    local exp_regs = probe_read(19076, 2, "holding")
     local export_wh
     if exp_regs then
         export_wh = decode_f32_be(exp_regs[1], exp_regs[2])

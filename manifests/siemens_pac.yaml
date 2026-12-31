@@ -1,5 +1,5 @@
 name: "siemens_pac"
-version: "1.0.6"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -9,18 +9,27 @@ control: false
 tested_devices:
   - manufacturer: "Siemens"
     model_family: "PAC Series"
-    variants: [PAC2200, PAC3200, PAC1020]
+    variants: [PAC2200, PAC3200]
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://github.com/evcc-io/evcc/files/8588580/PAC2200.pdf"
+    title: "Siemens SENTRON PAC2200 manual, table A-3"
+    kind: register_map
+    url_stability: stable
+  - url: "https://cache.industry.siemens.com/dl/files/150/26504150/att_906558/v1/A5E01168664B-04_EN-US_122016_201612221316360495.pdf"
+    title: "Siemens SENTRON PAC3200 manual, table 3-6"
+    kind: register_map
+    url_stability: stable
 min_host_version: "2.0.0"
-size_bytes: 6468
+size_bytes: 8762
 dkb_id: ""
-sha256: "a30777764a96c0afd1fc308963881ce17b38a708736ba69f1f25894bbcb8af76"
+sha256: "e3852c975edfb8557e8969c59e5df44aeb42abaf1ff8ff89627394d15af98cbf"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Reads the energy counters as the 64-bit numbers they are, both tariffs together. The PAC1020 is no longer listed: it has another map, and what was read as the home's power was the highest power seen on phase 1. FTW starts learning the home over once. Not yet run on a meter."

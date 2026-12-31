@@ -24,6 +24,209 @@ run on hardware.**
 The driver now states what it measures, so FTW starts its learning of the home
 over with this update and keeps it through later ones.
 
+### Eight energy meters read the right registers
+
+acrel, carlo_gavazzi, chint, circutor, janitza, schneider_meter, siemens_pac
+and socomec go to 1.1.0. FTW guards the main fuse with the home's meter, and
+each of these read some of it from the wrong registers or at the wrong scale.
+Every address, type, scale and sign now comes from the maker's own document,
+listed in the driver's manifest.
+
+- **acrel** (DTSD1352): total power was the current on phase 3 and an unused
+  register, read as one number. Power per phase is now measured, not worked out
+  from voltage and current, and the transformer ratios set on the meter count.
+- **carlo_gavazzi**: whole numbers were read as floats, and current and
+  frequency from other registers. The driver now asks the meter which model it
+  is, because the EM24 with RS-485 keeps frequency and energy elsewhere. It
+  sends nothing from a model it does not know.
+- **chint**: the DTSU666 was read with the DDSU666 map, kilowatts went out as
+  watts, and current was reactive power. The driver now tells the two apart and
+  counts the transformer ratios set on a DTSU666.
+- **circutor** (CVM-C10): all values came from another map. The driver now also
+  checks the sign of power against the meter's own flag for bought and sold,
+  and sends nothing when they disagree.
+- **janitza**: current was the voltage between phases, bought energy was bought
+  minus sold, and sold energy was what phase 1 bought.
+- **schneider_meter**: kilowatts went out as watts, a thousand times too low.
+  Only the upper half of each energy counter was read, which is 0.
+- **siemens_pac**: energy is a 64-bit float and was read as a 32-bit one. Both
+  tariffs now count.
+- **socomec**: total power was apparent power, and voltage, power and energy
+  had the wrong scale.
+
+Taken out of the lists, because their maps are other ones or could not be
+confirmed: Circutor CEM M-ETH and CEM-C21, Janitza UMG 806, Schneider PM710,
+PM5100, PM5110, PM5300, PM5310, PM5330 and PM5340, Siemens PAC1020, and Socomec
+Diris A-20, Diris A-40 and Countis P44. The Socomec list now names the models
+its tables cover: Diris A-10 and A14, Countis E23, E24, E34, E44 and E47.
+
+A home that sells power must have a Carlo Gavazzi in its bidirectional mode and
+a CVM-C10 set to four quadrants. Otherwise the meter itself counts sold power
+as bought, or not at all, and no driver can see it.
+
+FTW starts learning the home over once, because the old readings meant
+something else. Covered by tests with registers worked out from the documents;
+none of the eight has run on a meter.
+
+### ferroamp_dc2_v2x 2.1.2, ambibox_v2x 1.1.2: a car that has left
+
+The Ferroamp DC2 driver took a charger in the state "Disconnected" as one with a
+car connected, because the word holds "connected". The Ambibox driver now tells
+FTW when its 0 W could not be sent, so that FTW tries again instead of taking
+the charger as stood down.
+
+### sofar 2.3.0: one register map per inverter
+
+Sofar has two register maps: one for HYD-3PH and HYD-EP, one for HYD-ES and
+ME3000SP. The driver took solar and battery from the first and the grid from
+the second, so no inverter gave it all three. It now finds out which map the
+inverter has and reads everything there.
+
+It also takes the grid power the right way round (Sofar counts export as
+positive), adds the second solar string and a second battery pack, reads the
+lifetime counters instead of the daily ones, and sends power per phase on the
+newer models. FTW starts learning over once. From two public sources, not yet
+tried on an inverter.
+
+### victron 2.4.0, victron_mqtt 1.3.0: solar wired in on the grid side
+
+A GX keeps AC solar in three places: on the output of the MultiPlus or Quattro,
+on the grid side and on the genset side. Both drivers read only the first, so
+for example a Fronius wired in on the grid side showed as 0 W. They now add all
+three. The registers (811 to 816) and topics are Victron's own list. A home with
+such an inverter gets a new solar reading, so FTW starts learning over once.
+
+### shelly 1.1.5, tibber 1.1.5: found again without a restart
+
+After a power cut FTW can be up before the Shelly is. The driver looked for the
+device once, at start, and then sent nothing until FTW restarted. It now looks
+on every poll until the device answers.
+
+Tibber's stream can stay open at our end and be dead at the other, for example
+after the router restarted. The driver reconnected only when the stream closed.
+It now opens a new one after 90 s without a reading, and waits longer between
+tries. A message without power is no longer sent as 0 W.
+
+The Tibber driver now states what it measures, so FTW starts its learning of the home
+over with this update and keeps it through later ones.
+
+### easee_cloud 1.5.5: a stand-down that failed says so
+
+When FTW can no longer steer the charger, the driver pauses it and sets 0 A. If
+the Easee cloud did not answer, it still reported that as done. FTW stopped
+trying, and the car went on at the last current FTW had set. The driver now
+reports the failure, so FTW keeps its control blocked and tries again; the
+cloud is asked at most once a minute. The pause or the 0 A alone is enough, as
+either holds the car (#138).
+
+### deye 2.3.0: the inverter comes back as it was
+
+To steer the battery, FTW changes 15 settings in a Deye, and the inverter keeps
+them. When FTW stood down, the driver set five of them to fixed values and left
+the rest. After a hold at 0 W the battery's charge current stayed at 0 A, so it
+could not charge from the sun until somebody changed it on the inverter.
+
+- The driver now reads the owner's settings before its first order and puts them
+  all back when it lets go. A refused write is reported, so Core tries again.
+- It leaves an inverter FTW does not hold alone. Before, every start wrote five
+  settings.
+- It stays within the owner's own charge and discharge current. Before, it set
+  discharge to 31 A, about 1.6 kW on a 48 V battery, whatever the order was.
+- A single-phase hybrid (SG0xLP1) keeps its values at other registers. The
+  driver read and wrote the three-phase ones there. It now does neither and says
+  so, and those models are out of the catalogue until their map is in place.
+
+Tested against a simulated inverter, not on a Deye.
+
+The driver now states what it measures, so FTW starts its learning of the home
+over with this update and keeps it through later ones.
+
+### solis 2.3.1: letting go of the battery lets go
+
+Forced charge and discharge sit in a register of their own (43135). When FTW
+stood down, the driver changed only the operating mode (43110), so a battery
+told to discharge could go on after FTW had stopped. It now switches the forced
+order off first, and reports a refused write so that Core tries again.
+
+The driver also wrote self-consumption at every start, over a backup or
+off-grid mode the owner had chosen. It now leaves an inverter FTW does not hold
+alone, and puts the owner's own mode back afterwards.
+
+On an S6-EH3P, which signs its battery power, discharge showed as charging. The
+direction now always comes from 33135. Not yet run on a Solis.
+
+### ctek 0.3.7, ctek_v2 0.3.7, ctek_hybrid 0.3.6: a pause can end
+
+A CTEK does not say over Modbus whether a cable is in. The drivers guessed from
+the charging limit: below 6 A meant no car. FTW pauses a charge by writing 0 A,
+so its own pause read as an unplugged car. Core sends no orders to an
+unplugged car, so the car stayed paused and a "Charge now" was dropped after a
+while. The drivers now never report the cable as out from Modbus alone.
+`ctek_hybrid` still reports the real state while the charger sends it over MQTT.
+
+FTW's last limit also stayed in the charger when the owner removed the driver,
+until the charger restarted. Removing it now sets the limit to the owner's
+`max_a`. Tested against a simulated charger, not on a CTEK.
+
+### fronius_smart_meter 2.2.0: every value one register earlier
+
+The driver used the register numbers in Fronius's table as Modbus addresses.
+The table counts from 1 and addresses count from 0, so each number was made
+from half of one value and half of the next: with 5,000 W of import FTW saw a
+few watts. All addresses are now one lower, as in the SunSpec meter model and
+in evcc.
+
+The default Unit ID was 1, which is the inverter. It is now 200, as on a GEN24;
+an older inverter with a Datamanager uses 240. If the Unit ID is the inverter's,
+or the inverter sends whole numbers instead of float, the driver sends nothing
+and the log says what to change. FTW starts learning the home over once. Not
+yet confirmed on a Smart Meter.
+
+### varta 1.2.0: import and export the right way round
+
+VARTA counts export as positive and the driver passed that on, so FTW took
+import for export. The sign now turns, as in evcc. The voltage and current of
+phase L1 are gone: no source describes 1080 and 1081 as that, and a pulse neo
+answered values that would mean 1,187 A. FTW starts learning the home over
+once. Not yet run on a VARTA.
+
+### growatt 2.3.0: export shows, and the phases are the grid's
+
+The driver took phase L1's import (1015) for the whole house's grid power.
+Import on the other phases was missing and export never showed: a home sending
+out 4,000 W looked like one in balance. It also read two powers (1021, 1029)
+as the import and export counters.
+
+It now takes grid power as import minus export (1021 and 1029, with the phases
+from the same read) and the counters from 1046 and 1050, as Growatt's protocol
+V1.39 and evcc have them (#271). The phase currents are gone: 39, 43 and 47 are
+the inverter's own output current, and FTW guards the main fuse with the
+grid's. FTW starts learning the home over once. Not yet run on a Growatt.
+
+### solax 1.3.0: solar and grid power from the right registers
+
+The driver read the inverter's AC output as solar power, so a battery
+discharging at night showed as sun. It read the grid meter and every energy
+counter with the two words of a 32-bit value the wrong way round, and took
+export for import: 1,200 W of export became 78,643,200 W of import.
+
+It now reads solar power from 10 and 11, the strings from 3 to 6, the grid
+meter from 70 with its sign turned, and lifetime production from 148. evcc and
+homeassistant-solax-modbus read the same map. FTW starts learning the home over
+once, because the old readings meant something else. Not yet run on a SolaX.
+
+### goodwe_string 0.1.0: GoodWe inverters without a battery
+
+`goodwe` reads GoodWe's hybrids only. The new driver reads the solar
+production of the grid-tied ones (DT, SDT, SMT, MT, MS, DNS, NS and XS) over
+Modbus TCP, port 502 and Unit ID 127, and FTW recognises them when it looks for
+devices. The inverter needs GoodWe's WiFi/LAN Kit 2.0 or LAN module. The older
+Wi-Fi module answers only on UDP 8899, which FTW does not speak.
+
+The map follows the open goodwe library, and the driver decodes its recordings
+of nine models as that library does, one of them taken over Modbus TCP. It has
+not yet run on a FTW site. Read-only.
+
 ### ctek 0.3.6, ctek_v2 0.3.6, ctek_hybrid 0.3.5: a resume stays within the fuse
 
 After a pause or a 0 W order, `ev_resume` and `ev_start` wrote the driver's

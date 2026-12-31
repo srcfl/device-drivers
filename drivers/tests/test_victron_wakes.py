@@ -142,7 +142,7 @@ report("back")
     assert out["back.battery.count"] == "3"
 
 
-@pytest.mark.parametrize("failed, kind", [((808, 850), "pv"),
+@pytest.mark.parametrize("failed, kind", [((808, 811, 814, 850), "pv"),
                                           ((820,), "meter"),
                                           ((840,), "battery")])
 def test_victron_stream_left_out_when_its_power_does_not_answer(
