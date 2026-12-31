@@ -1,5 +1,5 @@
 name: "victron_mqtt"
-version: "1.2.1"
+version: "1.3.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: mqtt
@@ -44,15 +44,15 @@ tested_devices:
     notes: "Requires Venus OS with MQTT enabled on GX device"
     min_driver_version: "1.0.0"
 min_host_version: "2.0.0"
-size_bytes: 21628
+size_bytes: 21866
 dkb_id: ""
-sha256: "b8fdaf360454ce04307d38b2587358c30680a482ec1f438f4ac5e48da3fb9cc4"
+sha256: "7b7076607fe7b9f061ed34603a658ed096d51b73fb7fd75ec8c088670876a236"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Declare the Venus keep-alive topic R/+/keepalive as a read request, so FTW lets the driver send it from the signed channel."
+changelog: "Counts solar inverters wired in on the grid side and the genset side as well."
 
 upstream_docs:
   - url: "https://raw.githubusercontent.com/victronenergy/dbus-flashmq/master/README.md"

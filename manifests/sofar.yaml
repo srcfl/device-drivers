@@ -1,5 +1,5 @@
 name: "sofar"
-version: "2.2.1"
+version: "2.3.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -28,6 +28,13 @@ tested_devices:
     firmware_versions: ""
     notes: "Community driver, untested"
     min_driver_version: "1.0.0"
+  - manufacturer: "Sofar Solar"
+    model_family: "HYD-EP (Single-Phase Hybrid)"
+    variants: [HYD3K-EP, HYD3.6K-EP, HYD4K-EP, HYD4.6K-EP, HYD5K-EP, HYD5.5K-EP, HYD6K-EP]
+    regions: []
+    firmware_versions: ""
+    notes: "Community driver, untested"
+    min_driver_version: "2.3.0"
 upstream_docs:
   - url: "https://community.jeedom.com/uploads/short-url/iYlPDAz5JyuRMlRd6TS8qHnc987.pdf"
     title: "SofarSolar Modbus Communication Protocol V1.2 (2 Dec 2020), public copy"
@@ -37,13 +44,21 @@ upstream_docs:
     title: "homeassistant-solax-modbus Sofar register map"
     kind: register_map
     url_stability: volatile
+  - url: "https://raw.githubusercontent.com/wills106/homeassistant-solax-modbus/main/custom_components/solax_modbus/plugin_sofar_old.py"
+    title: "homeassistant-solax-modbus register map for HYD-ES and ME3000SP"
+    kind: register_map
+    url_stability: volatile
+  - url: "https://raw.githubusercontent.com/evcc-io/evcc/master/templates/definition/meter/sofarsolar-g3.yaml"
+    title: "evcc template for HYD-3PH and HYD-EP, with the signs"
+    kind: register_map
+    url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 13123
+size_bytes: 14275
 dkb_id: ""
-sha256: "f0c79ad2a527d2905aa0807d420295eb0fb00e11537389e7728fe691854e5055"
+sha256: "2d6e8ad2dc492c9a7960c538c803428da44939f3da9e841280c5ed397f6a69e2"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter again after a silent start and leaves out fields whose register did not answer."
+changelog: "Reads HYD-3PH and HYD-EP, or HYD-ES and ME3000SP, each from its own register map, with the grid power the right way round."

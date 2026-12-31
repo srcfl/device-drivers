@@ -19,7 +19,6 @@
     "  make refused-write-report ID=<id>"
   ],
   "drivers": {
-    "deye": 1,
     "pixii": 1,
     "solis": 1
   }

@@ -3,6 +3,8 @@
 --
 -- Victron's attributes.csv for dbus_modbustcp:
 --   808-810  /Ac/PvOnOutput/L1..L3/Power  U16, W  (AC-coupled PV)
+--   811-813  /Ac/PvOnGrid/L1..L3/Power    U16, W  (AC-coupled, grid side)
+--   814-816  /Ac/PvOnGenset/L1..L3/Power  U16, W  (AC-coupled, genset side)
 --   850      /Dc/Pv/Power                 U16, W  (DC-coupled PV)
 --   820-822  /Ac/Grid/L1..L3/Power        I16, W  (import positive)
 -- The values are synthetic, not a capture.
@@ -68,7 +70,7 @@ elseif scenario == "grid_read_fails" then
     want("pv.w", pv.w, -4200)
 
 elseif scenario == "pv_reads_fail" then
-    fail_reads(808, 850)
+    fail_reads(808, 811, 814, 850)
     local meter, pv = poll()
     if pv then error(scenario .. ": emitted a PV reading with w = " .. tostring(pv.w)) end
     want("meter.w", meter.w, 350)
@@ -81,12 +83,20 @@ elseif scenario == "no_dc_pv" then
     want("pv.w", pv.w, -2700)
 
 elseif scenario == "no_ac_pv" then
-    fail_reads(808)
+    fail_reads(808, 811, 814)
     local _, pv = poll()
     want("pv.w", pv.w, -1500)
 
+elseif scenario == "pv_on_the_grid_side" then
+    -- A solar inverter wired to the grid side of a MultiPlus.
+    holding[808] = { 0, 0, 0 }
+    holding[811] = { 1000, 1100, 1200 }
+    holding[814] = { 0, 0, 50 }
+    local _, pv = poll()
+    want("pv.w", pv.w, -4850)
+
 elseif scenario == "nothing_answers" then
-    fail_reads(808, 850, 820, 840)
+    fail_reads(808, 811, 814, 850, 820, 840)
     local meter, pv = poll()
     no_meter(meter)
     if pv then error(scenario .. ": emitted a PV reading") end
