@@ -102,14 +102,14 @@ drivers:
     size_bytes: 7618
     sha256: "91b1b91f716845193eb88344914acd5d1c42798992fabfdd56dabc4d1f476ca4"
   - name: "atmoce"
-    version: "1.1.3"
+    version: "1.2.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 11853
-    sha256: "deda0812463b39996b313ff4364218b4c955f312db40cb21f734a353dac754b8"
+    size_bytes: 15633
+    sha256: "a318fd7e0b5059fa897aa74f7272c92c798a0c23f12cc0acbd089473f74b44db"
   - name: "carlo_gavazzi"
     version: "1.1.0"
     tier: community
@@ -689,14 +689,14 @@ drivers:
     size_bytes: 8762
     sha256: "e3852c975edfb8557e8969c59e5df44aeb42abaf1ff8ff89627394d15af98cbf"
   - name: "sigenergy"
-    version: "1.2.2"
+    version: "1.3.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 13613
-    sha256: "bbc70deb2d030dd4a2b96e131954467bc07a9b79a2fccb444bd8787aa1ad15a1"
+    size_bytes: 19647
+    sha256: "68b0009e0bd9e339b55290e5a71a5315757dd519aaff45239e13c495eff6fa24"
   - name: "sma"
     version: "2.3.1"
     tier: core
@@ -771,14 +771,14 @@ drivers:
     size_bytes: 11888
     sha256: "e618ae3f214248be24538780d429dc0b6139b8883c41fd0909f949ec75da741a"
   - name: "solinteg"
-    version: "1.2.2"
+    version: "1.3.0"
     tier: community
     protocol: modbus
     connectivity: local
     ders: [battery, meter, pv]
     control: true
-    size_bytes: 15640
-    sha256: "0a577462ff2e9a75beb040384516dd2472d8ef7480b216c0fa7fc317f2598f92"
+    size_bytes: 17765
+    sha256: "d9ef81c0340584f9e34b707dbb5582fa136c3c8b3889b8a9b6c05ad71d36ac93"
   - name: "solis"
     version: "2.3.1"
     tier: core

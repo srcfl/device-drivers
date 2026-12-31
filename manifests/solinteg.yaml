@@ -1,5 +1,5 @@
 name: "solinteg"
-version: "1.2.2"
+version: "1.3.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -51,13 +51,17 @@ upstream_docs:
     title: "croedel/MTECmqtt register map"
     kind: register_map
     url_stability: volatile
+  - url: "https://raw.githubusercontent.com/wills106/homeassistant-solax-modbus/main/custom_components/solax_modbus/plugin_solinteg.py"
+    title: "homeassistant-solax-modbus, Solinteg plugin: working modes and EMS battery control"
+    kind: register_map
+    url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 15640
+size_bytes: 17765
 dkb_id: "solinteg"
-sha256: "0a577462ff2e9a75beb040384516dd2472d8ef7480b216c0fa7fc317f2598f92"
+sha256: "d9ef81c0340584f9e34b707dbb5582fa136c3c8b3889b8a9b6c05ad71d36ac93"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the inverter again after a silent start and leaves out fields whose register did not answer."
+changelog: "Battery orders now take effect: the driver turns the inverter's EMS battery control on by itself. A solar limit is refused; it used to charge the battery. Not tried on hardware."

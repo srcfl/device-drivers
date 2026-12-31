@@ -2,6 +2,46 @@
 
 ## [Unreleased]
 
+### sigenergy 1.3.0, atmoce 1.2.0, solinteg 1.3.0: battery orders take effect
+
+These devices follow FTW's battery orders only while remote control is on. The
+drivers turned it on only for the action `init`, which FTW Core never sends by
+itself, and turned it off at every start. So the device took each order, FTW
+saw a success, and the battery went on in its own mode.
+
+The driver now turns remote control on before the first battery order after a
+start or a hand-back. The device waits at standby or zero power meanwhile, so an
+old order left in it does not run. A refused write makes the order fail. After a
+stop the device gets its own mode back, and a refused write there is false.
+
+- **0 W holds the battery.** For 0 W, sigenergy chose the plant's own
+  self-consumption mode and atmoce ended the order, so the battery went on by
+  itself. Both now choose standby.
+- **sigenergy hands the battery limits back.** Its charge and discharge limits
+  also apply in the plant's own mode, so FTW's last order kept capping the
+  battery afterwards. A stop now sets both to rated power, and an order is held
+  to rated power. If the plant does not report its rated power, battery orders
+  are refused.
+- **sigenergy keeps solar running while the battery discharges.** The old mode,
+  battery first, cut solar to zero in two owners' measurements. The driver now
+  uses solar first.
+- **A power cut leaves nothing behind.** If FTW stopped while it held the
+  battery, sigenergy also gets its limits back at the next start.
+- **solinteg keeps the owner's working mode.** Every start of FTW set it to
+  general mode. The mode is now left alone at start, and the owner's own mode
+  comes back after an order.
+- **sigenergy says when the app blocks FTW.** Remote EMS Scheduling Enable must
+  be on in the mySigen app. If remote control goes off again by itself, the log
+  says so.
+- **A solar limit no longer charges the battery.** atmoce now writes the
+  gateway's own solar limit, which needs Modbus protocol 1.6, and refuses on an
+  older gateway. solinteg refuses it, because no public register limits solar
+  power there. Leave `supports_pv_curtail` off for solinteg.
+
+Checked against the makers' and other projects' register descriptions and
+covered by the Lua harness. **FTW's control has not been run on any of these
+devices.**
+
 ### Eight energy meters read the right registers
 
 acrel, carlo_gavazzi, chint, circutor, janitza, schneider_meter, siemens_pac

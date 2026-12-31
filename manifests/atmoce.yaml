@@ -1,5 +1,5 @@
 name: "atmoce"
-version: "1.1.3"
+version: "1.2.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -28,13 +28,22 @@ tested_devices:
     firmware_versions: ""
     notes: "Standalone gateway module"
     min_driver_version: "1.0.0"
+upstream_docs:
+  - url: "https://raw.githubusercontent.com/evcc-io/evcc/master/templates/definition/meter/atmoce.yaml"
+    title: "evcc template for the Atmoce gateway: battery orders, standby and limits"
+    kind: register_map
+    url_stability: volatile
+  - url: "https://raw.githubusercontent.com/pacorola/Atmoce_battery_HA/main/custom_components/atmoce/const.py"
+    title: "pacorola/Atmoce_battery_HA register map (protocol 1.6)"
+    kind: register_map
+    url_stability: volatile
 min_host_version: "2.0.0"
-size_bytes: 11853
+size_bytes: 15633
 dkb_id: "atmoce"
-sha256: "deda0812463b39996b313ff4364218b4c955f312db40cb21f734a353dac754b8"
+sha256: "a318fd7e0b5059fa897aa74f7272c92c798a0c23f12cc0acbd089473f74b44db"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the gateway again after a silent start and leaves out fields whose register did not answer."
+changelog: "Battery orders now take effect: the driver turns remote control on by itself, 0 W holds the battery, and a solar limit limits solar instead of charging the battery. Not tried on hardware."
