@@ -93,7 +93,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -104,12 +104,12 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_hdlc"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -798,7 +798,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -848,7 +848,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -859,12 +859,12 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_hdlc"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -877,7 +877,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -888,7 +888,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -986,7 +986,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -997,7 +997,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1008,7 +1008,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1071,7 +1071,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1296,7 +1296,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1307,7 +1307,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -1320,7 +1320,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2062,12 +2062,12 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_encrypted"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2080,12 +2080,12 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_encrypted"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2098,7 +2098,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2109,7 +2109,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_dsmr"
-            version: "2.0.2"
+            version: "2.0.3"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2120,7 +2120,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
@@ -2131,7 +2131,7 @@ manufacturers:
         protocols:
           - protocol: serial
             driver: "p1_meter"
-            version: "2.0.3"
+            version: "2.0.4"
             ders: [meter]
             control: false
         firmware_versions: ""
