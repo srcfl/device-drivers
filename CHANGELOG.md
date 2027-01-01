@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### nibe_local 1.2.4: the pump no longer drops offline between readings
+
+The driver reads the pump once a minute, and FTW counts that minute from the
+end of the reading before. The readings therefore came just over 60 s apart,
+which is where FTW's watchdog calls a driver offline and stops the reading
+under way. The driver now asks for a watchdog of three times its own interval,
+180 s by default. Seen against a stand-in pump that answers in 1.2 s; not run
+on hardware.
+
 ### p1_meter 2.0.4, p1_hdlc, p1_dsmr and p1_encrypted 2.0.3: report only what the meter sent
 
 Many HAN meters send a short list with import power only every few seconds,
