@@ -79,6 +79,16 @@ assert(r.site_distance_m > 50000, "far away, got " .. tostring(r.site_distance_m
 r = send({ "plugged_in", "maybe", "latitude", "123" })
 assert(r.plugged == false and r.site_distance_m > 50000, "junk does not change the cable or place")
 
+-- Empty is not junk: from TeslaMate 4.4.0 it means that the car reports no
+-- value. Unknown is not false, and the next value has no known time.
+r = send({ "healthy", "true", "plugged_in", "", "latitude", "", "longitude", "" }, 60000)
+assert(r.plugged == nil and r.plugged_since_ms == nil, "an empty plugged_in is unknown")
+assert(r.site_distance_m == nil, "an empty position is unknown")
+r = send({ "healthy", "true", "plugged_in", "true" }, 60000)
+assert(r.plugged == true and r.plugged_since_ms == nil, "after unknown, a value is not a change")
+r = send({}, 5000)
+assert(r.plugged_since_ms == nil, "still not dated")
+
 -- No site position: the cable, no distance.
 boot(nil)
 r = send({ "state", "online", "healthy", "true", "battery_level", "14",
