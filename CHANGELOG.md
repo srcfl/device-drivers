@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### tesla_ble_esp32 0.1.1: local Tesla charge data
+
+Read battery level and charge limit from a fixed, paired tesla-key-esp32
+gateway. The driver preserves the observation time while the car sleeps.
+It never wakes the car or sends commands.
+
 ### nibe_local 1.2.4: the pump no longer drops offline between readings
 
 The driver reads the pump once a minute, and FTW counts that minute from the

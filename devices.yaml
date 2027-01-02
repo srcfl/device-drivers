@@ -2006,6 +2006,17 @@ manufacturers:
             control: false
         firmware_versions: ""
         notes: "Read-only. FTW reads power, current and session energy from the charger on your network, with no cloud account. FTW cannot control it: Tesla offers no way for another system to set its current or start and stop it. Its own current control is an installer setting fed by a Tesla energy meter. Control goes through the car (tesla_vehicle) or a charger FTW can control, such as one on OCPP."
+      - name: "Tesla via tesla-key-esp32"
+        variants: [Model Y]
+        regions: []
+        protocols:
+          - protocol: http
+            driver: "tesla_ble_esp32"
+            version: "0.1.1"
+            ders: [vehicle]
+            control: false
+        firmware_versions: "Gateway 1.6.16"
+        notes: "Experimental. FTW read local status and recovered after two vehicle absences. Use a fixed, paired gateway on a trusted LAN. HTTP is unencrypted. Verify the configured VIN after pairing because the response is redacted."
   - name: "Tibber"
     model_families:
       - name: "Tibber Pulse"
