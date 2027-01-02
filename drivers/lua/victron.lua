@@ -8,8 +8,9 @@ DRIVER = {
   id           = "victron",
   name         = "Victron Energy GX",
   manufacturer = "Victron Energy",
-  version      = "2.3.1",
+  version      = "2.4.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   unit_ids     = { 100 },
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
@@ -181,12 +182,15 @@ local function poll_once()
     -- no DC-coupled MPPT does not answer 850, and one with no AC-coupled PV
     -- inverter does not answer 808. With neither, there is no PV reading.
 
-    -- PV AC-coupled output power: registers 808/809/810 (U16, W per phase L1/L2/L3).
-    -- Sum all three phases for total AC-coupled PV.
-    local pvac_regs = probe_read(808, 3, "holding")
+    -- Solar inverters on the AC side, U16, W per phase L1/L2/L3, by where they
+    -- are wired in: 808 on the output of the MultiPlus or Quattro, 811 on the
+    -- grid side, 814 on the genset side.
     local pv_ac_w
-    if pvac_regs and pvac_regs[3] ~= nil then   -- all three phases answered
-        pv_ac_w = pvac_regs[1] + pvac_regs[2] + pvac_regs[3]
+    for _, addr in ipairs({ 808, 811, 814 }) do
+        local regs = probe_read(addr, 3, "holding")
+        if regs and regs[3] ~= nil then   -- all three phases answered
+            pv_ac_w = (pv_ac_w or 0) + regs[1] + regs[2] + regs[3]
+        end
     end
 
     -- PV DC-coupled MPPT output power: register 850 (U16, W)

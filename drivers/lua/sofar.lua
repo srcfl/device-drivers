@@ -2,21 +2,25 @@
 -- Emits: PV, Battery, Meter
 -- Protocol: Modbus TCP, ALL HOLDING registers (FC 0x03), Big-Endian word order
 --
--- Ported from sourceful-hugin/device-support/drivers/lua/sofar.lua
--- for FTW Lua host v2.1.
+-- Sofar has two register maps, and an inverter has one of them:
+--   G3  HYD 5-20KTL-3PH and HYD 3-6K-EP, registers from 0x0400
+--   ES  HYD 3-6K-ES and ME3000SP, registers from 0x0200
+-- The driver reads the grid frequency of each and keeps to the map that has
+-- one. Up to 2.2.1 it took PV and battery from G3 and the grid from ES, so no
+-- inverter gave it all three.
 --
--- Register map derived from the wills106/homeassistant-solax-modbus
--- community project. Hex register addresses converted to decimal here.
+-- Sources: homeassistant-solax-modbus (plugin_sofar.py for G3,
+-- plugin_sofar_old.py for ES) and evcc (sofarsolar-g3.yaml, sofarsolar.yaml).
 --
--- Sign convention (site convention — positive W = INTO the site):
+-- Sign convention (site convention: positive W = INTO the site):
 --   pv.w:       always negative (generation)
 --   battery.w:  positive = charging, negative = discharging
 --   meter.w:    positive = import from grid, negative = export
 --
--- Sofar reports:
---   battery power (reg 1542) signed, positive = charge (matches site)
---   meter power   (reg 530)  signed, positive = import (matches site)
---   PV power      (reg 1414) unsigned magnitude (driver negates for site)
+-- Sofar, in both maps:
+--   battery power  positive = charge (matches site)
+--   grid power     positive = export (the driver turns it)
+--   PV power       unsigned magnitude (the driver negates it)
 --
 -- Read-only driver: no control surface implemented.
 
@@ -26,14 +30,15 @@ DRIVER = {
   id           = "sofar",
   name         = "Sofar hybrid inverter",
   manufacturer = "Sofar Solar",
-  version      = "2.2.1",
+  version      = "2.3.0",
   protocols    = { "modbus" },
+  measurement_version = 1,
   capabilities = { "meter", "pv", "battery" },
   read_only    = true,
-  description  = "Sofar Solar HYD-ES / HYD-EP hybrid inverters via Modbus TCP.",
+  description  = "Sofar Solar HYD-3PH, HYD-EP and HYD-ES hybrid inverters via Modbus TCP.",
   homepage     = "https://www.sofarsolar.com",
   authors      = { "FTW contributors" },
-  tested_models = { "HYD-ES", "HYD-EP" },
+  tested_models = { "HYD-3PH", "HYD-EP", "HYD-ES", "ME3000SP" },
   verification_status = "experimental",
   verification_notes = "Ported from a reference implementation. Not yet verified against live hardware on a FTW site.",
   connection_defaults = {
@@ -162,188 +167,185 @@ local function metric(name, value)
     if value ~= nil then host.emit_metric(name, value) end
 end
 
--- A field whose register did not answer is left out, never sent as zero.
--- PV, battery and meter go out only when their power answered.
-local function poll_once()
-    -- ---- PV ----
+-- Block starts. The reference integration reads the G3 grid block in one go,
+-- unused registers included.
+local G3_GRID    = 0x0484  -- to 0x04A9
+local G3_PV      = 0x0584  -- two strings of V, A, W
+local G3_PACK1   = 0x0604  -- V, A, W, temperature, SoC
+local G3_PACK2   = 0x060B  -- the same for the second battery input
+local G3_SOC     = 0x0668  -- all packs together
+local G3_ENERGY  = 0x0684  -- to 0x0693
+local G3_SINK_C  = 0x041A
+local ES_MAIN    = 0x0206  -- to 0x0221
+local ES_PV      = 0x0250  -- two strings of V, A, W
+local ES_SINK_C  = 0x0239
 
-    -- PV1 V/A: 1412-1413 (0x0584-0x0585). U16 × 0.1 V, U16 × 0.01 A.
-    local pv1_regs = probe_read(1412, 2, "holding")
-    local mppt1_v, mppt1_a
-    if pv1_regs then
-        mppt1_v = pv1_regs[1] * 0.1
-        mppt1_a = pv1_regs[2] * 0.01
+local family            -- "G3" or "ES", nil until the inverter has shown it
+local second_pack = false
+
+-- The value at an address within a block, unsigned or signed.
+local function at(regs, start, addr) return regs[addr - start + 1] end
+local function signed(regs, start, addr)
+    return host.decode_i16(at(regs, start, addr))
+end
+local function u32(regs, start, addr)
+    return host.decode_u32_be(at(regs, start, addr), at(regs, start, addr + 1))
+end
+
+local function read_family()
+    local regs = probe_read(G3_GRID, 38, "holding")
+    if regs and at(regs, G3_GRID, 0x0484) > 0 then
+        family = "G3"
+        return
+    end
+    regs = probe_read(ES_MAIN, 28, "holding")
+    if regs and at(regs, ES_MAIN, 0x020C) > 0 then family = "ES" end
+end
+
+-- Volts and amps of the two strings, for the PV reading and as metrics.
+local function strings(pv, regs)
+    pv.mppt1_v, pv.mppt1_a = regs[1] * 0.1, regs[2] * 0.01
+    pv.mppt2_v, pv.mppt2_a = regs[4] * 0.1, regs[5] * 0.01
+    for _, name in ipairs({ "mppt1_v", "mppt1_a", "mppt2_v", "mppt2_a" }) do
+        metric("pv_" .. name, pv[name])
+    end
+end
+
+-- A phase the inverter does not have reads 0 V and is left out.
+local function phase(meter, n, volts, watts, amps)
+    if volts == 0 then return end
+    meter["l" .. n .. "_v"] = volts * 0.1
+    meter["l" .. n .. "_w"] = watts
+    meter["l" .. n .. "_a"] = amps
+    metric("meter_l" .. n .. "_v", volts * 0.1)
+    metric("meter_l" .. n .. "_w", watts)
+    metric("meter_l" .. n .. "_a", amps)
+end
+
+local function emit_battery(battery)
+    host.emit("battery", battery)
+    metric("battery_dc_v", battery.v)
+    metric("battery_dc_a", battery.a)
+    metric("battery_temp_c", battery.temp_c)
+end
+
+-- A hybrid without a pack answers 0, and 0 C reads as a cold battery.
+local function pack_temp(volts, raw)
+    if volts == 0 then return nil end
+    return plausible_temp(host.decode_i16(raw))
+end
+
+local function heat_sink(addr)
+    local regs = probe_read(addr, 1, "holding")
+    if regs then
+        metric("inverter_temp_c", plausible_temp(host.decode_i16(regs[1])))
+    end
+end
+
+local function poll_g3()
+    -- Energy, U32 x 0.1 kWh.
+    local energy = probe_read(G3_ENERGY, 16, "holding")
+    local function wh(addr)
+        return energy and u32(energy, G3_ENERGY, addr) * 100 or nil
     end
 
-    -- PV total power: 1414 (0x0586). U16, 10 W resolution.
-    local pvw_regs = probe_read(1414, 1, "holding")
-    local pv_w
-    if pvw_regs then
-        pv_w = pvw_regs[1] * 10
+    -- PV: V x 0.1, A x 0.01, W x 10 for each string. The hybrids have two.
+    local pv_regs = probe_read(G3_PV, 6, "holding")
+    if pv_regs then
+        local pv = { lifetime_wh = wh(0x0686) }
+        pv.w = -(pv_regs[3] + pv_regs[6]) * 10
+        strings(pv, pv_regs)
+        host.emit("pv", pv)
     end
 
-    -- PV2 V/A: 1415-1416 (0x0587-0x0588). U16 × 0.1 V, U16 × 0.01 A.
-    local pv2_regs = probe_read(1415, 2, "holding")
-    local mppt2_v, mppt2_a
-    if pv2_regs then
-        mppt2_v = pv2_regs[1] * 0.1
-        mppt2_a = pv2_regs[2] * 0.01
-    end
-
-    -- Grid frequency: 524 (0x020C). U16 × 0.01 Hz.
-    local hz_regs = probe_read(524, 1, "holding")
-    local hz
-    if hz_regs then
-        hz = hz_regs[1] * 0.01
-    end
-
-    -- PV lifetime yield: 1668-1669 (0x0684-0x0685). U32 BE × 0.1 kWh.
-    local pvgen_regs = probe_read(1668, 2, "holding")
-    local pv_gen_wh
-    if pvgen_regs then
-        pv_gen_wh = host.decode_u32_be(pvgen_regs[1], pvgen_regs[2]) * 0.1 * 1000
-    end
-
-    -- Emit PV telemetry (site convention: generation is negative).
-    if pv_w ~= nil then
-        host.emit("pv", {
-            w           = -pv_w,
-            mppt1_v     = mppt1_v,
-            mppt1_a     = mppt1_a,
-            mppt2_v     = mppt2_v,
-            mppt2_a     = mppt2_a,
-            lifetime_wh = pv_gen_wh,
+    -- Battery: V x 0.1, A x 0.01, W x 10, C, %. The larger models take two
+    -- packs. Once a second one has shown itself, a poll without it sends no
+    -- battery: half the power is a wrong number.
+    local one = probe_read(G3_PACK1, 5, "holding")
+    local two = probe_read(G3_PACK2, 5, "holding")
+    if two and two[1] > 0 then second_pack = true end
+    if one and not second_pack then
+        emit_battery({
+            w      = host.decode_i16(one[3]) * 10,
+            v      = one[1] * 0.1,
+            a      = host.decode_i16(one[2]) * 0.01,
+            temp_c = pack_temp(one[1], one[4]),
+            soc    = one[5] / 100,
+        })
+    elseif one and two then
+        local soc = probe_read(G3_SOC, 1, "holding")
+        emit_battery({
+            w   = (host.decode_i16(one[3]) + host.decode_i16(two[3])) * 10,
+            soc = soc and soc[1] / 100 or nil,
         })
     end
-    metric("pv_mppt1_v", mppt1_v)
-    metric("pv_mppt1_a", mppt1_a)
-    metric("pv_mppt2_v", mppt2_v)
-    metric("pv_mppt2_a", mppt2_a)
-    metric("grid_hz",    hz)
 
-    -- ---- Battery ----
+    heat_sink(G3_SINK_C)
 
-    -- Battery voltage: 1540 (0x0604). U16 × 0.1 V.
-    local bv_regs = probe_read(1540, 1, "holding")
-    local bat_v
-    if bv_regs then
-        bat_v = bv_regs[1] * 0.1
-    end
-
-    -- Battery current: 1541 (0x0605). I16 × 0.01 A.
-    local ba_regs = probe_read(1541, 1, "holding")
-    local bat_a
-    if ba_regs then
-        bat_a = host.decode_i16(ba_regs[1]) * 0.01
-    end
-
-    -- Battery power: 1542 (0x0606). I16, 10 W resolution.
-    -- Sofar sign: positive = charge, negative = discharge (matches site convention).
-    local bw_regs = probe_read(1542, 1, "holding")
-    local bat_w
-    if bw_regs then
-        bat_w = host.decode_i16(bw_regs[1]) * 10
-    end
-
-    -- Battery temperature: 1543 (0x0607). I16, °C. Only with a battery
-    -- voltage in this poll: a hybrid without a pack answers 0, and 0 C
-    -- reads as a cold battery.
-    local btemp_regs = probe_read(1543, 1, "holding")
-    local bat_temp
-    if btemp_regs and bat_v ~= nil and bat_v > 0 then
-        bat_temp = plausible_temp(host.decode_i16(btemp_regs[1]))
-    end
-
-    -- Battery SoC: 1544 (0x0608). U16 percent → 0..1 fraction.
-    local bsoc_regs = probe_read(1544, 1, "holding")
-    local bat_soc
-    if bsoc_regs then
-        bat_soc = bsoc_regs[1] / 100
-    end
-
-    if bat_w ~= nil then
-        host.emit("battery", {
-            w      = bat_w,
-            v      = bat_v,
-            a      = bat_a,
-            soc    = bat_soc,
-            temp_c = bat_temp,
-        })
-    end
-    metric("battery_dc_v",   bat_v)
-    metric("battery_dc_a",   bat_a)
-    if bat_temp ~= nil then
-        host.emit_metric("battery_temp_c", bat_temp)
-    end
-
-    -- Inverter heat sink temperature: 1050 (0x041A). I16, °C.
-    local itemp_regs = probe_read(1050, 1, "holding")
-    if itemp_regs then
-        local inv_temp = plausible_temp(host.decode_i16(itemp_regs[1]))
-        if inv_temp ~= nil then
-            host.emit_metric("inverter_temp_c", inv_temp)
+    -- Grid connection point: W x 10 and A x 0.01 per phase, V x 0.1.
+    local grid = probe_read(G3_GRID, 38, "holding")
+    if grid then
+        local meter = {
+            w         = -signed(grid, G3_GRID, 0x0488) * 10,
+            hz        = at(grid, G3_GRID, 0x0484) * 0.01,
+            import_wh = wh(0x068E),
+            export_wh = wh(0x0692),
+        }
+        for n, volts in ipairs({ 0x048D, 0x0498, 0x04A3 }) do
+            phase(meter, n, at(grid, G3_GRID, volts),
+                -signed(grid, G3_GRID, volts + 6) * 10,
+                at(grid, G3_GRID, volts + 5) * 0.01)
         end
+        host.emit("meter", meter)
+        metric("grid_hz", meter.hz)
     end
+end
 
-    -- ---- Meter ----
+local function poll_es()
+    local main = probe_read(ES_MAIN, 28, "holding")
+    if main then
+        -- PV 0x0215 W x 10, lifetime 0x021C kWh.
+        local pv = { lifetime_wh = u32(main, ES_MAIN, 0x021C) * 1000 }
+        pv.w = -at(main, ES_MAIN, 0x0215) * 10
+        -- An ME3000SP has no strings of its own.
+        local pv_regs = probe_read(ES_PV, 6, "holding")
+        if pv_regs then strings(pv, pv_regs) end
+        host.emit("pv", pv)
 
-    -- Grid total power: 530 (0x0212). I16, 10 W resolution.
-    -- Sofar sign: positive = import (matches site convention).
-    local mw_regs = probe_read(530, 1, "holding")
-    local meter_w
-    if mw_regs then
-        meter_w = host.decode_i16(mw_regs[1]) * 10
-    end
-
-    -- Per-phase V/A interleaved: 518-523 (0x0206-0x020B).
-    --   518 L1_v, 519 L1_a, 520 L2_v, 521 L2_a, 522 L3_v, 523 L3_a
-    --   voltages U16 × 0.1 V, currents U16 × 0.01 A.
-    local phase_regs = probe_read(518, 6, "holding")
-    local l1_v, l1_a, l2_v, l2_a, l3_v, l3_a
-    if phase_regs then
-        l1_v = phase_regs[1] * 0.1
-        l1_a = phase_regs[2] * 0.01
-        l2_v = phase_regs[3] * 0.1
-        l2_a = phase_regs[4] * 0.01
-        l3_v = phase_regs[5] * 0.1
-        l3_a = phase_regs[6] * 0.01
-    end
-
-    -- Import energy: 1672-1673 (0x0688-0x0689). U32 BE × 0.1 kWh.
-    local imp_regs = probe_read(1672, 2, "holding")
-    local import_wh
-    if imp_regs then
-        import_wh = host.decode_u32_be(imp_regs[1], imp_regs[2]) * 0.1 * 1000
-    end
-
-    -- Export energy: 1674-1675 (0x068A-0x068B). U32 BE × 0.1 kWh.
-    local exp_regs = probe_read(1674, 2, "holding")
-    local export_wh
-    if exp_regs then
-        export_wh = host.decode_u32_be(exp_regs[1], exp_regs[2]) * 0.1 * 1000
-    end
-
-    if meter_w ~= nil then
-        host.emit("meter", {
-            w         = meter_w,
-            l1_v      = l1_v,
-            l2_v      = l2_v,
-            l3_v      = l3_v,
-            l1_a      = l1_a,
-            l2_a      = l2_a,
-            l3_a      = l3_a,
-            hz        = hz,
-            import_wh = import_wh,
-            export_wh = export_wh,
+        -- Battery: W x 10, V x 0.1, A x 0.01, %, C.
+        local volts = at(main, ES_MAIN, 0x020E)
+        emit_battery({
+            w      = signed(main, ES_MAIN, 0x020D) * 10,
+            v      = volts * 0.1,
+            a      = signed(main, ES_MAIN, 0x020F) * 0.01,
+            soc    = at(main, ES_MAIN, 0x0210) / 100,
+            temp_c = pack_temp(volts, at(main, ES_MAIN, 0x0211)),
         })
-    end
-    metric("meter_l1_v", l1_v)
-    metric("meter_l2_v", l2_v)
-    metric("meter_l3_v", l3_v)
-    metric("meter_l1_a", l1_a)
-    metric("meter_l2_a", l2_a)
-    metric("meter_l3_a", l3_a)
 
+        -- Grid: W x 10, kWh. No phase currents: the sources do not say
+        -- whether 0x0207 is the grid's current or the inverter's own.
+        local meter = {
+            w         = -signed(main, ES_MAIN, 0x0212) * 10,
+            hz        = at(main, ES_MAIN, 0x020C) * 0.01,
+            import_wh = u32(main, ES_MAIN, 0x0220) * 1000,
+            export_wh = u32(main, ES_MAIN, 0x021E) * 1000,
+        }
+        for n, addr in ipairs({ 0x0206, 0x0208, 0x020A }) do
+            phase(meter, n, at(main, ES_MAIN, addr))
+        end
+        host.emit("meter", meter)
+        metric("grid_hz", meter.hz)
+    end
+    heat_sink(ES_SINK_C)
+end
+
+local function poll_once()
+    if family == nil then
+        read_family()
+        if family == nil then return 5000 end
+        host.log("info", "Sofar: register map " .. family)
+    end
+    if family == "G3" then poll_g3() else poll_es() end
     return 5000
 end
 
@@ -372,4 +374,5 @@ end
 function driver_cleanup()
     read_failures, last_try_ms = {}, {}
     poll_answered, poll_missed = false, {}
+    family, second_pack = nil, false
 end

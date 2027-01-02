@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
     not LUA.exists(), reason="run make check to build ./lua55")
 
 
-@pytest.mark.parametrize("scenario", ["all_answer", "grid_read_fails", "pv_reads_fail", "no_dc_pv", "no_ac_pv", "nothing_answers"])
+@pytest.mark.parametrize("scenario", ["all_answer", "grid_read_fails", "pv_reads_fail", "no_dc_pv", "no_ac_pv", "pv_on_the_grid_side", "nothing_answers"])
 def test_victron_meter_pv(scenario):
     result = subprocess.run(
         [str(LUA), "drivers/tests/lua_harness/test_victron_meter_pv.lua", scenario],

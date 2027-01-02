@@ -23,9 +23,7 @@ PROTOCOL = "mqtt"
 local grid_l1_w = 0
 local grid_l2_w = 0
 local grid_l3_w = 0
-local pv_ac_l1_w = 0
-local pv_ac_l2_w = 0
-local pv_ac_l3_w = 0
+local pv_ac_w = {}  -- solar on the AC side: W by "PvOnGrid/L1" and so on
 local pv_dc_w = 0
 local bat_w = 0
 -- Battery values stay nil until a message carries one. A number the GX never
@@ -295,10 +293,17 @@ function driver_init(config)
     host.mqtt_subscribe("N/+/system/0/Ac/Grid/L2/Power")
     host.mqtt_subscribe("N/+/system/0/Ac/Grid/L3/Power")
 
-    -- PV on AC output per phase
+    -- PV on the AC side, by where the solar inverter is wired in: on the output
+    -- of the MultiPlus or Quattro, on the grid side or on the genset side
     host.mqtt_subscribe("N/+/system/0/Ac/PvOnOutput/L1/Power")
     host.mqtt_subscribe("N/+/system/0/Ac/PvOnOutput/L2/Power")
     host.mqtt_subscribe("N/+/system/0/Ac/PvOnOutput/L3/Power")
+    host.mqtt_subscribe("N/+/system/0/Ac/PvOnGrid/L1/Power")
+    host.mqtt_subscribe("N/+/system/0/Ac/PvOnGrid/L2/Power")
+    host.mqtt_subscribe("N/+/system/0/Ac/PvOnGrid/L3/Power")
+    host.mqtt_subscribe("N/+/system/0/Ac/PvOnGenset/L1/Power")
+    host.mqtt_subscribe("N/+/system/0/Ac/PvOnGenset/L2/Power")
+    host.mqtt_subscribe("N/+/system/0/Ac/PvOnGenset/L3/Power")
 
     -- DC PV power
     host.mqtt_subscribe("N/+/system/0/Dc/Pv/Power")
@@ -350,6 +355,7 @@ function driver_poll()
         local topic = msg.topic
         local val = parse_value(msg.payload)
         local instance, path = string.match(topic, BMS_TOPIC)
+        local pv_input = string.match(topic, "/system/0/Ac/(PvOn%a+/L[123])/Power$")
 
         local serial_portal = string.match(topic, "^N/([^/]+)/system/0/Serial$")
         if serial_portal and serial_portal ~= portal_id then
@@ -394,6 +400,12 @@ function driver_poll()
             -- BMS's sensor, not an inverter heatsink.
             bat_temp, bat_temp_at = val, stamp
 
+        elseif pv_input then
+            if val then
+                pv_ac_w[pv_input] = val
+                fresh_pv = true
+            end
+
         elseif val then
             -- Grid power
             if topic_ends_with(topic, "Ac/Grid/L1/Power") then
@@ -405,17 +417,6 @@ function driver_poll()
             elseif topic_ends_with(topic, "Ac/Grid/L3/Power") then
                 grid_l3_w = val
                 fresh_meter = true
-
-            -- PV AC power
-            elseif topic_ends_with(topic, "Ac/PvOnOutput/L1/Power") then
-                pv_ac_l1_w = val
-                fresh_pv = true
-            elseif topic_ends_with(topic, "Ac/PvOnOutput/L2/Power") then
-                pv_ac_l2_w = val
-                fresh_pv = true
-            elseif topic_ends_with(topic, "Ac/PvOnOutput/L3/Power") then
-                pv_ac_l3_w = val
-                fresh_pv = true
 
             -- PV DC power
             elseif topic_ends_with(topic, "Dc/Pv/Power") then
@@ -434,8 +435,8 @@ function driver_poll()
 
     -- Emit PV telemetry
     -- Total PV = AC PV (all phases) + DC PV, negate for generation convention
-    local pv_ac_total = pv_ac_l1_w + pv_ac_l2_w + pv_ac_l3_w
-    local pv_total = pv_ac_total + pv_dc_w
+    local pv_total = pv_dc_w
+    for _, w in pairs(pv_ac_w) do pv_total = pv_total + w end
 
     if fresh_pv then
         host.emit("pv", {
@@ -506,9 +507,7 @@ function driver_cleanup()
     grid_l1_w = 0
     grid_l2_w = 0
     grid_l3_w = 0
-    pv_ac_l1_w = 0
-    pv_ac_l2_w = 0
-    pv_ac_l3_w = 0
+    pv_ac_w = {}
     pv_dc_w = 0
     bat_w = 0
     forget_battery_values()

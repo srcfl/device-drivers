@@ -80,6 +80,29 @@ if not host._metrics.hp_outdoor_temp_c or host._metrics.hp_outdoor_temp_c.value 
         tostring(host._metrics.hp_outdoor_temp_c and host._metrics.hp_outdoor_temp_c.value))
 end
 
+-- FTW counts a poll's interval from the end of the one before it. At one
+-- minute, the site's 60 s watchdog would call every reading late and stop the
+-- poll that brings the next one.
+local function watchdog_s(config)
+    host.reset()
+    local s
+    host.set_watchdog_timeout_s = function(seconds) s = seconds end
+    dofile("drivers/lua/nibe_local.lua")
+    host._http_responses[DEVICES_URL] = DEVICES_BODY
+    config.base_url, config.username, config.password = BASE, "u", "p"
+    driver_init(config)
+    host.set_watchdog_timeout_s = nil
+    return s
+end
+for _, case in ipairs({ { nil, 180 }, { 30000, 90 }, { 5000, 60 }, { 120000, 360 } }) do
+    local got = watchdog_s({ poll_interval_ms = case[1] })
+    if got ~= case[2] then
+        error("watchdog at " .. tostring(case[1]) .. " ms is " .. tostring(got) ..
+            " s, want " .. case[2])
+    end
+end
+
+boot(nil, 1, 0)
 -- Without write config every write door is closed.
 local res = driver_command("solar_pv", -3000, {})
 if type(res) ~= "string" or not string.find(res, "disabled", 1, true) then

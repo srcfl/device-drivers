@@ -1,5 +1,5 @@
 name: "schneider_meter"
-version: "1.0.6"
+version: "1.1.0"
 tier: community
 author: "Sourceful Labs AB"
 protocol: modbus
@@ -8,19 +8,24 @@ ders: [meter]
 control: false
 tested_devices:
   - manufacturer: "Schneider Electric"
-    model_family: "iEM3xxx/PM5xxx"
-    variants: [iEM3150, iEM3155, iEM3250, iEM3255, iEM3350, iEM3355, PM5100, PM5110, PM5300, PM5310, PM5330, PM5340, PM710]
+    model_family: "iEM3000"
+    variants: [iEM3150, iEM3155, iEM3250, iEM3255, iEM3350, iEM3355]
     regions: []
     firmware_versions: ""
     notes: "Community driver, untested"
-    min_driver_version: "1.0.0"
+    min_driver_version: "1.1.0"
+upstream_docs:
+  - url: "https://docs.rs-online.com/8423/A700000014066047.pdf"
+    title: "Schneider Electric iEM3100/iEM3200/iEM3300 user manual DOCA0005EN-14"
+    kind: register_map
+    url_stability: unknown
 min_host_version: "2.0.0"
-size_bytes: 6675
+size_bytes: 8416
 dkb_id: ""
-sha256: "7a3008f8db9e60b218b601874e640296e06f6f931ebd0757d5239a1997158f49"
+sha256: "3329a2b5d646c2d1072df3ad83989bfa240ef46b34232a1caa4185c8348b0d23"
 signature: ""
 
 bytecode_sha256: ""
 bytecode_signature: ""
 bytecode_size: 0
-changelog: "Reads the meter again after a silent start, and leaves out fields whose register did not answer instead of sending 0."
+changelog: "Sends power in watts: the meter gives kilowatts, so the home read a thousand times too low. Energy counters are read in full. The PM5000 and PM710 meters are no longer listed, as their maps are other or could not be confirmed. FTW starts learning the home over once. Not yet run on a meter."
